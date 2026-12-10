@@ -715,6 +715,8 @@ export function useToast(): ToastApi {
  * Accessible dialog, portalled to <body> so page-level transforms cannot trap
  * it below the fixed chrome. A bottom sheet on phones, a centred panel from
  * `sm` up. Every call site mounts it conditionally, so a mounted Modal is open.
+ * Enter-only motion: callers unmount it directly (no AnimatePresence), so an
+ * exit animation could never run (FE-13).
  */
 export function Modal({
   title,
@@ -736,7 +738,6 @@ export function Modal({
     <m.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
       transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.standard }}
       className="fixed inset-0 z-[65] flex items-end justify-center bg-surface-overlay sm:items-center sm:p-4 motion-reduce:transition-none"
       onMouseDown={(e) => {
@@ -751,7 +752,6 @@ export function Modal({
         tabIndex={-1}
         initial={{ y: 24, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 24, opacity: 0 }}
         transition={motionTokens.spring.sheet}
         className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-[20px] border border-surface-border bg-surface-card shadow-float outline-none sm:rounded-card motion-reduce:transform-none motion-reduce:transition-none"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -827,8 +827,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.standard }}
+              transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.standard }}
           className="fixed inset-0 z-[70] flex items-end justify-center bg-surface-overlay p-4 sm:items-center motion-reduce:transition-none"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) settle(false);
@@ -842,7 +841,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             aria-describedby={pending.opts.body ? bodyId : undefined}
             initial={{ y: 16, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 8, opacity: 0 }}
             transition={{ duration: motionTokens.duration.normal, ease: motionTokens.ease.enter }}
             className="w-full max-w-md rounded-card border border-surface-border bg-surface-card p-5 shadow-float motion-reduce:transform-none motion-reduce:transition-none"
           >

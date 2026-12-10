@@ -189,6 +189,9 @@ test.describe("Scenario acceptance — UX & resilience", () => {
 
   test("[UX-02] keyboard basics: tab order, visible focus, dialog Escape restores focus", async ({ page }) => {
     await page.goto("/login");
+    // The form renders after the session boot settles, which can be after
+    // `load`; a Tab pressed before then has nothing to land on.
+    await expect(page.locator("#phone")).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(page.locator(":focus")).toBeVisible();
     await page.keyboard.press("Tab");

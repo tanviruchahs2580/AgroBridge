@@ -210,7 +210,7 @@ describe("lib/labels — raw enum → localized label helpers", () => {
 
   it("userStatusLabel maps ACTIVE/SUSPENDED/DISABLED", () => {
     expect(userStatusLabel("ACTIVE", "en")).toBe("Active");
-    expect(userStatusLabel("SUSPENDED", "bn")).toBe("বরখাস্ত");
+    expect(userStatusLabel("SUSPENDED", "bn")).toBe("স্থগিত");
   });
 
   it("roleLabel maps roles including SERVICE_PROVIDER", () => {

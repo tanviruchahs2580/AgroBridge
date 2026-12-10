@@ -120,8 +120,9 @@ test.describe("Offline queue replay (ARC-17/WEB-05)", () => {
 
     await addToCart.click();
 
-    // Banner count + the persisted entry are the queue's public evidence.
-    await expect(banner).toContainText("(1)", { timeout: 10_000 });
+    // Banner count + the persisted entry are the queue's public evidence. The
+    // count follows the UI language, so Bangla shows "(১)" (FE-36).
+    await expect(banner).toContainText(/\([1১]\)/, { timeout: 10_000 });
     await expect.poll(async () => (await readQueue(page)).length, { timeout: 10_000 }).toBe(1);
     const queued = (await readQueue(page))[0]!;
     expect(queued.url).toContain("/cart/items");
