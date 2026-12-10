@@ -74,7 +74,7 @@ describe("S3 adapter failure injection", () => {
 
     const started = Date.now();
     const err = await s3Against(srv.url, 80)
-      .save("timeout.jpg", Buffer.from("bytes"))
+      .save("timeout.jpg", Buffer.from("bytes"), "image/jpeg")
       .catch((e: unknown) => e);
     const elapsed = Date.now() - started;
 
@@ -90,7 +90,7 @@ describe("S3 adapter failure injection", () => {
     closers.push(srv.close);
 
     const err = await s3Against(srv.url)
-      .save("failed.jpg", Buffer.from("bytes"))
+      .save("failed.jpg", Buffer.from("bytes"), "image/jpeg")
       .catch((e: unknown) => e);
 
     expect((err as Error).message).toMatch(/S3 PUT request failed 500/);
@@ -104,7 +104,7 @@ describe("S3 adapter failure injection", () => {
     closers.push(srv.close);
 
     const err = await s3Against(srv.url)
-      .save("denied.jpg", Buffer.from("bytes"))
+      .save("denied.jpg", Buffer.from("bytes"), "image/jpeg")
       .catch((e: unknown) => e);
 
     expect((err as Error).message).toMatch(/S3 upload failed 403/);

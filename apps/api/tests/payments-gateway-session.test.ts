@@ -46,7 +46,7 @@ async function orderIdFor(token: string): Promise<string> {
 function lastCall(): [string | URL | Request, RequestInit | undefined] {
   const call = fetchMock.mock.calls.at(-1);
   if (!call) throw new Error("no fetch call captured");
-  return call;
+  return [call[0], call[1]];
 }
 
 function lastCallBody(): URLSearchParams {

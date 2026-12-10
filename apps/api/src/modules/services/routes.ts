@@ -7,7 +7,7 @@ import { validate } from "../../middleware/validate.js";
 import { notFound, forbidden, unprocessable, conflict } from "../../shared/errors/index.js";
 import { ok } from "../../middleware/context.js";
 import { audit } from "../../middleware/audit.js";
-import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
+import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE, exceedsAmountCap } from "../../lib/money.js";
 import { notify } from "../../providers/notification/service.js";
 import { actorRegionLimit, assertSubjectInRegion } from "../../lib/territory.js";
 import { getAuth } from "../../shared/auth-context.js";
@@ -125,6 +125,9 @@ bookingsRouter.post(
       const estimatedPricePaisa = isPerBigha
         ? Math.round(service.basePricePaisa * b.areaBigha)
         : service.basePricePaisa;
+      if (exceedsAmountCap(estimatedPricePaisa)) {
+        throw unprocessable(`Booking estimate ${MAX_SINGLE_AMOUNT_MESSAGE}; check the area`);
+      }
 
       const booking = await prisma.booking.create({
         data: {

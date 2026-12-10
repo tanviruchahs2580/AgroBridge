@@ -6,7 +6,7 @@ import { requirePermission, hasPermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
 import { forbidden, notFound, unprocessable } from "../../shared/errors/index.js";
 import { ok } from "../../middleware/context.js";
-import { refNo, calcProcurement } from "../../lib/money.js";
+import { refNo, calcProcurement, exceedsAmountCap, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
 import { notify } from "../../providers/notification/service.js";
 import { audit } from "../../middleware/audit.js";
 import { actorRegionLimit, isTerritoryScopedRole } from "../../lib/territory.js";
@@ -51,6 +51,9 @@ procurementRouter.post(
         grade: b.qualityGrade,
         moisturePct: b.moisturePct,
       });
+      if (exceedsAmountCap(calc.grossPaisa)) {
+        throw unprocessable(`Offer value ${MAX_SINGLE_AMOUNT_MESSAGE}; check the quantity`);
+      }
 
       const po = await prisma.procurementOrder.create({
         data: {

@@ -10,7 +10,7 @@ import { ok, idempotencyKeyOf } from "../../middleware/context.js";
 import { getActiveMembership } from "../../lib/membership.js";
 import { audit } from "../../middleware/audit.js";
 import { notify } from "../../providers/notification/service.js";
-import { refNo, orderTotals, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
+import { refNo, orderTotals, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE, exceedsAmountCap } from "../../lib/money.js";
 import { env } from "../../config/env.js";
 import { createRedisStore } from "../../lib/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
@@ -537,6 +537,10 @@ ordersRouter.post(
         // (src/shared/utils/money.ts) so the property tests exercise the exact
         // production arithmetic.
         const { discountPaisa, deliveryFeePaisa, totalPaisa } = orderTotals(subtotalPaisa, discountPct);
+        // Thrown inside the transaction, so the stock claimed above is released.
+        if (exceedsAmountCap(subtotalPaisa) || exceedsAmountCap(totalPaisa)) {
+          throw unprocessable(`Order total ${MAX_SINGLE_AMOUNT_MESSAGE}; reduce the quantity`);
+        }
 
         const order = await tx.order.create({
           data: {

@@ -13,9 +13,21 @@ export const MAX_SINGLE_AMOUNT_PAISA = 2_000_000_000;
 
 export const MAX_SINGLE_AMOUNT_MESSAGE = `exceeds the single-amount cap of ${MAX_SINGLE_AMOUNT_PAISA} paisa`;
 
+/**
+ * True when a *computed* amount (quantity × price, area × rate, a cart sum) is
+ * past the same cap. The request-edge `.max()` bounds each input, not their
+ * product: 1,000,000 kg × ৳60/kg passes both and overflows the int32 column on
+ * PostgreSQL as a 500, while SQLite stores it silently (BE-18).
+ */
+export function exceedsAmountCap(amountPaisa: number): boolean {
+  return !Number.isSafeInteger(amountPaisa) || amountPaisa > MAX_SINGLE_AMOUNT_PAISA;
+}
+
 export function refNo(prefix: string): string {
-  const t = new Date();
-  const ymd = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, "0")}${String(t.getDate()).padStart(2, "0")}`;
+  // The date support staff read back to a farmer is the Asia/Dhaka date (UTC+6,
+  // no DST), not the host's: local getters on a UTC host dated anything made
+  // between 00:00 and 06:00 Dhaka as the previous day (BE-22).
+  const ymd = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
   const rand = randomBytes(4).toString("hex").toUpperCase();
   return `${prefix}-${ymd}-${rand}`;
 }
