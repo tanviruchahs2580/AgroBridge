@@ -427,28 +427,18 @@ describe("BottomNav", () => {
     mounted.unmount();
   });
 
-  it("keeps the safe-area inset off the glass surface", () => {
+  it("docks to the screen edge and carries the device inset on its own surface", () => {
+    // Redesign (2026-12): the bar is a solid surface docked to the edge, not a
+    // floating pill. The inset is padding on the bar itself, so its surface
+    // covers the gesture strip and nothing on the page shows beneath it — the
+    // job the old fade scrim did for the gap under the pill.
     const mounted = mountNav(NAV_ITEMS);
     const nav = document.querySelector<HTMLElement>('[data-testid="bottom-nav"]')!;
-    expect(nav.style.paddingBottom).toContain("env(safe-area-inset-bottom)");
-    // The glass pill must not inherit the inset. Target it by tag, not by
-    // position: the nav also carries the decorative fade scrim under the pill.
-    const surface = nav.querySelector<HTMLElement>("ul")!;
-    expect(surface).not.toBeNull();
-    expect(surface.style.paddingBottom).toBe("");
-    mounted.unmount();
-  });
-
-  it("fades the page out beneath the floating pill", () => {
-    const mounted = mountNav(NAV_ITEMS);
-    const nav = document.querySelector<HTMLElement>('[data-testid="bottom-nav"]')!;
-    // Without this the gesture strip under the pill is bare page, and
-    // mid-scroll content reads through it (measured on /market at 390px).
-    const scrim = nav.querySelector<HTMLElement>(":scope > span")!;
-    expect(scrim.getAttribute("aria-hidden")).toBe("true");
-    expect(scrim.style.backgroundImage).toBe("var(--gradient-nav-fade)");
-    // Decorative only: it must never intercept a tap meant for the page.
-    expect(scrim.className).toContain("pointer-events-none");
+    expect(nav.className).toContain("bottom-0");
+    expect(nav.className).toContain("pb-[env(safe-area-inset-bottom)]");
+    // The tab row itself does not add the inset a second time.
+    const row = nav.querySelector<HTMLElement>("ul")!;
+    expect(row.className).not.toContain("safe-area");
     mounted.unmount();
   });
 });

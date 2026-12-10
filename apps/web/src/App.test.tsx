@@ -155,7 +155,7 @@ describe("App — the fixed bottom nav cannot cover page content (measured defec
     // …with no bare pb-24 left to compete with it, and the desktop reset intact
     // (the nav is hidden from `md` up, so a desktop gutter would be a regression).
     expect(cls).not.toContain("pb-24");
-    expect(cls).toContain("md:pb-5");
+    expect(cls).toContain("md:pb-10");
   });
 });
 

@@ -51,6 +51,7 @@ vi.mock("../../lib/session", () => ({
   useSession: () => ({ session: { lang: mockLang, fullName: "Test Farmer", role: "FARMER" } }),
 }));
 
+import { MemoryRouter } from "react-router-dom";
 import { ToastProvider } from "../../components/ui";
 import { dict } from "../../lib/i18n";
 import Advisor from "./Advisor";
@@ -61,7 +62,7 @@ function mountAdvisor() {
   const root = createRoot(container);
   const render = () =>
     act(() => {
-      root.render(React.createElement(ToastProvider, null, React.createElement(Advisor)));
+      root.render(React.createElement(ToastProvider, null, React.createElement(MemoryRouter, null, React.createElement(Advisor))));
     });
   render();
   return {

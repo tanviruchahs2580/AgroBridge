@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openAccountMenu } from "./scenario-helpers";
 
 /**
  * Logging out must end the session on the SERVER, not just in this browser.
@@ -35,6 +36,7 @@ test("logout through the UI revokes the refresh token server-side", async ({ pag
     }
   });
 
+  await openAccountMenu(page);
   const logout = page.locator("header button", { hasText: /লগআউট|Logout/i }).first();
   await expect(logout).toBeVisible();
   await logout.click();

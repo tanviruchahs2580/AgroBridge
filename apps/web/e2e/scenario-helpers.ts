@@ -30,7 +30,13 @@ export async function login(page: Page, cred: Cred = DEMO.farmer) {
   ).toBeVisible({ timeout: 10_000 });
 }
 
+/** Logout lives in the header account menu (the avatar button); open it first. */
+export async function openAccountMenu(page: Page) {
+  await page.locator('header button[aria-label="অ্যাকাউন্ট মেনু"], header button[aria-label="Account menu"]').first().click();
+}
+
 export async function logout(page: Page) {
+  await openAccountMenu(page);
   await page.locator("header button", { hasText: /লগআউট|Logout/i }).first().click();
   await page.waitForURL(/\/login/, { timeout: 15_000 });
 }

@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { uuid } from "../../lib/uuid";
 import { api, apiBlob } from "../../lib/api";
 import type { AdvisoryAnswer, AdvisoryFeedback, AdvisoryHistoryItem, DiseaseCase, KbSourceRef } from "../../lib/api-types";
 import { invalidate, useResource } from "../../lib/useResource";
 import { useSession } from "../../lib/session";
 import { t } from "../../lib/i18n";
+import type { DictKey } from "../../lib/i18n";
 import { formatDate } from "../../lib/format";
 import { mapError } from "../../lib/errors-ui";
 import { track } from "../../lib/analytics";
-import { Bot, Camera, Eye, Sprout } from "lucide-react";
-import { Badge, BlockError, Button, Card, EmptyState, ErrorBanner, Input, Modal, PageHeader, Skeleton, Spinner, useToast } from "../../components/ui";
+import { Bot, Camera, CloudSun, Eye, FlaskConical, Info, SendHorizontal, Sprout, Stethoscope } from "lucide-react";
+import { Badge, BlockError, Button, Card, ErrorBanner, Input, Modal, PageHeader, Skeleton, Spinner, useToast } from "../../components/ui";
 import { confidenceSupportKey } from "./supportLabel";
 import { answerModeLabel, shortKbVersion } from "./answerMeta";
+
+/** Starter questions offered in the empty conversation (same copy as Home's shortcuts). */
+const STARTERS: { key: DictKey; icon: typeof Sprout }[] = [
+  { key: "aiActionPlant", icon: Sprout },
+  { key: "aiActionFertilizer", icon: FlaskConical },
+  { key: "aiActionWeather", icon: CloudSun },
+];
 
 const CROP_KEYWORDS = /rice|wheat|jute|mustard|maize|potato|ধান|গম|পাট|সরিষা|ভুট্টা|আলু/i;
 
@@ -52,7 +61,13 @@ export default function Advisor() {
   const { session } = useSession();
   const lang = session?.lang ?? "bn";
   const toast = useToast();
-  const [question, setQuestion] = useState("");
+  const location = useLocation();
+  // A Home shortcut hands its question over in router state; the composer
+  // starts with it so the farmer only has to press send.
+  const [question, setQuestion] = useState(() => {
+    const prompt = (location.state as { prompt?: unknown } | null)?.prompt;
+    return typeof prompt === "string" ? prompt.slice(0, 1000) : "";
+  });
   const [chat, setChat] = useState<{
     /** Stable key: array-index keys break if the transcript ever reorders. */
     id: string;
@@ -263,22 +278,140 @@ export default function Advisor() {
   const visibleCases = showAllCases ? cases : cases.slice(0, 5);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <PageHeader icon={<Bot className="h-5 w-5" aria-hidden />} title={t("aiAgent", lang)} className="mb-1" />
-      <p className="text-xs leading-relaxed text-stone-600">{t("advisoryDisclaimer", lang)}</p>
+    <div className="mx-auto max-w-6xl">
+      <PageHeader icon={<Bot className="h-5 w-5" aria-hidden />} title={t("aiAgent", lang)} />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="min-w-0 space-y-3">
+      {/* The disclaimer is a standing note, not fine print: advice is
+          keyword-grounded and must be checked before any chemical goes on. */}
+      <p className="flex items-start gap-2 rounded-xl border border-indigo-200 bg-enterprise-ai-light px-3.5 py-2.5 text-sm leading-relaxed text-stone-700">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-enterprise-ai" aria-hidden />
+        <span>{t("advisoryDisclaimer", lang)}</span>
+      </p>
 
-      <Card className="space-y-2">
-        {/* `focus-within`, not `peer-focus-visible`: `peer-*` variants only match
-            a SIBLING peer, and the file input is a CHILD of this label, so those
-            classes generated CSS that could never apply — the ring colour and
-            offset were never painted and the control fell back to whatever the
-            UA drew. The label is the visible focus target for the sr-only input
-            inside it, so focus-within is the correct relation. */}
-        <label className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-button border border-brand-300 px-4 py-2 font-semibold text-link transition-colors hover:border-brand-400 hover:bg-brand-50 focus-within:ring-2 focus-within:ring-[var(--ring-color)] focus-within:ring-offset-2 ring-offset-[var(--color-surface-bg)]">
-          <Camera className="mr-2 inline h-5 w-5" aria-hidden /> {t("uploadPhoto", lang)} · {t("diseaseCheck", lang)}
-          {/* `sr-only`, not `hidden`: display:none removes the input from the tab
-              order, so the photo upload — the only way to use the disease
-              intake — could not be reached or activated by keyboard at all. */}
+      <section className="flex min-h-[420px] flex-col rounded-card border border-surface-border bg-surface-card">
+        <div className="flex-1 space-y-4 p-4 sm:p-5">
+        {chat.length === 0 && !busy && (
+          // Title plus starter questions that fill the composer — a way in,
+          // not a script.
+          <div className="flex flex-col items-center gap-4 py-8 text-center">
+            <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full bg-enterprise-ai-light text-enterprise-ai">
+              <Sprout className="h-6 w-6" />
+            </span>
+            <h2 className="text-base font-semibold text-stone-800">{t("aiAgent", lang)}</h2>
+            <div className="flex flex-wrap justify-center gap-2">
+              {STARTERS.map(({ key, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setQuestion(t(key, lang))}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-surface-border-strong bg-surface-card px-4 text-sm font-medium text-stone-700 transition-colors hover:border-indigo-200 hover:bg-enterprise-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)]"
+                >
+                  <Icon className="h-4 w-4 text-enterprise-ai" aria-hidden />
+                  {t(key, lang)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {/* role="log" + polite: appended turns (and failures) are announced. */}
+        <div
+          role="log"
+          aria-live="polite"
+          aria-label={t("advisorTranscriptLabel", lang)}
+          className="space-y-4"
+        >
+          {chat.map((m) =>
+            m.role === "user" ? (
+              <div key={m.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-action px-4 py-2.5 text-sm text-white">
+                {m.text}
+              </div>
+            ) : m.failed ? (
+              // A request that never reached the model is an error, not an answer.
+              <div key={m.id} data-turn="assistant" className="max-w-[90%]">
+                <ErrorBanner message={m.text} />
+              </div>
+            ) : (
+              <div key={m.id} data-turn="assistant" className="flex max-w-[92%] gap-2.5">
+                <span aria-hidden className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-enterprise-ai-light text-enterprise-ai">
+                  <Bot className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 space-y-2">
+                <div className="whitespace-pre-wrap rounded-2xl rounded-tl-md border border-surface-border bg-surface-subdued px-4 py-3 text-sm leading-relaxed text-stone-800">{m.text}</div>
+                <div className="flex flex-wrap items-center gap-2 px-1">
+                {m.confidence !== undefined && (
+                  // A coarse support band, never a percentage: the score is a
+                  // keyword-retrieval heuristic, not a calibrated probability.
+                  // Green only when every cited source is reviewed: a strong
+                  // keyword match against unreviewed text is not "good" support.
+                  <Badge tone={confidenceSupportKey(m.confidence ?? 0, m.low ?? false) === "lowConfidence" ? "warning" : m.sources?.some((x) => x.status === "UNSOURCED") ? "default" : "success"}>
+                    {t(confidenceSupportKey(m.confidence ?? 0, m.low ?? false), lang)}
+                  </Badge>
+                )}
+                {m.kbVersion && (
+                  <span className="text-xs text-stone-500">
+                    {answerModeLabel(m.provider ?? "", m.model ?? "", lang)} · {t("advisorKbVersion", lang, { v: shortKbVersion(m.kbVersion) })}
+                  </span>
+                )}
+                </div>
+                {m.refs && m.refs.length > 0 && (
+                  <ul className="space-y-0.5 px-1 text-xs text-stone-500">
+                    <li className="font-semibold text-stone-600">{t("advisorSource", lang)}</li>
+                    {m.refs.map((r, ri) => {
+                      // Resolved title when the server sent metadata; the raw id
+                      // only as a fallback for older servers.
+                      const src = m.sources?.find((x) => x.id === r);
+                      return (
+                        <li key={ri}>
+                          · {src ? (lang === "bn" ? src.titleBn ?? src.titleEn : src.titleEn) : r}
+                          {src?.status === "UNSOURCED" && <span className="text-amber-700"> · {t("advisorSourceUnreviewed", lang)}</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                </div>
+              </div>
+            )
+          )}
+          <div ref={chatEndRef} />
+        </div>
+        {busy && (
+          <div role="status" className="flex items-center gap-2 text-sm text-stone-500">
+            <Spinner className="h-4 w-4 text-enterprise-ai" /> {t("loading", lang)}
+          </div>
+        )}
+        </div>
+
+        <form onSubmit={ask} noValidate className="flex items-end gap-2 border-t border-surface-border p-3 sm:p-4">
+          <Input
+            aria-label={t("questionInputLabel", lang)}
+            className="flex-1"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder={t("askPlaceholder", lang)}
+            maxLength={1000}
+          />
+          <Button type="submit" className="min-h-[48px] shrink-0" disabled={busy || !question.trim()}>
+            <SendHorizontal className="h-4 w-4" aria-hidden />
+            <span className="max-sm:sr-only">{t("send", lang)}</span>
+          </Button>
+        </form>
+      </section>
+      </div>
+
+      <aside className="min-w-0 space-y-4">
+      <Card className="space-y-3">
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-iconBox bg-warning-bg text-warning-text"><Stethoscope className="h-[18px] w-[18px]" /></span>
+          <h2 className="card-title text-stone-900">{t("diseaseCheck", lang)}</h2>
+        </div>
+        <p className="text-sm leading-relaxed text-stone-600">{t("diseaseCheckHint", lang)}</p>
+        {/* The label is the visible focus target for the sr-only file input
+            inside it, so the ring is drawn with focus-within. `sr-only` (not
+            `hidden`) keeps the input in the tab order. */}
+        <label className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-button border border-dashed border-surface-border-strong bg-surface-subdued px-4 py-2 text-sm font-semibold text-stone-800 transition-colors hover:border-brand-400 hover:bg-brand-50 focus-within:ring-2 focus-within:ring-[var(--ring-color)] focus-within:ring-offset-2 ring-offset-[var(--color-surface-bg)]">
+          <Camera className="h-5 w-5 text-brand-600" aria-hidden /> {t("uploadPhoto", lang)}
           <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={uploadImage} disabled={uploading} />
         </label>
         {upload.kind === "busy" && (
@@ -293,22 +426,18 @@ export default function Advisor() {
         )}
         {upload.kind === "error" && <ErrorBanner message={upload.message} />}
 
-        {/* Cases: their own block — its skeleton while loading, and its own
- error with retry (previously the failure was silent). The empty
- state stays silent, as it was: the list is an optional extra.*/}
         <BlockError error={casesRes.error} retryLabel={t("retry", lang)} onRetry={() => void casesRes.reload()} />
 
         {casesRes.loading ? (
           <Skeleton className="h-10 w-full" />
         ) : cases.length > 0 ? (
           <div className="pt-1">
-            {/* Bengali-capable label ("আমার রোগের ছবি") — no tracking (see MyOrders). */}
-            <h2 className="mb-1.5 text-xs font-semibold uppercase text-stone-500">{t("myCases", lang)}</h2>
-            <ul className="space-y-1.5">
+            <h3 className="mb-2 text-xs font-semibold text-stone-500">{t("myCases", lang)}</h3>
+            <ul className="divide-y divide-surface-border rounded-xl border border-surface-border">
               {visibleCases.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 px-3 py-2 text-xs">
-                  <span>{formatDate(c.createdAt, lang)}</span>
-                  <span className="flex items-center gap-2">
+                <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
+                  <span className="text-stone-600">{formatDate(c.createdAt, lang)}</span>
+                  <span className="flex items-center gap-1.5">
                     {c.status === "REVIEWED" ? (
                       <Badge tone="success">{t("reviewed", lang)}</Badge>
                     ) : (
@@ -320,7 +449,7 @@ export default function Advisor() {
                       onClick={() => void viewCasePhoto(c)}
                       aria-label={t("viewPhoto", lang)}
                     >
-                      <Eye className="mr-1 h-4 w-4" aria-hidden /> {t("viewPhoto", lang)}
+                      <Eye className="h-4 w-4" aria-hidden /> <span className="max-sm:sr-only">{t("viewPhoto", lang)}</span>
                     </Button>
                   </span>
                 </li>
@@ -335,104 +464,14 @@ export default function Advisor() {
         ) : null}
       </Card>
 
-      <Card className="space-y-3">
-        {chat.length === 0 && !busy && (
-          // Title only. The example question that used to sit here ("Try: rice
-          // leaves show blast lesions…") was a script for a conversation the user
-          // starts by typing in the field below, which already says "Ask your
-          // question…".
-          <EmptyState
-            icon={<Sprout className="h-7 w-7 text-brand-600" aria-hidden />}
-            title={t("aiAgent", lang)}
-          />
-        )}
-        {/* `role="log"` + polite: the transcript is a live region designed for
-            appended chat turns, so an answer (or its failure) is announced when it
-            arrives. Without it the whole conversation landed silently. */}
-        <div
-          role="log"
-          aria-live="polite"
-          aria-label={t("advisorTranscriptLabel", lang)}
-          className="space-y-3"
-        >
-          {chat.map((m) =>
-            m.role === "user" ? (
-              <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-brand-700 px-4 py-2.5 text-sm text-white">
-                {m.text}
-              </div>
-            ) : m.failed ? (
-              // A request that never reached the model is an error, not an answer:
-              // it must not wear the answer bubble's styling.
-              <div key={m.id} className="max-w-[90%]">
-                <ErrorBanner message={m.text} />
-              </div>
-            ) : (
-              <div key={m.id} className="max-w-[90%] space-y-1">
-                {/* whitespace-pre-wrap renders structured (multi-section) and plain answers alike*/}
-                <div className="whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-surface-subdued px-4 py-2.5 text-sm text-stone-800">{m.text}</div>
-                {m.refs && m.refs.length > 0 && (
-                  <ul className="space-y-0.5 px-1 text-xs text-stone-500">
-                    <li className="font-semibold">{t("advisorSource", lang)}</li>
-                    {m.refs.map((r, ri) => {
-                      // Resolved title when the server sent metadata; the raw id
-                      // only as a fallback for older servers.
-                      const s = m.sources?.find((x) => x.id === r);
-                      return (
-                        <li key={ri}>
-                          · {s ? (lang === "bn" ? s.titleBn ?? s.titleEn : s.titleEn) : r}
-                          {s?.status === "UNSOURCED" && <span className="text-amber-700"> · {t("advisorSourceUnreviewed", lang)}</span>}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                {m.confidence !== undefined && (
-                  // Coarse support band, never a percentage: the score behind it
-                  // is a keyword-retrieval heuristic, not a calibrated
-                  // probability.
-                  <Badge tone={confidenceSupportKey(m.confidence ?? 0, m.low ?? false) === "lowConfidence" ? "warning" : "success"}>
-                    {t(confidenceSupportKey(m.confidence ?? 0, m.low ?? false), lang)}
-                  </Badge>
-                )}
-                {/* Which engine/mode answered and the KB version it was grounded in
- — a disclosure line, not a score.*/}
-                {m.kbVersion && (
-                  <p className="px-1 text-xs text-stone-500">
-                    {answerModeLabel(m.provider ?? "", m.model ?? "", lang)} · {t("advisorKbVersion", lang, { v: shortKbVersion(m.kbVersion) })}
-                  </p>
-                )}
-              </div>
-            )
-          )}
-          {busy && (
-            <div role="status" className="flex items-center gap-2 text-sm text-stone-500">
-              <Spinner className="h-4 w-4" /> {t("loading", lang)}
-            </div>
-          )}
-          <div ref={chatEndRef} />
-        </div>
-      </Card>
-
-      <form onSubmit={ask} noValidate className="flex gap-2">
-        <Input
-          aria-label={t("questionInputLabel", lang)}
-          className="flex-1"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder={t("askPlaceholder", lang)}
-          maxLength={1000}
-        />
-        <Button type="submit" className="shrink-0" disabled={busy || !question.trim()}>{t("send", lang)}</Button>
-      </form>
-
       {/* Stored advisories — the only surface with row ids, so report-a-problem
  lives on these rows. Collapsed by default; the chat stays the
  primary surface.*/}
       <section className="space-y-2">
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
-          className="px-1 text-xs"
+          className="w-full"
           aria-expanded={showHistory}
           onClick={() => setShowHistory((v) => !v)}
         >
@@ -473,6 +512,8 @@ export default function Advisor() {
           </Card>
         )}
       </section>
+      </aside>
+      </div>
 
       {reporting && (
         <Modal
@@ -481,7 +522,7 @@ export default function Advisor() {
           closeLabel={t("close", lang)}
           footer={
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setReporting(null)} disabled={reportBusy}>{t("cancel", lang)}</Button>
+              <Button variant="outline" onClick={() => setReporting(null)} disabled={reportBusy}>{t("cancel", lang)}</Button>
               <Button onClick={() => void submitReport()} loading={reportBusy} disabled={reason.trim().length < 3}>{t("reportSubmit", lang)}</Button>
             </div>
           }
@@ -490,7 +531,7 @@ export default function Advisor() {
           <p className="mt-2 line-clamp-2 text-xs text-stone-500">{reporting.question}</p>
           <textarea
             aria-label={t("reportReasonLabel", lang)}
-            className="mt-3 w-full rounded-input border border-surface-border-strong bg-surface-card px-3 py-2.5 text-base text-stone-800 shadow-sm placeholder:text-stone-500 focus:border-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)] focus-visible:ring-offset-2 ring-offset-[var(--color-surface-bg)]"
+            className="mt-3 w-full rounded-input border border-surface-border-strong bg-surface-card px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-500 focus:border-brand-600 focus:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-100"
             rows={4}
             maxLength={500}
             value={reason}

@@ -42,6 +42,7 @@ vi.mock("../../lib/session", () => ({
   useSession: () => ({ session: { lang: "en", fullName: "Test Farmer", role: "FARMER" } }),
 }));
 
+import { MemoryRouter } from "react-router-dom";
 import { ToastProvider } from "../../components/ui";
 import Advisor from "./Advisor";
 
@@ -90,7 +91,7 @@ describe("features/advisor — resolved citations in the transcript (A3-01)", ()
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
-    act(() => root.render(React.createElement(ToastProvider, null, React.createElement(Advisor))));
+    act(() => root.render(React.createElement(ToastProvider, null, React.createElement(MemoryRouter, null, React.createElement(Advisor)))));
     await act(async () => {}); // flush the two resource reads
 
     const input = document.querySelector<HTMLInputElement>("input[type='text']") ?? document.querySelector<HTMLInputElement>("input:not([type='file'])");

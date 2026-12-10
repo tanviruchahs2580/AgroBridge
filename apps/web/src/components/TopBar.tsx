@@ -1,32 +1,17 @@
-import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
-import { m, AnimatePresence } from "framer-motion";
-import { motionTokens } from "../lib/motion";
-
-export function TopBar() {
-  const location = useLocation();
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    setVisible(true);
-    const t = setTimeout(() => setVisible(false), 400);
-    return () => clearTimeout(t);
-  }, [location.pathname]);
-
+/**
+ * Route progress bar. It is mounted by the route's Suspense fallback, so it is
+ * on screen exactly while a page chunk is loading and never otherwise — the
+ * bar reports real work instead of playing a fixed animation on every
+ * navigation. Under reduced motion it renders as a static strip.
+ */
+export function TopBar({ label }: { label: string }) {
   return (
-    <div className="pointer-events-none fixed top-0 inset-x-0 z-[100] h-[2px]">
-      <AnimatePresence>
-        {visible && (
-          <m.div
-            initial={{ scaleX: 0, opacity: 1 }}
-            animate={{ scaleX: 1, opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: motionTokens.duration.slow, ease: motionTokens.ease.enter }}
-            className="h-full w-full origin-left bg-action motion-reduce:transition-none"
-            style={{ transformOrigin: "left" }}
-          />
-        )}
-      </AnimatePresence>
+    <div
+      role="progressbar"
+      aria-label={label}
+      className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px] overflow-hidden bg-brand-100"
+    >
+      <div className="animate-progress h-full w-full bg-action" />
     </div>
   );
 }

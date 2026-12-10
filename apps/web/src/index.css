@@ -126,25 +126,24 @@ html[lang="bn"] .leading-display { line-height: var(--leading-bn-display); }
 .h1 {
   font-size: var(--text-xl);
   line-height: var(--leading-xl);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0; /* negative tracking is banned on Bengali-capable text */
 }
 .h2 {
   font-size: var(--text-lg);
   line-height: var(--leading-lg);
-  font-weight: 700;
+  font-weight: 600;
 }
 .card-title {
   font-size: var(--text-md);
   line-height: var(--leading-md);
-  font-weight: 700;
+  font-weight: 600;
 }
 .stat {
-  /* Numerals only — Latin digits via formatNumber/tabular data. May tighten:
-     the display step's negative tracking is sanctioned here, not on bn text. */
+  /* Numerals — tabular so columns of figures align. */
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 html[lang="bn"] .h1 { line-height: var(--leading-bn-xl); }
@@ -214,31 +213,25 @@ body {
   color: var(--color-brand-900);
 }
 
-/* Gap Analysis §4.8's `.bg-dot-pattern` lived here and had no caller left in
-   the source tree: the whole rule (plus its dark-mode twin in dark.css) was dead
-   CSS shipped to every user. The preflight dead-class gate only checks
-   class → CSS, never CSS → class, so nothing was watching this direction.
-   Anything reintroducing it needs the class used in a component first. */
-
 .agro-shell {
-  background:
-    radial-gradient(1200px 420px at 12% -10%, rgba(34, 197, 94, 0.08), transparent 55%),
-    radial-gradient(900px 360px at 100% 0%, rgba(14, 165, 233, 0.06), transparent 50%),
-    var(--color-surface-bg);
+  background: var(--color-surface-bg);
 }
-
+/* The app bar is a quiet surface with a hairline, not a coloured band: the
+   brand colour is reserved for action, so the page's primary button is the
+   strongest green on screen. */
 .agro-header {
-  background: linear-gradient(105deg, var(--color-header) 0%, var(--color-header-end) 58%, #166534 100%);
-  box-shadow: 0 8px 24px rgba(15, 61, 36, 0.18);
+  background: var(--glass-nav);
+  border-bottom: 1px solid var(--color-surface-border);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  backdrop-filter: saturate(1.4) blur(10px);
 }
-
-/* Shimmer skeleton — Gap Analysis motion */
+/* Skeleton shimmer */
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #e8eee9 25%, #f8faf7 50%, #e8eee9 75%);
+  background: linear-gradient(90deg, #eceae3 25%, #f6f5f0 50%, #eceae3 75%);
   background-size: 400% 100%;
   animation: shimmer 1.5s infinite;
 }
@@ -256,9 +249,6 @@ body {
 }
 
 
-/* `.touch-target` (an `@apply` shorthand for the 44px minimum) was removed with
-   no callers: every interactive element now carries the min-h/min-w utilities
-   directly, so the class only added a second way to do the same thing. */
 
 
 /* ── Mobile auth skin: the credential panel floats on the full-page field
@@ -335,43 +325,4 @@ body {
   .auth-photo-mobile .auth-install:hover {
     background-color: var(--auth-glass-strong) !important;
   }
-}
-
-/* ── Quick Services (দ্রুত সেবা) — owner-approved design 2026-11-12.
-
-   Section-scoped classes, not global changes: the panel is its own dark
-   forest-green surface and every value comes from the --qs-* token group in
-   tokens.css (no hex here beyond the two atmosphere gradients, which are the
-   same rgba family and live here so the token block stays a plain value list).
-
-   Deliberate performance/fallback decisions:
-   - NO backdrop-filter anywhere. The card surface is plain alpha compositing
-     over a CSS gradient, which every supported engine renders; the spec's
-     "opaque fallback if transparency is unavailable" is therefore satisfied
-     structurally, and the low-end device cost of a blur is avoided entirely.
-     `.qs-card--opaque` is still declared for engines whose `background-color:
-     rgba()` support is reported absent (the same class of guard the auth skins
-     use), so readability never depends on a feature test passing.
-   - The atmosphere is two static radial gradients, no blur, no animation. */
-.qs-section {
-  background: linear-gradient(180deg, var(--qs-section-start) 0%, var(--qs-section-end) 100%);
-  border: 1px solid var(--qs-section-border);
-}
-.qs-atmosphere {
-  background-image:
-    radial-gradient(ellipse 60% 50% at 12% 0%, rgba(0, 184, 90, 0.14), transparent 70%),
-    radial-gradient(ellipse 50% 60% at 92% 100%, rgba(8, 126, 208, 0.1), transparent 72%);
-}
-.qs-card {
-  background-color: var(--qs-card);
-  border: 1px solid var(--qs-card-border);
-}
-.qs-card:hover {
-  background-color: var(--qs-card-hover);
-}
-.qs-card:active {
-  background-color: var(--qs-card-press);
-}
-@supports not (background-color: rgba(0, 0, 0, 0.5)) {
-  .qs-card { background-color: var(--qs-card-fallback); }
 }

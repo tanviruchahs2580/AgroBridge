@@ -49,6 +49,7 @@ export const dict = {
   // Photos are queued for a human agronomist (status PENDING_REVIEW, no
   // classifier is wired) — the label must not promise a diagnosis.
   diseaseCheck: { bn: "রোগের ছবি জমা দিন", en: "Submit disease photo" },
+  diseaseCheckHint: { bn: "একজন কৃষি বিশেষজ্ঞ ছবিটি দেখে উত্তর দেবেন। এটি স্বয়ংক্রিয় রোগ নির্ণয় নয়।", en: "An agronomist reviews each photo and replies. This is not an automatic diagnosis." },
   pendingReview: { bn: "বিশেষজ্ঞ পর্যালোচনাধীন", en: "Pending expert review" },
   reviewed: { bn: "পর্যালোচিত", en: "Reviewed" },
   farmers: { bn: "কৃষক", en: "Farmers" },
@@ -144,7 +145,7 @@ export const dict = {
   langToggleButton: { bn: "EN", en: "বাং" },
   langSwitchAria: { bn: "Switch to English", en: "বাংলায় ফিরুন" },
   // ── Home dashboard (v2) ──
-  aiFarmAttention: { bn: "মাঠে মনোযোগ দরকার", en: "Your field needs attention" },
+  aiFarmAttention: { bn: "আজ আবহাওয়ার সতর্কতা আছে", en: "Weather needs your attention today" },
   noActiveCrops: { bn: "কোনো সক্রিয় ফসল নেই", en: "No active crops" },
   askNow: { bn: "প্রশ্ন করুন", en: "Ask now" },
   careUrgent: { bn: "জরুরি", en: "Urgent" },
@@ -375,8 +376,8 @@ export const dict = {
   // were the Smart Alerts panel's copy, removed with the panel on 2026-11-12.)
   farmDataUnavailable: { bn: "খামারের তথ্য পাওয়া যায়নি", en: "Farm data is unavailable" },
   farmReadinessBasisNoWeather: {
-    bn: "শুধু আপনার খামারের রেকর্ডের ভিত্তিতে",
-    en: "From your farm records only",
+    bn: "আবহাওয়া পাওয়া যায়নি — শুধু খামারের রেকর্ড দেখানো হচ্ছে",
+    en: "Weather unavailable — showing your farm records only",
   },
   unreadCountUnavailable: { bn: "আনপড়া সংখ্যা জানা যায়নি", en: "Unread count unavailable" },
   // Accessible name for the AI chat transcript live region (role="log").
@@ -395,11 +396,12 @@ export const dict = {
   // Text equivalent for the unread-notification tint, which was colour-only.
   notifUnread: { bn: "না পড়া", en: "Unread" },
   viewDetails: { bn: "বিস্তারিত দেখুন", en: "View details" },
-  aiFarmHealthy: { bn: "আপনার খামার সুস্থ আছে", en: "Your farm is healthy" },
-  aiFarmHealthySub: { bn: "আপনার জমি, ফসল ও আবহাওয়া — সবই অনুকূল পর্যায়ে আছে", en: "Your land, crops and weather are all in a favourable phase" },
-  farmReadiness: { bn: "খামার প্রস্তুতি", en: "Farm readiness" },
+  aiFarmHealthy: { bn: "আজ আবহাওয়ার কোনো সতর্কতা নেই", en: "No weather alerts today" },
+  aiFarmHealthySub: { bn: "আপনার খামারের রেকর্ড ও আজকের আবহাওয়ার ভিত্তিতে", en: "Based on your farm records and today's weather" },
+  farmReadiness: { bn: "খামারের সারসংক্ষেপ", en: "Farm summary" },
+  weatherAlertsStat: { bn: "আবহাওয়া সতর্কতা", en: "Weather alerts" },
   aiFarmEmptyTitle: { bn: "শুরু করতে খামার যোগ করুন", en: "Add a farm to get started" },
-  aiFarmEmptyMeter: { bn: "খামার যোগ করলে প্রস্তুতি দেখা যাবে", en: "Readiness appears once a farm exists" },
+  aiFarmEmptyMeter: { bn: "খামার যোগ করলে এখানে আপনার ফসল ও আবহাওয়ার সারসংক্ষেপ দেখা যাবে", en: "Your crops and weather appear here once a farm is added" },
   aiAskTitle: { bn: "এগ্রোব্রিজ AI-কে জিজ্ঞাসা করুন", en: "Ask AgroBridge AI" },
   aiActionDiagnose: { bn: "রোগের ছবি পাঠান", en: "Send disease photo" },
   aiActionPlant: { bn: "কী রোপণ করব?", en: "What to plant?" },
@@ -726,6 +728,14 @@ export const dict = {
   ordersTruncatedNotice: { bn: "সর্বশেষ {shown}টি অর্ডার দেখানো হচ্ছে — আপনার মোট {total}টি অর্ডার আছে।", en: "Showing your latest {shown} orders — you have {total} in total." },
   ordPaymentLabel: { bn: "পেমেন্ট", en: "Payment" },
   ordReceiverLabel: { bn: "গ্রহণকারী", en: "Recipient" },
+
+  // ── App shell (2026-12 redesign) ──
+  accountMenuAria: { bn: "অ্যাকাউন্ট মেনু", en: "Account menu" },
+  navGroupFarming: { bn: "চাষাবাদ", en: "Farming" },
+  navGroupTrade: { bn: "কেনাবেচা ও টাকা", en: "Trade & money" },
+  navGroupAccount: { bn: "অ্যাকাউন্ট", en: "Account" },
+  moreDestinations: { bn: "আরও", en: "More" },
+  pageLoading: { bn: "পাতা লোড হচ্ছে", en: "Loading page" },
 
   // ── Settings / account ──
   settings: { bn: "সেটিংস", en: "Settings" },

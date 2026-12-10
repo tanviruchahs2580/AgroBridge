@@ -35,6 +35,7 @@ vi.mock("../../lib/useResource", async (importOriginal) => {
   return { ...actual, invalidate: (key: string) => invalidateMock(key) };
 });
 
+import { MemoryRouter } from "react-router-dom";
 import { ToastProvider } from "../../components/ui";
 import Advisor from "./Advisor";
 
@@ -65,7 +66,7 @@ describe("advisor history refresh (live-audit finding)", () => {
     const root = createRoot(host);
     await act(async () => {
       root.render(
-        React.createElement(ToastProvider, null, React.createElement(Advisor))
+        React.createElement(ToastProvider, null, React.createElement(MemoryRouter, null, React.createElement(Advisor)))
       );
     });
     await act(async () => {
@@ -87,6 +88,31 @@ describe("advisor history refresh (live-audit finding)", () => {
 
     expect(invalidateMock).toHaveBeenCalledWith("advisor-history");
     await act(async () => root.unmount());
+    host.remove();
+  });
+});
+
+describe("Advisor — prefilled question", () => {
+  it("starts the composer with a question handed over in router state", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ToastProvider,
+          null,
+          React.createElement(
+            MemoryRouter,
+            { initialEntries: [{ pathname: "/advisor", state: { prompt: "ধানের পাতায় দাগ" } }] },
+            React.createElement(Advisor)
+          )
+        )
+      );
+    });
+    const input = host.querySelector("input[placeholder]") as HTMLInputElement;
+    expect(input.value).toBe("ধানের পাতায় দাগ");
+    act(() => root.unmount());
     host.remove();
   });
 });

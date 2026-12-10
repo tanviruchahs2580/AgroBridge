@@ -167,8 +167,14 @@ describe("Home farm-readiness panel — the 2026-11-12 photo redesign", () => {
     // The CTA still targets /farm — unchanged by the redesign.
     const cta = [...div.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/farm");
     expect(cta).toBeTruthy();
-    // The ring is a percentage readout, not a fabricated floor.
-    expect((div.textContent ?? "").match(/\d+%/)).toBeTruthy();
+    // Redesign (2026-12): the summary states counts the app holds — farms,
+    // active crops, weather alerts — and no longer scores the farm. A
+    // percentage computed from "a farm exists + a crop exists + no alert" was a
+    // health claim the app cannot make, so no percentage may appear here.
+    const panel = div.querySelector("section.rounded-card.bg-hero");
+    expect(/[0-9০-৯]+\s*%/.test(panel?.textContent ?? "")).toBe(false);
+    expect(panel?.textContent ?? "").toContain(dict.weatherAlertsStat.bn);
+    expect(panel?.textContent ?? "").toContain(dict.myFarmActiveCropsStat.bn);
     // The background contract: the photo element exists and is decorative.
     const img = div.querySelector<HTMLImageElement>('img[src="/images/hero-farm.jpg"]');
     expect(img).toBeTruthy();
@@ -246,8 +252,8 @@ describe("Home — the স্মার্ট সতর্কতা (Smart Alerts
     // (formatNumber), so the reading is ২৮°, not "28°".
     expect(text).toContain("২৮°");
     expect(text).toContain(dict.humidityLabel.bn);
-    // The readiness meter still scores from farms + weather and names its basis.
-    expect(text).toMatch(/\d+%/);
+    // The summary still counts actionable weather alerts and names its basis.
+    expect(text).toContain(dict.weatherAlertsStat.bn);
     expect(text).toContain(dict.farmReadiness.bn);
     // The three reads are unchanged — the panel's removal touched no request.
     expect(calls.map((c) => c.path.split("?")[0])).toEqual(
@@ -367,16 +373,15 @@ describe("দ্রুত সেবা (Quick Services) — owner-approved redes
     expect(notifCard.textContent).toContain(dict.unreadCountUnavailable.bn);
   });
 
-  it("the section carries no raw hex — every surface comes from the --qs-* token layer", async () => {
+  it("the section carries no raw hex — every surface comes from the token layer", async () => {
     const div = mount(<Home />);
     await settle();
     const styleAttrs = [...quickSection(div).querySelectorAll("[style]")].map(
       (el) => el.getAttribute("style") ?? "",
     );
     expect(styleAttrs.some((s) => /#[0-9a-fA-F]{3,8}\b/.test(s))).toBe(false);
-    // …and the class names the CSS defines are present (the preflight
-    // dead-class gate reads the compiled CSS; this pins the contract in source).
-    expect(quickSection(div).className).toContain("qs-section");
-    expect(quickSection(div).querySelectorAll(".qs-card").length).toBe(4);
+    // Four shortcut tiles, on the shared card surface (redesign 2026-12: the
+    // section no longer carries its own section-scoped dark palette).
+    expect(quickSection(div).querySelectorAll("[data-quick-card]").length).toBe(4);
   });
 });

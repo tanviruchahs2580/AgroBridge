@@ -50,6 +50,7 @@ vi.mock("../../lib/session", () => ({
 }));
 
 import { ApiError } from "../../lib/api";
+import { MemoryRouter } from "react-router-dom";
 import { ToastProvider } from "../../components/ui";
 import Advisor from "./Advisor";
 
@@ -132,7 +133,7 @@ describe("features/advisor — report-a-problem (A7-07)", () => {
     mockApi(() =>
       Promise.resolve({ id: "h1", feedbackReason: "Wrong dosage", feedbackAt: "2026-10-18T12:00:00.000Z" })
     );
-    const mounted = mount(React.createElement(ToastProvider, null, React.createElement(Advisor)));
+    const mounted = mount(React.createElement(ToastProvider, null, React.createElement(MemoryRouter, null, React.createElement(Advisor))));
     await submitReport("Wrong dosage");
 
     expect(apiMock).toHaveBeenCalledWith("POST", "/ai/history/h1/feedback", { reason: "Wrong dosage" });
@@ -145,7 +146,7 @@ describe("features/advisor — report-a-problem (A7-07)", () => {
 
   it("maps a failed report through the shared error mapping and keeps the dialog open", async () => {
     mockApi(() => Promise.reject(new ApiError(404, "NOT_FOUND", "Advisory not found")));
-    const mounted = mount(React.createElement(ToastProvider, null, React.createElement(Advisor)));
+    const mounted = mount(React.createElement(ToastProvider, null, React.createElement(MemoryRouter, null, React.createElement(Advisor))));
     await submitReport("Advisory not mine");
 
     // Same mapping every other surface uses for a 404 (errNotFoundGeneric).
