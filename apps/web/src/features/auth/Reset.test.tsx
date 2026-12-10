@@ -141,4 +141,24 @@ describe("Reset password — two-step recovery", () => {
     expect(bodyText()).not.toContain("Invalid or expired code");
     mounted.unmount();
   });
+
+  // FE-08: Bangla keyboards type ০-৯. They are normalised to ASCII, not stripped.
+  it("accepts a phone number and code typed in Bengali digits", async () => {
+    const mounted = mount(React.createElement(MemoryRouter, null, React.createElement(Reset)));
+    await type(must<HTMLInputElement>("#reset-phone"), "০১৭০০০০০০০২");
+    expect(must<HTMLInputElement>("#reset-phone").value).toBe(PHONE);
+    await submit();
+    expect(mockApi).toHaveBeenCalledWith("POST", "/auth/password/forgot", { phone: PHONE });
+
+    await type(must<HTMLInputElement>("#reset-otp"), "১২৩৪৫৬");
+    expect(must<HTMLInputElement>("#reset-otp").value).toBe("123456");
+    await type(must<HTMLInputElement>("#reset-password"), "brand-new-pass");
+    await submit();
+    expect(mockApi).toHaveBeenLastCalledWith("POST", "/auth/password/reset", {
+      phone: PHONE,
+      otp: "123456",
+      newPassword: "brand-new-pass",
+    });
+    mounted.unmount();
+  });
 });

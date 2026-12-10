@@ -4,18 +4,19 @@ import type { Lang } from "./i18n";
 const CURRENCY_LOCALE: Record<Lang, string> = { bn: "bn-BD", en: "en-GB" };
 const DATE_LOCALE: Record<Lang, string> = { bn: "bn-BD", en: "en-GB" };
 
+/**
+ * Times travel as UTC and are shown in Bangladesh time, whatever zone the
+ * device is set to (AGENTS.md §5): a phone on another zone must not show a
+ * booking or planting date one day off near midnight.
+ */
+const DISPLAY_TIME_ZONE = "Asia/Dhaka";
+
 type DateInput = Date | string | number;
 
 function toDate(d: DateInput): Date {
   return d instanceof Date ? d : new Date(d);
 }
 
-/**
- * Format paisa as BDT. Whole taka render without decimals; amounts carrying
- * paisa (e.g. a 3% tier discount) render with 2 decimals. Rounding every line
- * of a breakdown to whole taka independently made displayed line items fail to
- * sum to the displayed total (1,850 − 55.50 + 50 looked like 1,845, not 1,844.50).
- */
 /**
  * Format paisa as BDT. Whole taka render without decimals; amounts carrying
  * paisa (e.g. a 3% tier discount) render with 2 decimals. Rounding every line
@@ -60,8 +61,39 @@ export function formatBDT(paisa: number, lang: Lang): string {
   return hasPaisa ? withPaisa.format(paisa / 100) : whole.format(Math.floor(paisa / 100));
 }
 
+type DateStyle = "date" | "dateTime" | "time" | "long";
+const DATE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
+  date: { dateStyle: "medium" },
+  dateTime: { dateStyle: "medium", timeStyle: "short" },
+  time: { hour: "2-digit", minute: "2-digit" },
+  long: { weekday: "long", day: "numeric", month: "long", year: "numeric" },
+};
+// One formatter per (language, style): construction is the expensive part and
+// these run per row in lists on low-end phones.
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatter(lang: Lang, style: DateStyle): Intl.DateTimeFormat {
+  const key = `${lang}:${style}`;
+  let fmt = dateFormatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(DATE_LOCALE[lang], { ...DATE_OPTIONS[style], timeZone: DISPLAY_TIME_ZONE });
+    dateFormatters.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function formatDate(d: DateInput, lang: Lang): string {
-  return new Intl.DateTimeFormat(DATE_LOCALE[lang], { dateStyle: "medium" }).format(toDate(d));
+  return dateFormatter(lang, "date").format(toDate(d));
+}
+
+/** Clock time only (e.g. "09:27"), in Bangladesh time. */
+export function formatTime(d: DateInput, lang: Lang): string {
+  return dateFormatter(lang, "time").format(toDate(d));
+}
+
+/** Weekday and full date (e.g. "Thursday, 10 December 2026"), in Bangladesh time. */
+export function formatLongDate(d: DateInput, lang: Lang): string {
+  return dateFormatter(lang, "long").format(toDate(d));
 }
 
 /**
@@ -87,7 +119,7 @@ export function formatNumber(value: number, lang: Lang): string {
 }
 
 export function formatDateTime(d: DateInput, lang: Lang): string {
-  return new Intl.DateTimeFormat(DATE_LOCALE[lang], { dateStyle: "medium", timeStyle: "short" }).format(toDate(d));
+  return dateFormatter(lang, "dateTime").format(toDate(d));
 }
 
 /**

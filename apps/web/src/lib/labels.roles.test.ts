@@ -71,7 +71,7 @@ describe("role labels", () => {
     // purpose, so a historical row carrying it renders as words instead of
     // "QC_OFFICER". The tolerated set is data-driven — adding a legacy entry there
     // is what lets a new extra key pass, and that edit carries the required reason.
-    const source = readFileSync(path.join(here, "labels.ts"), "utf8");
+    const source = readFileSync(path.join(here, "role-label.ts"), "utf8");
     const block = source.match(/const ROLE_KEYS: Record<string, DictKey> = \{([\s\S]*?)\n\};/);
     expect(block, "the ROLE_KEYS block moved or was renamed — update this guard").toBeTruthy();
     const declared = [...block![1]!.matchAll(/([A-Z][A-Z0-9_]*)\s*:/g)].map((m) => m[1]!);

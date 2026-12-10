@@ -1,14 +1,15 @@
 /**
- * Account & settings screen (F-29 — 113 lines, 0% coverage before this file).
+ * Account & settings screen.
  *
  * What is pinned here is what the screen is for: the profile form is prefilled
  * from `GET /auth/me` before the first paint of the fields, and a save sends only
  * what the API accepts (trimmed, empty optionals omitted) — the failure modes
  * being a blank form on a slow read and a payload that would clear a field the
- * user never touched. The SEC-04 suites pin the two later gates: account
- * deletion carries a fresh step-up `otp`, and the administrator TOTP panel
- * enrols, activates, reads a 409 re-enrol as "already enabled", and surfaces a
- * wrong authenticator code with the dedicated bilingual copy.
+ * user never touched. The language control lives outside that form and applies
+ * at once. The step-up suites pin the two later gates: account deletion carries
+ * a fresh step-up `otp` (or none on a waived deployment), and the administrator
+ * TOTP panel enrols, activates, reads a 409 re-enrol as "already enabled", and
+ * surfaces a wrong authenticator code with the dedicated bilingual copy.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -20,6 +21,9 @@ const calls: { method: string; path: string; body?: unknown }[] = [];
 
 /** The signed-in role the session mock reports — the TOTP panel reads it. */
 let testRole = "FARMER";
+/** Whether /auth/otp/stepup reports an enforced gate. */
+let stepUpEnforced = true;
+const setLangSpy = vi.fn(async (_lang: string) => {});
 
 const me = {
   id: "u-1",
@@ -50,7 +54,7 @@ const mockApi = vi.fn((...args: unknown[]) => {
   if (method === "GET" && path === "/auth/me") return Promise.resolve(me);
   if (method === "PATCH" && path === "/auth/me") return Promise.resolve({});
   if (method === "POST" && path === "/auth/otp/stepup") {
-    return Promise.resolve({ sent: true, expiresAt: "2026-01-01T00:10:00.000Z" });
+    return Promise.resolve({ sent: true, expiresAt: "2026-01-01T00:10:00.000Z", enforced: stepUpEnforced });
   }
   if (method === "POST" && path === "/auth/totp/enroll") {
     return Promise.resolve({
@@ -64,7 +68,7 @@ const mockApi = vi.fn((...args: unknown[]) => {
 vi.mock("../../lib/session", () => ({
   useSession: () => ({
     session: { lang: "bn", fullName: "করিম মিয়া", role: testRole },
-    setLang: async () => {},
+    setLang: (l: string) => setLangSpy(l),
     endSession: () => {},
     loading: false,
     dark: false,
@@ -134,6 +138,8 @@ function input(id: string): HTMLInputElement {
 
 beforeEach(() => {
   testRole = "FARMER";
+  stepUpEnforced = true;
+  setLangSpy.mockClear();
   calls.length = 0;
   document.body.innerHTML = "";
   mockApi.mockClear();
@@ -144,7 +150,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("features/settings — profile form (F-29)", () => {
+describe("features/settings — profile form", () => {
   it("prefills the fields from GET /auth/me", async () => {
     const { unmount } = mount(
       <MemoryRouter>
@@ -184,6 +190,31 @@ describe("features/settings — profile form (F-29)", () => {
     // Trimmed, and the untouched-but-empty email/address stay out of the payload
     // so "empty" cannot be read as "clear this field".
     expect(patch!.body).toEqual({ fullName: "করিম", district: "রংপুর", upazila: "বদরগঞ্জ" });
+    unmount();
+  });
+
+  it("keeps the language control out of the profile form and applies it at once", async () => {
+    const { unmount } = mount(
+      <MemoryRouter>
+        <Settings />
+      </MemoryRouter>
+    );
+    await flush();
+
+    const form = input("st-name").closest("form")!;
+    // Name and district save together; the e2e suite submits through the
+    // form's single button by role, so the form holds exactly one.
+    expect(form.contains(input("st-district"))).toBe(true);
+    expect(form.querySelectorAll("button").length).toBe(1);
+
+    const select = document.querySelector<HTMLSelectElement>("#st-lang")!;
+    expect(form.contains(select), "the language must not wait for Save").toBe(false);
+    await act(async () => {
+      select.value = "en";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(setLangSpy).toHaveBeenCalledWith("en");
+    expect(calls.some((c) => c.method === "PATCH" && c.path === "/auth/me")).toBe(false);
     unmount();
   });
 
@@ -229,7 +260,7 @@ function buttonWith(text: string): HTMLButtonElement {
   return btn;
 }
 
-describe("features/settings — deletion step-up (SEC-04)", () => {
+describe("features/settings — deletion step-up", () => {
   it("refuses the confirm dialog until a six-digit code is present", async () => {
     const { unmount } = mountWithConfirm();
     await flush();
@@ -277,7 +308,36 @@ describe("features/settings — deletion step-up (SEC-04)", () => {
   });
 });
 
-describe("features/settings — admin two-step verification panel (SEC-04)", () => {
+describe("features/settings — deletion on a waived deployment", () => {
+  it("proceeds without a code and sends no otp", async () => {
+    stepUpEnforced = false;
+    const { unmount } = mountWithConfirm();
+    await flush();
+
+    await act(async () => {
+      buttonWith(dict.stepUpSendCode.bn).click();
+    });
+    await flush();
+    expect(document.body.textContent).toContain(dict.stepUpWaived.bn);
+    expect(document.querySelector("#st-del-otp")).toBeNull();
+
+    await act(async () => {
+      buttonWith(dict.deleteAccount.bn).click();
+    });
+    await flush();
+    await act(async () => {
+      buttonWith(dict.deleteAccountConfirm.bn).click();
+    });
+    await flush();
+
+    const del = calls.find((c) => c.method === "DELETE" && c.path === "/auth/me");
+    expect(del, "the confirmed deletion reached the API").toBeTruthy();
+    expect(del!.body).toEqual({});
+    unmount();
+  });
+});
+
+describe("features/settings — admin two-step verification panel", () => {
   it("renders only for administrator roles", async () => {
     const { unmount } = mount(
       <MemoryRouter>
@@ -355,6 +415,30 @@ describe("features/settings — admin two-step verification panel (SEC-04)", () 
     expect(document.body.textContent).toContain(dict.totpEnabledBadge.bn);
     expect(input("st-totp")).toBeTruthy();
     expect(document.body.textContent).not.toContain("TOTP is already enabled");
+    unmount();
+  });
+
+  it("accepts an authenticator code typed in Bengali digits and sends ASCII", async () => {
+    testRole = "ADMIN";
+    const { unmount } = mount(
+      <MemoryRouter>
+        <Settings />
+      </MemoryRouter>
+    );
+    await flush();
+
+    await act(async () => {
+      buttonWith(dict.totpEnableBtn.bn).click();
+    });
+    await flush();
+    await type(input("st-totp"), "১২৩৪৫৬");
+    expect(input("st-totp").value).toBe("123456");
+    await act(async () => {
+      buttonWith(dict.verify.bn).click();
+    });
+    await flush();
+
+    expect(calls.some((c) => c.method === "POST" && c.path === "/auth/totp/activate" && (c.body as { code?: string }).code === "123456")).toBe(true);
     unmount();
   });
 

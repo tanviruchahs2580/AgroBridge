@@ -8,9 +8,9 @@ import { dateLocale } from "../../lib/format";
 
 const FETCHED_AT = "2026-10-18T09:30:00.000Z";
 
-/** Same local HH:MM the product shows (kept locale-derived to avoid TZ flakiness). */
+/** The Bangladesh-time HH:MM the product shows. */
 function hhmm(iso: string, lang: "bn" | "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(lang), { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  return new Intl.DateTimeFormat(dateLocale(lang), { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso));
 }
 
 describe("features/home/weatherProvenance — as-of line (A5-01)", () => {

@@ -88,12 +88,6 @@
      re-pointed in dark.css. */
   --gradient-auth-scrim-mobile: linear-gradient(to bottom, rgba(8, 30, 19, 0.2), rgba(8, 30, 19, 0.35) 50%, rgba(8, 30, 19, 0.92));
   --gradient-auth-scrim-panel: linear-gradient(to top, rgba(8, 30, 19, 0.95), rgba(8, 30, 19, 0.65) 55%, rgba(8, 30, 19, 0.25));
-  --color-auth-card: rgba(8, 30, 19, 0.86);
-  --color-auth-surface: #081e13;
-  --gradient-auth-hero-fade: linear-gradient(to bottom, rgba(8, 30, 19, 0) 0%, rgba(8, 30, 19, 0.3) 40%, rgba(8, 30, 19, 0.85) 78%, var(--color-auth-surface) 100%);
-  --auth-glass: rgba(255, 255, 255, 0.08);
-  --auth-glass-strong: rgba(255, 255, 255, 0.16);
-  --auth-glass-border: rgba(255, 255, 255, 0.32);
   --gradient-hero-scrim-wide: linear-gradient(to right, rgba(8, 30, 19, 0.94) 0%, rgba(8, 30, 19, 0.84) 45%, rgba(8, 30, 19, 0.35) 78%, rgba(8, 30, 19, 0.1) 100%);
   --gradient-hero-scrim-narrow: linear-gradient(to bottom, rgba(8, 30, 19, 0.72) 0%, rgba(8, 30, 19, 0.88) 60%, rgba(8, 30, 19, 0.95) 100%);
 

@@ -9,7 +9,10 @@
  *     the farmer was still reading (F: booking invalidates the catalogue);
  *   - the sort select's default option names the ordering instead of repeating
  *     the field's own label (F: selects using the field label as the empty
- *     option's text).
+ *     option's text);
+ *   - the cancel-booking confirm names both choices ("Cancel booking" / "Keep
+ *     booking"), never the ambiguous "Cancel" / "Back" (FE-30), and booking
+ *     statuses take the shared status tone instead of amber for everything (FE-45).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -48,12 +51,14 @@ const farm = {
   plots: [],
 };
 
+let bookingsPayload: unknown[] = [];
+
 const mockApi = vi.fn((...args: unknown[]) => {
   const method = args[0] as string;
   const path = args[1] as string;
   calls.push({ method, path, body: args[2] });
   if (method === "GET" && path === "/services") return Promise.resolve([service]);
-  if (method === "GET" && path === "/bookings") return Promise.resolve([]);
+  if (method === "GET" && path === "/bookings") return Promise.resolve(bookingsPayload);
   if (method === "GET" && path === "/farms") return Promise.resolve([farm]);
   if (method === "POST" && path === "/bookings") return Promise.resolve({ id: "b1", bookingNo: "BKG-1" });
   return Promise.resolve({});
@@ -70,6 +75,7 @@ vi.mock("../../lib/analytics.js", () => ({ track: () => {} }));
 
 import Services from "./Services";
 import { dict } from "../../lib/i18n";
+import { ConfirmProvider } from "../../components/ui";
 
 /**
  * Roots mounted by the current test. Tracked so a failing assertion still tears
@@ -128,6 +134,7 @@ async function setValue(el: HTMLInputElement | HTMLSelectElement, value: string)
 
 beforeEach(() => {
   calls.length = 0;
+  bookingsPayload = [];
   document.body.innerHTML = "";
   mockApi.mockClear();
 });
@@ -193,6 +200,49 @@ describe("features/services — catalogue and booking (F-29)", () => {
     expect(countRequests("GET", "/bookings")).toBe(2);
     // …and the catalogue was not: nothing about POST /bookings changes a service row.
     expect(countRequests("GET", "/services")).toBe(1);
+    unmount();
+  });
+
+  it("labels the cancel confirm by what each choice does and keeps the booking on 'Keep booking'", async () => {
+    bookingsPayload = [
+      {
+        id: "b1", bookingNo: "BKG-1", userId: "u1", farmId: "f1", serviceId: "s1", providerId: "pv1",
+        scheduledFor: "2026-12-20T04:00:00.000Z", areaBigha: 1.5, estimatedPricePaisa: 225000,
+        status: "ASSIGNED", paymentStatus: "UNPAID", rating: null, cancelReason: null, completedAt: null,
+        createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
+        service: { name: "ট্রাক্টর ভাড়া", category: "TRACTOR" }, farm: { name: "উত্তর মাঠ" }, provider: { name: "রহিম" },
+      },
+    ];
+    const { unmount } = mount(
+      <MemoryRouter>
+        <ConfirmProvider>
+          <Services />
+        </ConfirmProvider>
+      </MemoryRouter>
+    );
+    await flush();
+
+    // An assigned booking is accepted work (brand), not a warning.
+    const badge = Array.from(document.querySelectorAll("span")).find((el) => el.textContent === dict.bsASSIGNED.bn);
+    expect(badge?.className).toContain("bg-brand-50");
+    expect(badge?.className).not.toContain("bg-warning-bg");
+
+    await act(async () => {
+      buttonWithText(dict.cancelBooking.bn).click();
+    });
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).toBeTruthy();
+    const labels = Array.from(dialog!.querySelectorAll("button")).map((b) => b.textContent);
+    expect(labels).toContain(dict.cancelBooking.bn);
+    expect(labels).toContain(dict.keepBooking.bn);
+    expect(labels).not.toContain(dict.back.bn);
+
+    // The safe choice keeps the booking: no status change is posted.
+    await act(async () => {
+      Array.from(dialog!.querySelectorAll("button")).find((b) => b.textContent === dict.keepBooking.bn)!.click();
+    });
+    await flush();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/bookings/b1/status")).toBe(false);
     unmount();
   });
 });

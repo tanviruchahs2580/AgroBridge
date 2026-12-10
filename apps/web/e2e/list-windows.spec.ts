@@ -56,18 +56,17 @@ test.describe("Long lists state their window (F-39)", () => {
     await expect(page.getByText("পরীক্ষা পণ্য 1", { exact: true }).first()).toBeVisible();
     expect(productRequests[0]).toContain("page=1");
     // The window is admitted: position of 3, and the server's own total. The
-    // counts interpolate as ASCII digits, like every other `{n}` key in the
-    // dictionary (`svcCount`, `marketTotalProducts`) — the copy around them is
-    // Bengali.
-    await expect(page.getByText(/পাতা 1\s*\/\s*3|Page 1 of 3/)).toBeVisible();
-    await expect(page.getByText(/মোট 120টি পণ্য|120 products in total/)).toBeVisible();
+    // counts go through formatNumber, so a Bangla session shows Bangla numerals
+    // (১ / ৩, ১২০); either numeral system is accepted here.
+    await expect(page.getByText(/পাতা [1১]\s*\/\s*[3৩]|Page 1 of 3/)).toBeVisible();
+    await expect(page.getByText(/মোট (120|১২০)টি পণ্য|120 products in total/)).toBeVisible();
     // Page 1 is the beginning: no previous page to offer.
     await expect(page.getByRole("button", { name: /আগের|Previous/ })).toBeDisabled();
 
     await page.getByRole("button", { name: /পরের|Next/ }).click();
     await expect(page.getByText("পরীক্ষা পণ্য 51", { exact: true }).first()).toBeVisible();
     expect(productRequests.at(-1)).toContain("page=2");
-    await expect(page.getByText(/পাতা 2\s*\/\s*3|Page 2 of 3/)).toBeVisible();
+    await expect(page.getByText(/পাতা [2২]\s*\/\s*[3৩]|Page 2 of 3/)).toBeVisible();
     await expect(page.getByRole("button", { name: /আগের|Previous/ })).toBeEnabled();
   });
 
@@ -94,7 +93,7 @@ test.describe("Long lists state their window (F-39)", () => {
     // Two rows, seven orders: the header is the only truth for that, and the
     // screen must say so rather than present the slice as the history.
     await expect(
-      page.getByText(/সর্বশেষ 2টি অর্ডার দেখানো হচ্ছে|Showing your latest 2 orders/)
+      page.getByText(/সর্বশেষ [2২]টি অর্ডার দেখানো হচ্ছে|Showing your latest 2 orders/)
     ).toBeVisible();
   });
 });

@@ -28,7 +28,8 @@ test.describe("Scenario acceptance — farm", () => {
     await page.locator("form input[name='area']").fill("1.5");
     await page.locator("form button[type='submit']").last().click();
     await expect(page.getByText(/প্লট যোগ হয়েছে|Plot created/).first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/1 প্লট|1 plot/i).first()).toBeVisible({ timeout: 10_000 });
+    // Counts render in the session's digits (Bangla ১ on a Bangla screen).
+    await expect(page.getByText(/[1১] প্লট|1 plot/i).first()).toBeVisible({ timeout: 10_000 });
 
     // Add a crop planted 31 days ago → VEGETATIVE stage → the urea top-dressing
     // TASK appears in the crop row (stage-appropriate generation; the summary
@@ -59,8 +60,10 @@ test.describe("Scenario acceptance — farm", () => {
     const advanced = await api(request, "patch", `/farms/crops/${cropId}`, f.data.accessToken, { stage: "FLOWERING" });
     expect(advanced.status()).toBe(200);
     await page.reload();
-    // Reload returns to the collapsed card; expand the plot list again.
-    await page.getByRole("button", { name: /প্লট দেখুন|View plots/ }).first().click();
+    // The open farm lives in the URL (/farm?farm=<id>), so the reload keeps the
+    // detail open: its own h1 names the farm.
+    await expect(page).toHaveURL(/[?&]farm=/);
+    await expect(page.getByRole("heading", { level: 1, name: "ইকে২ই খামার" })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/ধান • /).first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/ইউরিয়া সার উপরি প্রয়োগ করুন|Apply urea top dressing/)).toHaveCount(0);
   });

@@ -1,15 +1,17 @@
 /**
- * Notifications screen (F-29 — 58 lines, 0% coverage).
+ * Notifications screen.
  *
  * The screen holds two independent resources on purpose (the list and the
  * preferences), and the unread counter has one documented subtlety: only an
  * ALL-tab response may write it, because a filtered response's `unread` counts
  * within the filtered set. Both are pinned here, with the writes the user
- * triggers.
+ * triggers, and so are the row semantics: unread is never colour-only, and a
+ * notification about something the app lists opens that screen.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
 
 const calls: { method: string; path: string; body?: unknown }[] = [];
@@ -50,6 +52,17 @@ vi.mock("../../lib/analytics.js", () => ({ track: () => {} }));
 
 import Notifications from "./Notifications";
 import { dict } from "../../lib/i18n";
+import { formatNumber } from "../../lib/format";
+
+const ONE = formatNumber(1, "bn");
+
+function screen() {
+  return (
+    <MemoryRouter>
+      <Notifications />
+    </MemoryRouter>
+  );
+}
 
 /**
  * Roots mounted by the current test. Tracked so a failing assertion still tears
@@ -113,9 +126,9 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("features/notifications — list, unread count and writes (F-29)", () => {
+describe("features/notifications — list, unread count and writes", () => {
   it("renders both notifications, the unread badge and the unread text equivalent", async () => {
-    const { unmount } = mount(<Notifications />);
+    const { unmount } = mount(screen());
     await flush();
 
     expect(document.body.textContent).toContain("অর্ডার সমস্যা");
@@ -123,12 +136,16 @@ describe("features/notifications — list, unread count and writes (F-29)", () =
     // The unread state is not colour-only: it carries a text equivalent, and the
     // header badge counts the ALL response's unread.
     expect(document.body.textContent).toContain(dict.notifUnread.bn);
-    expect(tabText(dict.tabAll.bn)).toContain("1");
+    // Counts use the screen's numerals.
+    expect(tabText(dict.tabAll.bn)).toContain(ONE);
+    // One polite announcement for the count; the tab counts carry no live region.
+    expect(document.querySelectorAll('[role="status"]').length).toBe(1);
+    expect(document.querySelectorAll("button[aria-pressed] [aria-live]").length).toBe(0);
     unmount();
   });
 
   it("mark-all-read posts {all:true} and zeroes the header count without a filtered reload", async () => {
-    const { unmount } = mount(<Notifications />);
+    const { unmount } = mount(screen());
     await flush();
 
     await act(async () => {
@@ -140,21 +157,42 @@ describe("features/notifications — list, unread count and writes (F-29)", () =
     // Marked server-side, so the header badge — which only an ALL response may
     // write — must not wait for a filtered refetch that would never recompute it.
     // The refetch then confirms it: nothing is unread any more.
-    expect(tabText(dict.tabAll.bn)).not.toContain("1");
+    expect(tabText(dict.tabAll.bn)).not.toContain(ONE);
     expect(document.body.textContent).not.toContain(dict.notifUnread.bn);
     // The one subscription refetches exactly this resource: mount read + invalidate.
     expect(calls.filter((c) => c.method === "GET" && c.path === "/notifications").length).toBe(2);
     unmount();
   });
 
-  it("toggling a preference PATCHes the whole object with the flipped field", async () => {
-    const { unmount } = mount(<Notifications />);
+  it("links a notification to the screen that lists it, marks it read on open, and keeps system notices plain", async () => {
+    const { unmount } = mount(screen());
     await flush();
 
+    const rows = Array.from(document.querySelectorAll("li"));
+    const paymentRow = rows.find((li) => (li.textContent ?? "").includes("অর্ডার সমস্যা"))!;
+    const systemRow = rows.find((li) => (li.textContent ?? "").includes("নতুন সেবা"))!;
+    // Unread carries text, not only a tint; the read row carries none.
+    expect(paymentRow.textContent).toContain(dict.notifUnread.bn);
+    expect(systemRow.textContent).not.toContain(dict.notifUnread.bn);
+
+    const link = paymentRow.querySelector<HTMLAnchorElement>("a");
+    expect(link?.getAttribute("href")).toBe("/wallet");
+    expect(systemRow.querySelector("a"), "a system notice has no screen to open").toBeNull();
+
     await act(async () => {
-      buttonWithText(dict.prefsTitle.bn).click();
+      link!.click();
     });
     await flush();
+    expect(mockApi).toHaveBeenCalledWith("POST", "/notifications/read", { ids: ["n1"] });
+    unmount();
+  });
+
+  it("toggling a preference PATCHes the whole object with the flipped field", async () => {
+    const { unmount } = mount(screen());
+    await flush();
+
+    // The preferences are their own section, on screen without a toggle.
+    expect(document.querySelector("#notif-prefs h2")?.textContent).toBe(dict.prefsTitle.bn);
     const switches = document.querySelectorAll<HTMLButtonElement>('button[role="switch"]');
     expect(switches.length).toBe(3);
 

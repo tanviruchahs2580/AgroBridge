@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import type { ReactElement } from "react";
 
 const calls: { method: string; path: string; body?: unknown }[] = [];
@@ -68,6 +68,17 @@ vi.mock("../../lib/analytics.js", () => ({ track: () => {} }));
 import MyFarm from "./MyFarm";
 import { dict } from "../../lib/i18n";
 import { cropLabel } from "../../lib/labels";
+import { formatNumber } from "../../lib/format";
+
+/** Mirrors the router location into the DOM so a test can read the URL. */
+function LocationProbe() {
+  const loc = useLocation();
+  return <output data-probe="location">{`${loc.pathname}${loc.search}`}</output>;
+}
+
+function currentUrl(): string {
+  return document.querySelector('[data-probe="location"]')?.textContent ?? "";
+}
 
 /**
  * Roots mounted by the current test. Tracked so a failing assertion still tears
@@ -139,10 +150,11 @@ describe("features/farms — MyFarm (F-29)", () => {
 
     expect(document.body.textContent).toContain("উত্তর মাঠ");
     // Derived from the read, not restated: the farm card prints the plot count it
-    // counted and the area it summed, and the overview tiles exist only because
-    // at least one farm does.
-    expect(document.body.textContent).toContain(`2 ${dict.myFarmPlotCount.bn}`);
-    expect(document.body.textContent).toContain("2.5");
+    // counted and the area it summed (in Bangla digits on a Bangla screen), and
+    // the overview tiles exist only because at least one farm does.
+    expect(document.body.textContent).toContain(`${formatNumber(2, "bn")} ${dict.myFarmPlotCount.bn}`);
+    expect(document.body.textContent).toContain(`${formatNumber(2.5, "bn")} ${dict.bighaShort.bn}`);
+    expect(document.body.textContent).not.toContain("2.5");
     expect(document.body.textContent).toContain(dict.myFarmActiveCropsStat.bn);
     expect(document.body.textContent).toContain(dict.totalLand.bn);
     // Today's tasks name the crop through the shared label map, in Bengali.
@@ -198,6 +210,60 @@ describe("features/farms — MyFarm (F-29)", () => {
     const emptyOption = select!.querySelector('option[value=""]');
     expect(emptyOption?.textContent).toBe(dict.selectCropPrompt.bn);
     expect(emptyOption?.textContent).not.toBe(dict.cropName.bn);
+    unmount();
+  });
+
+  it("opens a farm at its own URL with its own h1 and focus, and Back returns to the list", async () => {
+    const { unmount } = mount(
+      <MemoryRouter initialEntries={["/farm"]}>
+        <MyFarm />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+    await flush();
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(document.querySelector("h1")?.textContent).toContain(dict.myFarm.bn);
+
+    await act(async () => {
+      buttonWithText(dict.myFarmViewPlots.bn).click();
+    });
+    await flush(1);
+
+    // The open farm is in the URL, so browser/Android Back can leave it.
+    expect(currentUrl()).toBe("/farm?farm=f1");
+    // Exactly one h1, the farm's own, and it holds focus.
+    const headings = document.querySelectorAll("h1");
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent).toBe("উত্তর মাঠ");
+    expect(document.activeElement).toBe(headings[0]);
+    // Plots render as their own sections, with the crop row's "crop • stage" text.
+    expect(document.body.textContent).toContain("প্লট ১");
+    expect(document.body.textContent).toContain(`${cropLabel("RICE", "bn")} • `);
+
+    const back = Array.from(document.querySelectorAll("a")).find((a) => (a.textContent ?? "").includes(dict.back.bn));
+    expect(back).toBeTruthy();
+    await act(async () => {
+      back!.click();
+    });
+    await flush(1);
+
+    expect(currentUrl()).toBe("/farm");
+    expect(document.querySelector("h1")?.textContent).toContain(dict.myFarm.bn);
+    // Focus returns to the control that opened the farm.
+    expect(document.activeElement?.id).toBe("farm-open-f1");
+    unmount();
+  });
+
+  it("opens the detail straight from a deep link", async () => {
+    const { unmount } = mount(
+      <MemoryRouter initialEntries={["/farm?farm=f1"]}>
+        <MyFarm />
+      </MemoryRouter>
+    );
+    await flush();
+    const headings = document.querySelectorAll("h1");
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent).toBe("উত্তর মাঠ");
     unmount();
   });
 });

@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * Regression: a farm card opens the detail view on click anywhere, and the
- * inline "add plot" form is rendered *inside* that card. Without a guard on the
+ * Regression: a farm card opens the detail view (/farm?farm=<id>) on a click on
+ * its own surface, and the inline "add plot" form is rendered *inside* that card. Without a guard on the
  * card's click handler, clicking any field of that form bubbles to the card,
  * swaps the page to the detail view and destroys the form — so adding a plot to
  * an existing farm was impossible with a pointer. Measured on the broken code:
@@ -38,7 +38,9 @@ test.describe("my farm — card interaction", () => {
     // Typing exercises the same path as a real user filling the form in.
     await plotName.fill("পরীক্ষা প্লট");
 
-    // The detail view is the only view with the back control.
+    // The detail view lives at /farm?farm=<id>; the list never carries that param
+    // and never shows a back control.
+    await expect(page, "the farm detail view replaced the list").not.toHaveURL(/[?&]farm=/);
     await expect(page.locator('button:has-text("←")'), "the farm detail view replaced the list").toHaveCount(0);
     await expect(plotName, "the add-plot form was destroyed by the card click").toBeVisible();
     await expect(plotName).toHaveValue("পরীক্ষা প্লট");

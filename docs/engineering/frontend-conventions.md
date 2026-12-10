@@ -189,18 +189,14 @@ Root-level structural gates that also apply: `npm run qa:knip`, `npm run qa:jscp
 - `.nvmrc` pins Node 22; this machine's ambient Node is 24 — results are disclosed as
   not-transferable per root `AGENTS.md` §2.
 
-## 11. Known documentation drift (verified 2026-11-12; fix the docs when touching these areas)
+## 11. Known documentation drift (re-verified 2026-12-10)
 
-1. `docs/design-tokens.md:41-42` shadow values differ from `tokens.css:156-157` (md/lg are layered
-   green-tinted shadows in code).
-2. `docs/design-tokens.md:56` describes dark mode as "swaps stone 50/100/900" + media query; code swaps
-   the full token set under `html[data-theme="dark"]` with no media query (`dark.css:12`).
-3. `docs/UI_UX_CONTRACT.md:57` surface-bg/border hexes differ from `tokens.css:66,69`.
-4. `UI_UX_CONTRACT.md:46` locks `TopBar bg-[#14532d]`; the header is now `agro-header` gradient
-   (`App.tsx:164`, `index.css:200-203`) — contract is historical, so this is drift, not a defect.
-5. `docs/design-tokens.md:46` Noto range `U+0980-09FF` vs code `U+0980-09FE` (`index.css`).
-6. ~~Docs list 6 type steps / partial radii; code has 9 steps and `input 14px` radius.~~ Resolved
-   2026-11-13 for typography: the doc's Typography section now carries the full 9-step scale, the
-   heading roles, the tracking rules and the numeral policy, matched to `tokens.css`/`index.css`.
-   The radii half remains open.
-7. `ui.tsx:17` comment cites `src/lib/tokens.ts`, which does not exist (stale comment).
+Items 1, 2, 5, 6 and 7 of the 2026-11-12 list were resolved on 2026-12-10: `docs/design-tokens.md` was
+rewritten for the v3 "Field Ledger" token set (shadows, the full dark re-point under
+`html[data-theme="dark"]`, the 9-step type scale with Bangla leading, and the radii now match
+`tokens.css`), the doc no longer quotes a font `unicode-range`, and the stale `src/lib/tokens.ts` comment in
+`ui.tsx` is gone. Still open:
+
+1. `docs/UI_UX_CONTRACT.md` surface-bg/border hexes predate the v3 palette (`tokens.css` is the source).
+2. `UI_UX_CONTRACT.md` locks `TopBar bg-[#14532d]`; the header is now the flat `agro-header`
+   (`components/AppHeader.tsx`, `index.css`) — the contract is historical, so this is drift, not a defect.

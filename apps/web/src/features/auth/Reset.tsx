@@ -4,7 +4,8 @@ import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Button, ErrorBanner, Field, Input } from "../../components/ui";
 import { BD_PHONE_RE, mapError } from "../../lib/errors-ui";
-import { AuthShell } from "./AuthShell";
+import { toAsciiDigits } from "../../lib/digits";
+import { AuthShell, TEXT_LINK } from "./AuthShell";
 import { usePublicLang } from "../../lib/publicLanguage";
 
 /**
@@ -82,10 +83,7 @@ export default function Reset() {
       footer={
         <p className="text-center text-sm text-stone-600">
           {t("authHaveAccountPrefix", lang)}{" "}
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-0.5 rounded font-bold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)]"
-          >
+          <Link to="/login" className={TEXT_LINK}>
             {t("authLoginLink", lang)} <span aria-hidden>›</span>
           </Link>
         </p>
@@ -93,10 +91,10 @@ export default function Reset() {
     >
       {step === "done" ? (
         <div className="space-y-4">
-          <p role="status" className="text-sm font-medium text-success-text">
+          <p role="status" className="rounded-input bg-success-bg px-3 py-2.5 text-sm font-medium text-success-text">
             {t("resetSuccess", lang)}
           </p>
-          <Button type="button" variant="cta" size="lg" className="w-full" onClick={() => nav("/login")}>
+          <Button type="button" size="lg" className="w-full" onClick={() => nav("/login")}>
             {t("authLoginLink", lang)}
           </Button>
         </div>
@@ -109,7 +107,8 @@ export default function Reset() {
               autoComplete="tel"
               value={phone}
               onChange={(e) => {
-                setPhone(e.target.value);
+                // Bangla keyboards type ০-৯; the regex and the API expect ASCII digits.
+                setPhone(toAsciiDigits(e.target.value));
                 setFieldErrs((p) => ({ ...p, phone: undefined }));
               }}
               placeholder={t("phonePlaceholder", lang)}
@@ -120,13 +119,13 @@ export default function Reset() {
 
           {error && <ErrorBanner message={error} copyLabel={t("errCopy", lang)} copiedLabel={t("errCopied", lang)} />}
 
-          <Button type="submit" variant="cta" size="lg" className="w-full" loading={busy} disabled={busy}>
+          <Button type="submit" size="lg" className="w-full" loading={busy} disabled={busy}>
             {t("sendCode", lang)}
           </Button>
         </form>
       ) : (
         <form onSubmit={submitReset} noValidate className="space-y-4">
-          <p role="status" className="text-sm text-stone-600">
+          <p role="status" className="rounded-input border border-surface-border bg-surface-subdued px-3 py-2.5 text-sm text-stone-700">
             {t("resetCodeSent", lang)}
           </p>
 
@@ -138,7 +137,7 @@ export default function Reset() {
               maxLength={6}
               value={otp}
               onChange={(e) => {
-                setOtp(e.target.value.replace(/\D/g, ""));
+                setOtp(toAsciiDigits(e.target.value).replace(/\D/g, ""));
                 setFieldErrs((p) => ({ ...p, otp: undefined }));
               }}
               className="max-w-[12rem] tracking-[0.3em]"
@@ -164,21 +163,23 @@ export default function Reset() {
 
           {error && <ErrorBanner message={error} copyLabel={t("errCopy", lang)} copiedLabel={t("errCopied", lang)} />}
 
-          <Button type="submit" variant="cta" size="lg" className="w-full" loading={busy} disabled={busy}>
+          <Button type="submit" size="lg" className="w-full" loading={busy} disabled={busy}>
             {t("resetSubmit", lang)}
           </Button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setError("");
-              setFieldErrs({});
-              setStep("phone");
-            }}
-            className="w-full rounded text-center text-xs font-semibold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)]"
-          >
-            {t("resetChangeNumber", lang)}
-          </button>
+          <p className="text-center text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setFieldErrs({});
+                setStep("phone");
+              }}
+              className={TEXT_LINK}
+            >
+              {t("resetChangeNumber", lang)}
+            </button>
+          </p>
         </form>
       )}
     </AuthShell>

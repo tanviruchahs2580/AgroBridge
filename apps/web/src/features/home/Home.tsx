@@ -11,7 +11,7 @@ import { RESOURCE_KEYS } from "../../lib/resourceKeys";
 import { useSession } from "../../lib/session";
 import { t } from "../../lib/i18n";
 import type { DictKey, Lang } from "../../lib/i18n";
-import { formatNumber } from "../../lib/format";
+import { formatLongDate, formatNumber } from "../../lib/format";
 import { careToneClass, cropLabel, stageLabel, weatherConditionLabel } from "../../lib/labels";
 import { actionableRisks } from "../../lib/weatherRisks";
 import { deriveTodayTasks } from "./todayTasks";
@@ -105,7 +105,7 @@ export default function Home() {
   const primaryCrop = cropCycles[0];
   const riskCount = actionableRisks(weather).length;
   const hasRisk = riskCount > 0;
-  const today = new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+  const today = formatLongDate(new Date(), lang);
 
   const summaryHeading = farmsUnavailable
     ? t("farmDataUnavailable", lang)

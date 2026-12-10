@@ -61,6 +61,17 @@ describe("ErrorBoundary", () => {
     mounted.unmount();
   }, 15_000);
 
+  it("offers a way home beside Retry, for a crash that repeats (FE-43)", () => {
+    const mounted = mount(
+      React.createElement(ErrorBoundary, { lang: "bn" }, React.createElement(Bomb))
+    );
+    const home = document.querySelector<HTMLAnchorElement>('[role="alert"] a[href="/"]');
+    expect(home, "the fallback has no link home").toBeTruthy();
+    expect(home!.textContent).toBe(dict.backHome.bn);
+    expect(retryButton()).toBeTruthy();
+    mounted.unmount();
+  }, 15_000);
+
   it("uses the English fallback when lang is en", () => {
     const mounted = mount(
       React.createElement(ErrorBoundary, { lang: "en" }, React.createElement(Bomb))

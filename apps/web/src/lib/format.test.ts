@@ -99,3 +99,12 @@ describe("formatNumber", () => {
     expect(formatNumber(7, "en")).toBe("7");
   });
 });
+
+describe("display time zone (FE-10)", () => {
+  it("shows Bangladesh time whatever the device zone", async () => {
+    const { formatTime, formatDate } = await import("./format");
+    // 18:30 UTC is 00:30 the next day in Dhaka (UTC+6).
+    expect(formatTime("2026-03-01T18:30:00Z", "en")).toBe("00:30");
+    expect(formatDate("2026-03-01T18:30:00Z", "en")).toBe("2 Mar 2026");
+  });
+});

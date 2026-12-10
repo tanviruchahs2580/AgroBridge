@@ -212,20 +212,18 @@ export default {
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
       },
       fontSize: {
-        // 9 steps, mirroring --text-* in tokens.css (Bangla-first rebuild,
-        // 2026-11-13: 2xs/xs raised to 11/12px, line-heights ≥1.45×). The
-        // Bengali-loose pairs live in index.css's [lang="bn"] rules — Tailwind
-        // emits one lh per utility, so the lang-scoped override cannot be
-        // expressed here without duplicating the whole scale per language.
-        "2xs": ["11px", { lineHeight: "16px" }],
-        xs: ["12px", { lineHeight: "18px", letterSpacing: "0.01em" }],
-        sm: ["13px", { lineHeight: "20px" }],
-        md: ["15px", { lineHeight: "22px" }],
-        base: ["16px", { lineHeight: "25px" }],
-        lg: ["18px", { lineHeight: "28px" }],
-        xl: ["20px", { lineHeight: "30px" }],
-        "2xl": ["28px", { lineHeight: "38px" }],
-        display: ["34px", { lineHeight: "44px", letterSpacing: "-0.02em", fontWeight: "700" }],
+        // 9 steps bound to tokens.css. Line-heights are variables (--lh-*) that
+        // index.css re-points to the looser Bangla pairs under html[lang="bn"],
+        // so every text-* utility gets the right leading for the UI language.
+        "2xs": ["var(--text-2xs)", { lineHeight: "var(--lh-2xs)" }],
+        xs: ["var(--text-xs)", { lineHeight: "var(--lh-xs)", letterSpacing: "0.01em" }],
+        sm: ["var(--text-sm)", { lineHeight: "var(--lh-sm)" }],
+        md: ["var(--text-md)", { lineHeight: "var(--lh-md)" }],
+        base: ["var(--text-base)", { lineHeight: "var(--lh-base)" }],
+        lg: ["var(--text-lg)", { lineHeight: "var(--lh-lg)" }],
+        xl: ["var(--text-xl)", { lineHeight: "var(--lh-xl)" }],
+        "2xl": ["var(--text-2xl)", { lineHeight: "var(--lh-2xl)" }],
+        display: ["var(--text-display)", { lineHeight: "var(--lh-display)", letterSpacing: "-0.02em", fontWeight: "600" }],
       },
     },
   },

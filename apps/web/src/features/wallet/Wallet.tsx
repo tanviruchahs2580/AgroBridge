@@ -1,33 +1,37 @@
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { ArrowDownLeft, ArrowUpRight, Check, Clock3, Landmark, Receipt, Wallet } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import type { MembershipPlan, PaymentIntent, PaymentListItem, WalletData, WalletSummary, Withdrawal } from "../../lib/api-types";
 import { invalidate, useResource } from "../../lib/useResource";
 import { useSession } from "../../lib/session";
 import { t } from "../../lib/i18n";
-import { formatBDT, formatDateTime, takaToPaisa } from "../../lib/format";
-import { channelLabel, membershipBenefitLabel, paymentPurposeLabel, reasonLabel, tierLabel, withdrawalStatusLabel } from "../../lib/labels";
+import type { Lang } from "../../lib/i18n";
+import { formatBDT, formatDateTime, formatNumber, takaToPaisa } from "../../lib/format";
+import { channelLabel, membershipBenefitLabel, paymentPurposeLabel, tierLabel, withdrawalStatusLabel } from "../../lib/labels";
+import { statusTone } from "../../lib/status-tone";
 import { mapError } from "../../lib/errors-ui";
+import { toAsciiDigits } from "../../lib/digits";
 import { track } from "../../lib/analytics";
 import { uuid } from "../../lib/uuid";
 import { StepUpAuth } from "../../components/StepUpAuth";
-import { ArrowDownCircle, ArrowUpCircle, Check, Clock3, Landmark, Receipt, Wallet } from "lucide-react";
 import {
-  Badge, BlockError, Button, Card, EmptyState, ErrorBanner, Input, Label, Modal, PageHeader, SectionHeader, Select, Skeleton, StatTile, useConfirm, useToast,
+  Badge, BlockError, Button, Card, EmptyState, ErrorBanner, Input, Label, Modal, PageHeader, SectionHeader, Select, Skeleton, useConfirm, useToast,
 } from "../../components/ui";
+import { ledgerReasonLabel, referenceFromReason } from "./walletLabels";
 
-const MIN_WITHDRAWAL_PAISA = 10_000; // mirrors API rule
+const MIN_WITHDRAWAL_PAISA = 10_000; // mirrors the API rule
 const CHANNELS = ["BKASH", "NAGAD", "BANK"] as const;
 
 const PENDING_WITHDRAWAL_KEY = "withdrawal:pendingReqId";
 
 /**
  * One idempotency key per withdrawal attempt, reused across retries and even a
- * page reload (F-01): the API dedupes on it, so a retried or double-tapped
- * request replays the original withdrawal instead of reserving a second hold.
- * The shipped `api()` helper cannot set an `Idempotency-Key` header, so the key
- * travels in the body's `clientRequestId` field — the same contract checkout
- * already uses. Mirrors Market.tsx's checkout key, with the same `uuid()` helper
- * (never a bare `crypto.randomUUID()`, which throws on old WebViews).
+ * page reload: the API dedupes on it, so a retried or double-tapped request
+ * replays the original withdrawal instead of reserving a second hold. `api()`
+ * cannot set an `Idempotency-Key` header, so the key travels in the body's
+ * `clientRequestId` field, the same contract checkout uses. `uuid()`, never a
+ * bare `crypto.randomUUID()`, which throws on old WebViews.
  */
 function pendingWithdrawalKey(): string {
   let stored: string | null = null;
@@ -54,14 +58,49 @@ function clearPendingWithdrawalKey(): void {
   }
 }
 
+/** Taka typed on either keyboard (০-৯ or 0-9); NaN when it is not a number. */
+function parseTaka(raw: string): number {
+  return Number(toAsciiDigits(raw).trim());
+}
+
+/** One month figure: a row on phones, a column from `sm`. Never truncated. */
+function MonthFigure({ icon, label, value, valueClass = "text-stone-900" }: { icon: ReactNode; label: string; value: string; valueClass?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-3 sm:block sm:px-4 sm:py-0 sm:first:pl-0">
+      <dt className="flex min-w-0 items-center gap-1.5 text-sm text-stone-500">
+        <span aria-hidden className="shrink-0 text-stone-500">{icon}</span>
+        {label}
+      </dt>
+      <dd className={`whitespace-nowrap text-base font-semibold tabular-nums sm:mt-1 sm:text-lg ${valueClass}`}>{value}</dd>
+    </div>
+  );
+}
+
+function ListSkeleton({ rows }: { rows: number }) {
+  return (
+    <Card className="space-y-3">
+      {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-10 w-full" />)}
+    </Card>
+  );
+}
+
+function membershipExpiryBadge(summary: WalletSummary | null, tier: string, lang: Lang): ReactNode {
+  const membership = summary?.membership;
+  if (!membership || membership.tier !== tier || !membership.expiresAt) return null;
+  const daysLeft = Math.ceil((new Date(membership.expiresAt).getTime() - Date.now()) / 86400000);
+  if (daysLeft <= 7 && daysLeft >= 0) return <Badge tone="warning">{t("walletExpiresIn", lang, { days: formatNumber(daysLeft, lang) })}</Badge>;
+  if (daysLeft < 0) return <Badge tone="danger">{t("membershipExpired", lang)}</Badge>;
+  return null;
+}
+
 export default function WalletPage() {
   const { session, refresh } = useSession();
   const lang = session?.lang ?? "bn";
   const toast = useToast();
   const confirm = useConfirm();
 
-  // The page reads five independent endpoints, so it holds five independent
-  // resources: a failure in any one block leaves the others on screen.
+  // Five independent endpoints, five independent resources: a failure in any
+  // one block leaves the others on screen.
   const walletRes = useResource<WalletData>("wallet", () => api<WalletData>("GET", "/wallet"));
   const summaryRes = useResource<WalletSummary>("wallet-summary", () => api<WalletSummary>("GET", "/wallet/summary"));
   const withdrawalsRes = useResource<Withdrawal[]>("wallet-withdrawals", () => api<Withdrawal[]>("GET", "/wallet/withdrawals"));
@@ -77,13 +116,11 @@ export default function WalletPage() {
   const [wdOpen, setWdOpen] = useState(false);
   const [wdAmount, setWdAmount] = useState("");
   const [wdChannel, setWdChannel] = useState<(typeof CHANNELS)[number]>("BKASH");
-  // The step-up code the withdrawal submit must carry (SEC-04): the API
-  // refuses the request without it, before any hold is reserved. The send-code
-  // button and input are the shared StepUpAuth widget (account deletion in
-  // Settings mounts the same one).
+  // The step-up code the withdrawal must carry: the API refuses the request
+  // without it, before any hold is reserved.
   const [wdOtp, setWdOtp] = useState("");
-  // Learned from /auth/otp/stepup: false while SMS is a placeholder — the
-  // server waives the step-up gates and the UI must not demand a code.
+  // Learned from /auth/otp/stepup: false while SMS is a placeholder. The server
+  // then waives the gate, and the UI must not demand a code.
   const [wdStepUpEnforced, setWdStepUpEnforced] = useState(true);
   const wdOtpReady = /^\d{6}$/.test(wdOtp);
   const [wdErr, setWdErr] = useState("");
@@ -91,7 +128,7 @@ export default function WalletPage() {
   const [planBusyTier, setPlanBusyTier] = useState<string | null>(null);
 
   async function buyPlan(tier: string) {
-    // In-flight guard before the dialog: a second activation used to open a second
+    // In-flight guard before the dialog, so a second tap cannot open a second
     // confirm and reach a second POST /payments/intent for the same tier.
     if (planBusyTier) return;
     const plan = plans.find((p) => p.tier === tier);
@@ -119,15 +156,15 @@ export default function WalletPage() {
         return;
       }
       if (intent.providerMode !== "sandbox") {
-        // Nothing was collected, so nothing is activated — report pending
+        // Nothing was collected, so nothing is activated: report pending
         // instead of a success that did not happen.
         toast.info(t("paymentPendingNote", lang));
         return;
       }
       await api("POST", `/payments/${intent.paymentId}/confirm`);
       toast.success(t("membershipActiveToast", lang, { tier: tierLabel(tier, lang) }));
-      // The purchase moves the balance, the month summary and the payment list
-      // (and the membership tier); the previous refetch set plus the plans.
+      // The purchase moves the balance, the month summary, the payment list and
+      // the membership tier.
       invalidate("wallet");
       invalidate("wallet-summary");
       invalidate("wallet-withdrawals");
@@ -145,20 +182,18 @@ export default function WalletPage() {
     }
   }
 
-  // Holds live in the summary; without it the honest availability is UNKNOWN,
-  // not "balance minus zero" (that overstated it and weakened the client-side
-  // pre-check). The server refuses over-balance requests either way.
+  // Holds live in the summary; without it the honest availability is unknown,
+  // not "balance minus zero". The server refuses over-balance requests either way.
   const availablePaisa = wallet && summary ? wallet.balancePaisa - summary.pendingWithdrawalsPaisa : null;
 
   function submitWithdraw(e: React.FormEvent) {
     e.preventDefault();
-    // The busy guard still prevents a second dialog submit, but the request
-    // itself is now idempotent server-side (a stable key per attempt), so even
-    // a lost response or an offline-queue-style replay cannot double-reserve.
+    // The request is idempotent server-side (a stable key per attempt); the
+    // busy guard only stops a second dialog submit.
     if (wdBusy) return;
-    const taka = Number(wdAmount);
+    const taka = parseTaka(wdAmount);
     const paisa = takaToPaisa(taka);
-    if (!wdAmount || Number.isNaN(taka) || paisa < MIN_WITHDRAWAL_PAISA) {
+    if (!wdAmount.trim() || Number.isNaN(taka) || paisa < MIN_WITHDRAWAL_PAISA) {
       setWdErr(t("errAmountInvalid", lang));
       return;
     }
@@ -166,11 +201,9 @@ export default function WalletPage() {
       setWdErr(t("errInsufficientBalance", lang));
       return;
     }
-    // Last guard, after the money checks: the submit control is disabled until
-    // six digits are present (on an enforced deployment — the StepUpAuth
-    // widget reports the deployment's choice from /auth/otp/stepup), so this
-    // only fires for a direct form submit — and it asks for a code, which the
-    // send button right above the field provides.
+    // After the money checks: on an enforced deployment the submit control is
+    // disabled until six digits are present, so this only fires for a direct
+    // form submit.
     if (wdStepUpEnforced && !wdOtpReady) {
       setWdErr(t("errOtpFormat", lang));
       return;
@@ -181,22 +214,19 @@ export default function WalletPage() {
 
   async function doWithdraw(amountPaisa: number) {
     setWdBusy(true);
-    // Reused across retries and reloads; only cleared once the server has
-    // created or replayed the withdrawal. An idempotent replay under the same
-    // key does not need a fresh code, so the one entered with this attempt
-    // serves its retries too.
+    // Reused across retries and reloads; cleared only once the server has
+    // created or replayed the withdrawal. A replay under the same key does not
+    // need a fresh code, so the code entered with this attempt serves its retries.
     const clientRequestId = pendingWithdrawalKey();
     try {
       await api("POST", "/wallet/withdrawals", { amountPaisa, channel: wdChannel, clientRequestId, ...(wdStepUpEnforced ? { otp: wdOtp } : {}) });
-      // Created or replayed — this key is spent.
       clearPendingWithdrawalKey();
       track("withdrawal_requested", { channel: wdChannel });
       toast.success(t("withdrawRequestedToast", lang));
       setWdOpen(false);
       setWdAmount("");
       setWdOtp("");
-      // The new request moves the balance and the month summary and adds a
-      // history row; those three resources own all of it.
+      // The request moves the balance and the month summary and adds a history row.
       invalidate("wallet");
       invalidate("wallet-summary");
       invalidate("wallet-withdrawals");
@@ -207,26 +237,29 @@ export default function WalletPage() {
     }
   }
 
-  // Wallet ledger merged with payment records (orders/bookings paid outside the
-  // wallet balance; WALLET_CREDIT skipped to avoid double rows). Derived from
-  // whichever of the two resources has data, so one failure still shows the other.
+  // Wallet ledger merged with payment records (orders and bookings paid outside
+  // the wallet balance; WALLET_CREDIT skipped to avoid double rows). Derived from
+  // whichever resource has data, so one failure still shows the other.
   const ledgerRows = useMemo(() => {
-    const txnRows = (walletRes.data?.transactions ?? []).map((tx) => ({
-      id: tx.id,
-      label: reasonLabel(tx.reason, lang),
-      ref: tx.id,
-      amountPaisa: tx.amountPaisa,
-      credit: tx.direction === "CREDIT",
-      createdAt: tx.createdAt,
-    }));
+    const txnRows = (walletRes.data?.transactions ?? []).map((tx) => {
+      const credit = tx.direction === "CREDIT";
+      return {
+        key: `tx-${tx.id}`,
+        label: ledgerReasonLabel(tx.reason, credit, lang),
+        ref: referenceFromReason(tx.reason),
+        amountPaisa: tx.amountPaisa,
+        credit,
+        createdAt: tx.createdAt,
+      };
+    });
     const paymentRows = (paymentsRes.data ?? [])
       .filter((p) => (p.status === "SUCCEEDED" || p.status === "REFUNDED") && p.method !== "WALLET_CREDIT")
       .map((p) => ({
-        id: p.id,
+        key: `pay-${p.id}`,
         label: p.status === "REFUNDED"
           ? `${paymentPurposeLabel(p.purposeType, lang)} · ${t("walletREFUND", lang)}`
           : paymentPurposeLabel(p.purposeType, lang),
-        ref: p.refNo,
+        ref: p.refNo || null,
         amountPaisa: p.amountPaisa,
         credit: p.status === "REFUNDED",
         createdAt: p.createdAt,
@@ -238,182 +271,218 @@ export default function WalletPage() {
 
   const ledgerLoading = walletRes.loading || paymentsRes.loading;
   const ledgerFailed = Boolean(walletRes.error || paymentsRes.error);
+  const currentTier = summary?.membership?.tier ?? null;
 
   return (
     <div className="min-w-0 space-y-5">
       <PageHeader icon={<Wallet className="h-5 w-5" aria-hidden />} title={t("wallet", lang)} />
 
-      {/* Summary cards row — balance hero card + StatTile metrics */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
-        <Card className="min-w-0 overflow-hidden bg-hero text-white">
-          <p className="text-xs opacity-80">{t("balance", lang)}</p>
-          <div aria-live="polite" aria-atomic="true">
-            {wallet ? (
-              <p className="mt-0.5 text-2xl font-bold">{formatBDT(wallet.balancePaisa, lang)}</p>
-            ) : walletRes.loading ? (
-              <Skeleton className="mt-1 h-8 w-28" />
-            ) : (
-              <p className="mt-0.5 text-2xl font-bold">—</p>
+      {/* Balance, the one primary action, and this month's movement. */}
+      <section aria-labelledby="wallet-balance-heading" className="rounded-card border border-surface-border bg-surface-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id="wallet-balance-heading" className="text-sm font-medium text-stone-500">{t("balance", lang)}</h2>
+            <div aria-live="polite" aria-atomic="true">
+              {wallet ? (
+                <p className="mt-1 text-display font-semibold tabular-nums tracking-normal text-stone-900">{formatBDT(wallet.balancePaisa, lang)}</p>
+              ) : walletRes.loading ? (
+                <Skeleton className="mt-2 h-10 w-40" />
+              ) : (
+                <p className="mt-1 text-display font-semibold tracking-normal text-stone-900">—</p>
+              )}
+            </div>
+            {availablePaisa !== null && (
+              <p className="mt-1 text-sm text-stone-600">
+                {t("withdrawAvailable", lang)}: <span className="font-semibold tabular-nums text-stone-800">{formatBDT(availablePaisa, lang)}</span>
+              </p>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-3 border-white/60 text-white hover:bg-white/10"
-            disabled={!wallet}
-            onClick={() => setWdOpen(true)}
-          >
-            {t("withdrawTitle", lang)}
+          <Button size="lg" className="w-full sm:w-auto" disabled={!wallet} onClick={() => setWdOpen(true)}>
+            <ArrowUpRight className="h-5 w-5" aria-hidden /> {t("withdrawTitle", lang)}
           </Button>
-        </Card>
-        {summary ? (
-          <>
-            <StatTile tone="success" icon={<ArrowUpCircle className="h-5 w-5" aria-hidden />} value={formatBDT(summary.monthCreditsPaisa, lang)} label={t("monthIn", lang)} />
-            <StatTile tone="danger" icon={<ArrowDownCircle className="h-5 w-5" aria-hidden />} value={formatBDT(summary.monthDebitsPaisa, lang)} label={t("monthOut", lang)} />
-            <StatTile tone="warning" icon={<Clock3 className="h-5 w-5" aria-hidden />} value={formatBDT(summary.pendingWithdrawalsPaisa, lang)} label={t("pendingWithdrawals", lang)} />
-          </>
-        ) : summaryRes.loading ? (
-          [0, 1, 2].map((i) => (
-            <Card key={i} variant="static" className="min-w-0 overflow-hidden">
-              <Skeleton className="mt-1 h-10 w-full" />
-            </Card>
-          ))
-        ) : (
-          <div className="col-span-2 lg:col-span-3">
-            <BlockError error={summaryRes.error} retryLabel={t("retry", lang)} onRetry={() => void summaryRes.reload()} />
-          </div>
-        )}
-      </div>
+        </div>
 
-      {/* Balance failed: the hero card keeps its place with "—" and the
-          withdraw button disabled; the retry lives with the error. */}
+        <div className="mt-5 border-t border-surface-border sm:pt-4">
+          {summary ? (
+            <dl className="grid grid-cols-1 divide-y divide-surface-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <MonthFigure icon={<ArrowDownLeft className="h-4 w-4" />} label={t("monthIn", lang)} value={formatBDT(summary.monthCreditsPaisa, lang)} valueClass="text-success-text" />
+              <MonthFigure icon={<ArrowUpRight className="h-4 w-4" />} label={t("monthOut", lang)} value={formatBDT(summary.monthDebitsPaisa, lang)} />
+              <MonthFigure icon={<Clock3 className="h-4 w-4" />} label={t("pendingWithdrawals", lang)} value={formatBDT(summary.pendingWithdrawalsPaisa, lang)} />
+            </dl>
+          ) : summaryRes.loading ? (
+            <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-3 sm:pt-0">
+              {[0, 1, 2].map((i) => <Skeleton key={i} className="h-11 w-full" />)}
+            </div>
+          ) : (
+            <div className="pt-3 sm:pt-0">
+              <BlockError error={summaryRes.error} retryLabel={t("retry", lang)} onRetry={() => void summaryRes.reload()} />
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Balance failed: the panel keeps its place with "—" and the withdraw
+          button disabled; the retry lives with the error. */}
       <BlockError error={walletRes.error} retryLabel={t("retry", lang)} onRetry={() => void walletRes.reload()} />
 
-      {/* Membership */}
-      <section>
-        <SectionHeader title={t("membership", lang)} />
-        <div className="space-y-2">
-          <BlockError error={plansRes.error} retryLabel={t("retry", lang)} onRetry={() => void plansRes.reload()} />
-          <div className="grid gap-2 sm:gap-4 sm:grid-cols-3">
-            {plans.map((p) => (
-              <Card key={p.tier} className={`min-w-0 overflow-hidden ${p.tier === "GOLD" ? "border-amber-300" : p.tier === "SILVER" ? "border-stone-300" : ""}`}>
-                <h3 className="font-bold text-stone-800">{tierLabel(p.tier, lang)}</h3>
-                <p className="my-1 text-xl font-bold text-accent">
-                  {p.pricePaisa === 0 ? t("freeLabel", lang) : formatBDT(p.pricePaisa, lang)}
-                </p>
-                <ul className="mb-3 space-y-1 text-xs text-stone-600">
-                  {p.benefits.map((b, i) => (
-                    <li key={i} className="flex items-center gap-1"><Check className="h-3 w-3 text-success-text" aria-hidden /> {membershipBenefitLabel(b, lang)}</li>
-                  ))}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div className="min-w-0 space-y-5">
+          {/* Transactions: the wallet ledger merged with payment records. */}
+          <section>
+            <SectionHeader title={t("transactionsTitle", lang)} />
+            <div className="space-y-2">
+              {/* The wallet resource's error already renders above. */}
+              <BlockError error={paymentsRes.error} retryLabel={t("retry", lang)} onRetry={() => void paymentsRes.reload()} />
+              {ledgerLoading ? (
+                <ListSkeleton rows={3} />
+              ) : ledgerRows.length === 0 ? (
+                // A failed half must not read as "no transactions".
+                ledgerFailed ? null : (
+                  <EmptyState headingLevel={3} icon={<Receipt className="h-6 w-6" aria-hidden />} title={t("noTransactions", lang)} />
+                )
+              ) : (
+                <Card variant="static" padded={false}>
+                  <ul className="divide-y divide-surface-border">
+                    {ledgerRows.map((row) => (
+                      <li key={row.key} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                        <span
+                          aria-hidden
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${row.credit ? "bg-success-bg text-success-text" : "bg-stone-100 text-stone-600"}`}
+                        >
+                          {row.credit ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-sm font-medium text-stone-800">{row.label}</p>
+                          <p className="text-xs text-stone-500">{formatDateTime(row.createdAt, lang)}</p>
+                          {row.ref && <p className="break-all text-xs text-stone-500">{row.ref}</p>}
+                        </div>
+                        <span className={`shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums ${row.credit ? "text-success-text" : "text-stone-800"}`}>
+                          {row.credit ? "+" : "−"}{formatBDT(row.amountPaisa, lang)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+            </div>
+          </section>
+
+          <section>
+            <SectionHeader title={t("withdrawHistory", lang)} />
+            <div className="space-y-2">
+              <BlockError error={withdrawalsRes.error} retryLabel={t("retry", lang)} onRetry={() => void withdrawalsRes.reload()} />
+              {withdrawalsRes.loading ? (
+                <ListSkeleton rows={2} />
+              ) : withdrawals.length === 0 ? (
+                withdrawalsRes.error ? null : (
+                  <EmptyState headingLevel={3} icon={<Landmark className="h-6 w-6" aria-hidden />} title={t("noWithdrawalsYet", lang)} />
+                )
+              ) : (
+                <Card variant="static" padded={false}>
+                  <ul className="divide-y divide-surface-border">
+                    {withdrawals.map((wd) => (
+                      <li key={wd.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+                        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-600">
+                          <Landmark className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-sm font-semibold tabular-nums text-stone-800">
+                            {formatBDT(wd.amountPaisa, lang)} <span className="font-normal text-stone-600">· {channelLabel(wd.channel, lang)}</span>
+                          </p>
+                          <p className="text-xs text-stone-500">{formatDateTime(wd.createdAt, lang)}</p>
+                          <p className="break-words text-xs text-stone-500 [overflow-wrap:anywhere]">
+                            {wd.refNo}
+                            {wd.destination ? ` · ${t("destinationLabel", lang)}: ${wd.destination}` : ""}
+                          </p>
+                        </div>
+                        <Badge tone={statusTone(wd.status)}>{withdrawalStatusLabel(wd.status, lang)}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Membership plans, compared side by side down the aside. */}
+        <aside className="min-w-0">
+          <section>
+            <SectionHeader title={t("membership", lang)} />
+            <div className="space-y-3">
+              <BlockError error={plansRes.error} retryLabel={t("retry", lang)} onRetry={() => void plansRes.reload()} />
+              {plansRes.loading ? (
+                [0, 1, 2].map((i) => <Skeleton key={i} className="h-32 w-full" />)
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+                  {plans.map((p) => {
+                    const current = currentTier === p.tier;
+                    const expiry = membershipExpiryBadge(summary, p.tier, lang);
+                    return (
+                      <li
+                        key={p.tier}
+                        className={`flex min-w-0 flex-col rounded-card border bg-surface-card p-4 ${current ? "border-brand-600 ring-1 ring-brand-600" : "border-surface-border"}`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <h3 className="card-title text-stone-900">{tierLabel(p.tier, lang)}</h3>
+                          {current && (
+                            <Badge tone="brand">
+                              <Check className="h-3.5 w-3.5" aria-hidden /> {t("membershipCurrentPlan", lang)}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xl font-semibold tabular-nums text-stone-900">
+                          {p.pricePaisa === 0 ? t("freeLabel", lang) : formatBDT(p.pricePaisa, lang)}
+                        </p>
+                        {p.pricePaisa > 0 && p.durationDays > 0 && (
+                          <p className="text-xs text-stone-500">{t("membershipPlanDuration", lang, { days: formatNumber(p.durationDays, lang) })}</p>
+                        )}
+                        {expiry && <div className="mt-2">{expiry}</div>}
+                        <ul className="mt-3 flex-1 space-y-1.5 text-sm text-stone-700">
+                          {p.benefits.map((b, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <Check className="mt-0.5 h-4 w-4 shrink-0 text-success-text" aria-hidden />
+                              <span className="min-w-0">{membershipBenefitLabel(b, lang)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {p.pricePaisa > 0 && (
+                          <Button variant="outline" className="mt-4 w-full" loading={planBusyTier === p.tier} onClick={() => void buyPlan(p.tier)}>
+                            {t("payNow", lang)}
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
-                {summary?.membership?.tier === p.tier && summary.membership.expiresAt && (() => {
-                  const daysLeft = Math.ceil((new Date(summary.membership!.expiresAt!).getTime() - Date.now()) / 86400000);
-                  if (daysLeft <= 7 && daysLeft >= 0) return <Badge tone="warning" className="mb-2">{t("walletExpiresIn", lang, { days: daysLeft })}</Badge>;
-                  if (daysLeft < 0) return <Badge tone="danger" className="mb-2">{t("membershipExpired", lang)}</Badge>;
-                  return null;
-                })()}
-                {p.pricePaisa > 0 && (
-                  <Button variant="outline" className="w-full" loading={planBusyTier === p.tier} onClick={() => void buyPlan(p.tier)}>
-                    {t("payNow", lang)}
-                  </Button>
-                )}
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
+              )}
+            </div>
+          </section>
+        </aside>
+      </div>
 
-      {/* Transactions — wallet ledger merged with payment records. Shares the
-          wallet resource with the balance card and owns the payments resource. */}
-      <section>
-        <SectionHeader title={t("transactionsTitle", lang)} />
-        <div className="space-y-2">
-          {/* The wallet resource's error already renders once above this
-              section; repeating the same banner here showed it twice. */}
-          <BlockError error={paymentsRes.error} retryLabel={t("retry", lang)} onRetry={() => void paymentsRes.reload()} />
-          {ledgerLoading ? (
-            <Card className="space-y-2">
-              {[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}
-            </Card>
-          ) : ledgerRows.length === 0 ? (
-            // A failed half must not read as "no transactions".
-            ledgerFailed ? null : (
-              <EmptyState headingLevel={3} icon={<Receipt className="h-10 w-10 text-stone-300" aria-hidden />} title={t("noTransactions", lang)} />
-            )
-          ) : (
-            <Card variant="static" padded={false} className="divide-y divide-stone-100">
-              {ledgerRows.map((row) => (
-                <div key={row.id} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="break-words font-medium text-stone-700 [overflow-wrap:anywhere]">{row.label}</p>
-                    <p className="break-words text-xs text-stone-500 [overflow-wrap:anywhere]">{formatDateTime(row.createdAt, lang)}</p>
-                    <p className="break-all text-xs font-mono text-stone-500 [overflow-wrap:anywhere]">{row.ref}</p>
-                  </div>
-                  <span className={`font-bold ${row.credit ? "text-success-text" : "text-danger-text"}`}>
-                    {row.credit ? "+" : "−"}{formatBDT(row.amountPaisa, lang)}
-                  </span>
-                </div>
-              ))}
-            </Card>
-          )}
-        </div>
-      </section>
-
-      {/* Withdrawal history */}
-      <section>
-        <SectionHeader title={t("withdrawHistory", lang)} />
-        <div className="space-y-2">
-          <BlockError error={withdrawalsRes.error} retryLabel={t("retry", lang)} onRetry={() => void withdrawalsRes.reload()} />
-          {withdrawalsRes.loading ? (
-            <Card className="space-y-2">
-              {[0, 1].map((i) => <Skeleton key={i} className="h-10 w-full" />)}
-            </Card>
-          ) : withdrawals.length === 0 ? (
-            withdrawalsRes.error ? null : (
-              <EmptyState headingLevel={3} icon={<Landmark className="h-10 w-10 text-stone-300" aria-hidden />} title={t("noWithdrawalsYet", lang)} />
-            )
-          ) : (
-            <Card variant="static" padded={false} className="divide-y divide-stone-100">
-              {withdrawals.map((wd) => (
-                <div key={wd.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="break-words font-bold text-stone-700 [overflow-wrap:anywhere]">{formatBDT(wd.amountPaisa, lang)} · {channelLabel(wd.channel, lang)}</p>
-                    <p className="break-all text-xs text-stone-500 [overflow-wrap:anywhere]">
-                      {wd.refNo}{wd.destination ? ` · ${t("destinationLabel", lang)}: ${wd.destination}` : ""} · {formatDateTime(wd.createdAt, lang)}
-                    </p>
-                    <p className="break-all text-xs font-mono text-stone-500 [overflow-wrap:anywhere]">{wd.id}</p>
-                  </div>
-                  <Badge tone={wd.status === "PAID" ? "success" : wd.status === "REJECTED" ? "danger" : "warning"}>
-                    {withdrawalStatusLabel(wd.status, lang)}
-                  </Badge>
-                </div>
-              ))}
-            </Card>
-          )}
-        </div>
-      </section>
-
-      {/* Withdraw dialog */}
       {wdOpen && (
         <Modal title={t("withdrawTitle", lang)} onClose={() => !wdBusy && setWdOpen(false)}>
-          <form onSubmit={submitWithdraw} noValidate className="space-y-3">
+          <form onSubmit={submitWithdraw} noValidate className="space-y-4">
             <div>
               <Label htmlFor="wd-amount">{t("withdrawAmountLabel", lang)}</Label>
+              {/* Text, not number: a number input drops Bengali digits before
+                  the value ever reaches validation. */}
               <Input
                 id="wd-amount"
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min="100"
-                step="0.01"
+                autoComplete="off"
                 value={wdAmount}
                 onChange={(e) => { setWdAmount(e.target.value); if (wdErr) setWdErr(""); }}
-                onBlur={() => { const taka = Number(wdAmount); if (wdAmount && (Number.isNaN(taka) || takaToPaisa(taka) < MIN_WITHDRAWAL_PAISA)) setWdErr(t("errAmountInvalid", lang)); }}
+                onBlur={() => { const taka = parseTaka(wdAmount); if (wdAmount.trim() && (Number.isNaN(taka) || takaToPaisa(taka) < MIN_WITHDRAWAL_PAISA)) setWdErr(t("errAmountInvalid", lang)); }}
                 aria-invalid={Boolean(wdErr)}
-                aria-describedby={wdErr ? "wd-amount-err" : undefined}
+                aria-describedby={wdErr ? "wd-amount-err wd-amount-hint" : "wd-amount-hint"}
+                className="tabular-nums"
               />
-              <p className="mt-1 text-xs text-stone-500">
+              <p id="wd-amount-hint" className="mt-1.5 text-xs text-stone-500">
                 {t("withdrawMinNote", lang)}
-                {availablePaisa !== null && ` · ${t("withdrawAvailable", lang)}: ${formatBDT(availablePaisa, lang)}`}
+                {availablePaisa !== null && <> · {t("withdrawAvailable", lang)}: <span className="tabular-nums">{formatBDT(availablePaisa, lang)}</span></>}
               </p>
             </div>
             <div>
@@ -424,10 +493,8 @@ export default function WalletPage() {
                 ))}
               </Select>
             </div>
-            {/* SEC-04: a withdrawal moves money out, so the API demands a fresh
-                code on the account's phone (asserted server-side, before the
-                hold). The request stays disabled until six digits are present —
-                the send button inside the widget is how one arrives. */}
+            {/* Money leaves the account, so the API demands a fresh code on the
+                account's phone (asserted server-side, before the hold). */}
             <StepUpAuth
               lang={lang}
               code={wdOtp}
@@ -435,16 +502,16 @@ export default function WalletPage() {
               onEnforcement={setWdStepUpEnforced}
               idPrefix="wd"
             />
-            {/* The wrapper carries the id the amount input points at via
-                aria-describedby; it must not also carry role="alert", because
-                ErrorBanner is itself role="alert" and the message was announced
-                twice from two nested live regions. */}
+            {/* The wrapper carries the id the amount input points at; it is not
+                itself role="alert" because ErrorBanner already is one. */}
             {wdErr && <div id="wd-amount-err"><ErrorBanner message={wdErr} /></div>}
             <div className="flex gap-2 pt-1">
               <Button type="button" variant="ghost" className="flex-1" disabled={wdBusy} onClick={() => setWdOpen(false)}>
                 {t("cancel", lang)}
               </Button>
-              <Button type="submit" className="flex-[2]" loading={wdBusy} disabled={!wdOtpReady}>
+              {/* Gated on the code only where the deployment enforces it: on a
+                  waived deployment the widget shows no input to fill. */}
+              <Button type="submit" className="flex-[2]" loading={wdBusy} disabled={wdStepUpEnforced && !wdOtpReady}>
                 {t("withdrawRequestBtn", lang)}
               </Button>
             </div>

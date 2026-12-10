@@ -1,24 +1,16 @@
-// `useEffect`/`useState` are `useIsDesktop`'s — it picks the one hero crop the
-// viewport actually needs. The lucide imports are the features strip's icons,
-// back with the owner's approved mock (2026-11-12) after the earlier pass that
-// removed the value bullets took them out with it.
 import { useEffect, useState, type ReactNode } from "react";
-import { Leaf, Store, Tractor } from "lucide-react";
+import { CloudSun, Sprout, Store } from "lucide-react";
 import { t } from "../../lib/i18n";
 import type { Lang } from "../../lib/i18n";
 import { LangToggle } from "../../lib/publicLanguage";
 
 /**
- * Which hero crop this viewport needs. A `display:none` image is still
- * FETCHED by browsers, so rendering both crops and hiding one with `md:hidden`
- * shipped 171 KB of desktop photo to every mobile login — measured as the
- * single biggest transfer on the Slow-4G profile, past the LCP budget.
- * Rendering only the needed crop (with a live listener so resizing still
- * swaps it) fetches exactly one file per viewport.
+ * Which hero crop this viewport needs. A `display:none` image is still fetched,
+ * so only the crop the viewport shows is rendered (one photo per page load on
+ * the Slow-4G budget), with a live listener so a resize still swaps it.
  */
 function useIsDesktop(): boolean {
-  // jsdom (component tests) has `window` but no matchMedia — fall back to the
-  // desktop crop there rather than throwing inside the auth forms.
+  // jsdom has `window` but no matchMedia: fall back to the desktop layout there.
   const supported = typeof window !== "undefined" && typeof window.matchMedia === "function";
   const [desktop, setDesktop] = useState(() =>
     supported ? window.matchMedia("(min-width: 768px)").matches : true
@@ -33,48 +25,47 @@ function useIsDesktop(): boolean {
   return desktop;
 }
 
-function BrandMark({ size = "md" }: { size?: "md" | "lg" }) {
-  const box = size === "lg" ? "h-14 w-14 rounded-2xl" : "h-10 w-10 rounded-xl";
-  return (
-    <span
-      aria-hidden
-      className={`flex ${box} items-center justify-center overflow-hidden shadow-button ring-1 ring-white/20`}
-    >
-      <img src="/brand/logo-mark.webp" alt="" className="h-full w-full object-cover" loading="eager" />
-    </span>
-  );
+/** A text link or text button with a full 44 px touch target. */
+export const TEXT_LINK =
+  "inline-flex min-h-[44px] items-center gap-0.5 rounded px-1 font-semibold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)]";
+
+/** The hero photo is the page's LCP element: first in the queue, decoded off the main thread. */
+const LCP_IMG = { fetchpriority: "high", decoding: "async" } as const;
+
+const NUMBER_LOCALE: Record<Lang, string> = { bn: "bn-BD", en: "en-GB" };
+
+/** A year in the page's digits, without the thousands separator formatNumber adds. */
+function yearLabel(lang: Lang): string {
+  return new Intl.NumberFormat(NUMBER_LOCALE[lang], { useGrouping: false }).format(new Date().getFullYear());
 }
 
 /**
- * The three value bullets the owner's login mock restored (2026-11-12). Two
- * deliberate constraints: each row is one compact line (a 32px icon tile and a
- * 13px label) so the strip cannot push the form below the fold on a 360px
- * phone, and the tiles are decorative only — the label carries the meaning.
+ * Three plain statements of what the app does. Each label is a literal t() call
+ * so the i18n dead-key scan can see all three keys.
  */
-function AuthFeatures({ lang }: { lang: Lang }) {
-  // The label doubles as the list key: it is unique by construction here, and
-  // calling t() with a literal key is what keeps the i18n scan able to see all
-  // three (a `t(key, lang)` over a key table would hide them from it).
-  const bullets = [
-    { icon: Leaf, label: t("authFeatureDiseasePhoto", lang) },
+function AuthFeatures({ lang, onPhoto }: { lang: Lang; onPhoto: boolean }) {
+  const items = [
+    { icon: Sprout, label: t("authFeatureDiseasePhoto", lang) },
     { icon: Store, label: t("authFeatureDirectMarket", lang) },
-    { icon: Tractor, label: t("authFeatureServices", lang) },
+    { icon: CloudSun, label: t("authFeatureServices", lang) },
   ];
   return (
-    <section className="mt-7 md:hidden" aria-labelledby="auth-features-heading">
-      <h2 id="auth-features-heading" className="card-title text-white">
+    <section aria-labelledby="auth-features-heading">
+      <h2 id="auth-features-heading" className={`text-base font-semibold ${onPhoto ? "text-white" : "text-stone-900"}`}>
         {t("authFeaturesHeading", lang)}
       </h2>
-      <ul className="mt-3 space-y-2.5">
-        {bullets.map(({ icon: Icon, label }) => (
-          <li key={label} className="flex items-center gap-2.5">
+      <ul className="mt-3 space-y-3">
+        {items.map(({ icon: Icon, label }) => (
+          <li key={label} className="flex items-start gap-3">
             <span
               aria-hidden
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-brand-300"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-iconBox ${
+                onPhoto ? "bg-white/15 text-white" : "border border-surface-border bg-surface-card text-brand-600"
+              }`}
             >
               <Icon className="h-4 w-4" strokeWidth={2} />
             </span>
-            <span className="min-w-0 text-sm font-medium leading-snug text-white/90">{label}</span>
+            <span className={`min-w-0 pt-1 text-sm leading-snug ${onPhoto ? "text-white/90" : "text-stone-700"}`}>{label}</span>
           </li>
         ))}
       </ul>
@@ -83,42 +74,14 @@ function AuthFeatures({ lang }: { lang: Lang }) {
 }
 
 /**
- * Unified auth surface: a branded split screen on desktop and, on mobile, the
- * owner-approved composition of 2026-11-12 — a golden-hour photo hero behind the
- * whole first screen whose lower edge dissolves into the page's deep-green
- * surface, the credential panel (all four corners rounded) overlapping the
- * hero's foot, and the way to the other task below it. All three auth routes
- * render inside it so they speak one design language; a route brings its own
- * title (and, where the route has one, its own sub-line).
- *
- * FIXED, 2026-11-12 — the mobile hero was showing the wrong picture. The
- * shipped `login-bg-mobile-full.webp` was a hand-recomposed variant of the
- * scene, not the owner's photograph (docs/archive/2026-10-19/EXECUTION_LOG.md
- * records the recomposition). Measured against the owner's original at the same
- * frame: mean absolute difference 55.8, where shifting the original two pixels
- * against itself only gives 11.0 — so the two are different pictures, not
- * crops. On the page that put the drone on top of the wordmark and pushed the
- * farmer off the left edge, which is what the owner reported. The asset is now
- * recropped from the owner's photograph (scripts/login-hero-mobile-2026-11-12.py)
- * to the composition of the mock they supplied, and the desktop panel's picture
- * was already the photograph, so both sides finally show the same image.
- *
- * The band grew 52dvh → 85dvh with the panel's offset 14dvh → 46dvh so the
- * photo runs behind the panel rather than stopping at its own fold; the pair
- * keeps the panel's top edge at 39% of the viewport, which is where the mock
- * puts it. Verified against the mock at its own 576x1280: the drone's body box
- * lands within 1px of the mock's and its width matches exactly.
- *
- * REVERSAL, 2026-11-12 — the owner's approved login mock supersedes two calls
- * this file used to record:
- *   - "the first screen a user sees is not the place to sell" had removed the
- *     headline + three value bullets, and a second copy of them below the card.
- *     The mock brings them back as one compact strip below the way to the other
- *     task, so Login opts in with `features` (Register and Reset show none).
- *   - the brand now carries its tagline ("AI কৃষকের হাতে") under the name in the
- *     hero — the mock's one placement for it.
- * Unchanged: the panel is the form's home; it carries no argument beyond the
- * heading and sub-line its route passes in.
+ * Shared frame for Login, Register and Reset.
+ *  - Mobile: a short photo header (brand over the field photo), then the form
+ *    on a plain surface sheet. Login also lists the three statements below.
+ *  - Desktop: the form card on the left, a photo panel with the same three
+ *    statements on the right. The form comes first in the DOM so screen
+ *    readers and the Tab order reach it before the brand panel.
+ * The hero is a child of the page root, not of <main>: as a flex item of the
+ * padded main, a negative-margin bleed overflowed a 390 px viewport sideways.
  */
 export function AuthShell({
   title,
@@ -130,13 +93,9 @@ export function AuthShell({
   footer,
 }: {
   title: string;
-  /**
-   * Optional second line under the title. Only Login passes one (the mock's
-   * "আপনার অ্যাকাউন্টে লগইন করুন"); Register and Reset name their task in the
-   * title alone.
-   */
+  /** Optional second line under the title. */
   subline?: string;
-  /** Show the mobile features strip (the owner's login mock). Login only. */
+  /** Show the three statements under the form on mobile (desktop always shows them in the panel). */
   features?: boolean;
   lang: Lang;
   onToggleLang: (l: Lang) => void;
@@ -145,123 +104,87 @@ export function AuthShell({
 }) {
   const isDesktop = useIsDesktop();
   return (
-    <div className="agro-shell auth-page-mobile relative min-h-[100dvh] md:grid md:grid-cols-[1.05fr_1fr]">
-      {/* Mobile hero (mock, 2026-11-12): the photo fills the top band and its
-          bottom edge fades into the page surface, so the panel below reads as
-          one piece with the page. Only the crop this viewport needs is rendered
-          — see useIsDesktop.
-
-          It is a full-width child of the PAGE, not of <main>: as a flex item of
-          the padded main, `-mx-4` resolved to a 422px box starting 16px left of
-          the viewport (Chrome sized the stretch against main's padding box), so
-          the page overflowed by 16px and mobile Chrome zoomed the layout out to
-          fit. A block at the root has no such question — it is exactly as wide
-          as the page. */}
+    <div className="agro-shell relative flex min-h-[100dvh] flex-col md:grid md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {!isDesktop && (
-        <div className="relative flex h-[85dvh] flex-col items-center overflow-hidden pt-[5dvh] text-center text-white md:hidden">
+        <div className="relative h-[32dvh] min-h-[200px] max-h-[300px] shrink-0 overflow-hidden bg-hero text-white md:hidden">
           <img
             src="/brand/login-bg-mobile-full.webp"
             alt=""
             aria-hidden
-            // The page's LCP element: give it the first slot in the queue and let
-            // decode happen off the main thread (4x CPU slowdown is the target).
-            {...{ fetchpriority: "high", decoding: "async" }}
-            className="absolute inset-0 h-full w-full object-cover object-top"
+            {...LCP_IMG}
+            className="absolute inset-0 h-full w-full object-cover object-[center_30%]"
           />
-          <div className="absolute inset-0 bg-[image:var(--gradient-auth-scrim-mobile)]" aria-hidden />
-          {/* The hero's foot dissolves into the surface the panel sits on. The
-              band is 85dvh, so the fade has to be a small share of it: at 45%
-              (the 52dvh-era value) it swallowed the whole field. */}
-          <div className="absolute inset-x-0 bottom-0 h-[14%] bg-[image:var(--gradient-auth-hero-fade)]" aria-hidden />
-
-          <img
-            src="/brand/logo-emblem.webp"
-            alt=""
-            aria-hidden
-            className="relative h-16 w-16 rounded-2xl object-cover shadow-float ring-1 ring-white/25"
-          />
-          {/* The app name is Bengali-capable: .h1 role, no negative tracking —
-              `tracking-[-0.01em]` compressed the matras (audit F-typo). The
-              [lang="bn"] wiring gives the line box its looser pair. */}
-          <div className="h1 relative mt-2.5 drop-shadow-sm">
-            {t("appName", lang)}
-          </div>
-          <div className="relative mt-1.5 text-xs font-medium text-white/85 drop-shadow-sm">
-            {t("authBrandLine", lang)}
+          <div aria-hidden className="absolute inset-0 bg-[image:var(--gradient-auth-scrim-mobile)]" />
+          <div className="relative flex h-full items-end gap-3 px-5 pb-9">
+            <img src="/brand/logo-emblem.webp" alt="" aria-hidden className="h-11 w-11 shrink-0 rounded-iconBox object-cover ring-1 ring-white/25" />
+            <div className="min-w-0">
+              <p className="text-lg font-semibold leading-tight">{t("appName", lang)}</p>
+              <p className="mt-0.5 text-xs text-white/85">{t("authBrandLine", lang)}</p>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Language pill — top-right corner over the photo. Positioned against the
-          PAGE, not <main>: main now begins below the mobile hero, so anchoring
-          it there would drop the control into the credential panel (found in
-          the 2026-11-12 browser check). z-10 keeps it above the hero photo and
-          above main's stacking level. */}
+      {/* Over the photo; anchored to the page so it never lands inside the form sheet. */}
       <div className="absolute right-4 top-4 z-10 md:hidden">
         <LangToggle lang={lang} onChange={onToggleLang} />
       </div>
 
-      {/* Brand panel — desktop only. The owner-provided golden-hour field photo
- carries the panel; a deep-green scrim keeps every text token AA.*/}
-      <aside className="relative hidden overflow-hidden bg-hero text-white md:flex md:flex-col md:justify-between" aria-hidden>
-        {isDesktop && (
-          <img
-            src="/brand/login-bg-desktop.webp"
-            srcSet="/brand/login-bg-mobile.webp 640w, /brand/login-bg-desktop.webp 1600w"
-            sizes="(min-width: 768px) 50vw, 100vw"
-            alt=""
-            aria-hidden
-            {...{ fetchpriority: "high", decoding: "async" }}
-            className="absolute inset-0 h-full w-full object-cover object-[center_64%]"
-          />
-        )}
-        <div className="absolute inset-0 bg-[image:var(--gradient-auth-scrim-panel)]" />
-
-        <div className="relative flex items-center gap-3 p-10">
-          <BrandMark />
-          <div className="text-base font-bold leading-tight">{t("appName", lang)}</div>
-        </div>
-
-        <p className="relative p-10 text-xs font-medium text-white/60">© {new Date().getFullYear()} {t("appName", lang)}</p>
-      </aside>
-
-      {/* Form side. No mobile min-height: the shell root already covers the
-          viewport (min-h-[100dvh] + .agro-shell's surface), and the hero above
-          main has already spent 85dvh of it — a second 100dvh here scrolled the
-          page half a screen past its own content. */}
       <main
         id="main"
         tabIndex={-1}
-        className="relative flex flex-col px-4 pb-8 outline-none sm:px-6 md:items-center md:justify-center md:px-8"
+        className="relative -mt-5 flex flex-1 flex-col rounded-t-card bg-surface-card px-4 pb-10 pt-6 outline-none sm:px-6 md:mt-0 md:rounded-none md:bg-surface-bg md:px-8 md:pb-8 md:pt-6"
       >
-        {/* -46dvh keeps the panel's top edge where the owner's mock puts it:
-            85dvh − 46dvh = 39% down the viewport, unchanged from the 52dvh −
-            14dvh pair this replaces. The photo now runs behind the panel instead
-            of stopping at its own fold. */}
-        <div className="auth-photo-mobile relative -mt-[46dvh] w-full max-w-md mx-auto md:mt-0">
-          {/* Desktop: toggle lives above the card, right-aligned*/}
-          <div className="mb-3 hidden justify-end md:flex">
-            <LangToggle lang={lang} onChange={onToggleLang} />
+        <div className="mb-8 hidden items-center justify-between gap-3 md:flex">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img src="/brand/logo-mark.webp" alt="" aria-hidden className="h-9 w-9 shrink-0 rounded-iconBox object-cover" />
+            <span className="truncate text-base font-semibold text-stone-900">{t("appName", lang)}</span>
           </div>
+          <LangToggle lang={lang} onChange={onToggleLang} />
+        </div>
 
-          <section className="rounded-card border border-white/15 bg-[var(--color-auth-card)] p-5 shadow-card backdrop-blur-md sm:p-6 md:border-surface-border md:bg-surface-card md:backdrop-blur-none">
-            <header className="mb-5">
-              <div className="flex items-center gap-3">
-                <span aria-hidden className="hidden h-11 w-11 shrink-0 overflow-hidden rounded-iconBox ring-1 ring-brand-100 md:block">
-                  <img src="/brand/logo-mark.webp" alt="" className="h-full w-full object-cover" />
-                </span>
-                <h1 className="h1 text-white md:text-stone-800">{title}</h1>
-              </div>
-              {subline && <p className="mt-1.5 text-sm text-white/80 md:text-stone-600">{subline}</p>}
+        <div className="mx-auto w-full max-w-md md:my-auto">
+          <section className="md:rounded-card md:border md:border-surface-border md:bg-surface-card md:p-8 md:shadow-card">
+            <header className="mb-6">
+              <h1 className="h1 text-stone-900">{title}</h1>
+              {subline && <p className="mt-1.5 text-sm text-stone-600">{subline}</p>}
             </header>
             {children}
           </section>
 
-          {footer && <div className="mt-4">{footer}</div>}
+          {footer && <div className="mt-5">{footer}</div>}
 
-          {features && <AuthFeatures lang={lang} />}
+          {features && !isDesktop && (
+            <div className="mt-8 border-t border-surface-border pt-6">
+              <AuthFeatures lang={lang} onPhoto={false} />
+            </div>
+          )}
         </div>
       </main>
+
+      <aside className="relative hidden overflow-hidden bg-hero text-white md:sticky md:top-0 md:flex md:h-[100dvh] md:flex-col md:justify-end">
+        {isDesktop && (
+          <img
+            src="/brand/login-bg-desktop.webp"
+            srcSet="/brand/login-bg-mobile.webp 640w, /brand/login-bg-desktop.webp 1600w"
+            sizes="50vw"
+            alt=""
+            aria-hidden
+            {...LCP_IMG}
+            className="absolute inset-0 h-full w-full object-cover object-[center_64%]"
+          />
+        )}
+        {/* Token scrim keeps the white copy at AA over the brightest part of the photo. */}
+        <div aria-hidden className="absolute inset-0 bg-[image:var(--gradient-auth-scrim-panel)]" />
+        {isDesktop && (
+          <div className="relative max-w-md p-10 lg:p-12">
+            <AuthFeatures lang={lang} onPhoto />
+            <p className="mt-8 text-xs text-white/75">
+              © {yearLabel(lang)} {t("appName", lang)}
+            </p>
+          </div>
+        )}
+      </aside>
     </div>
   );
 }

@@ -1,24 +1,36 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { FarmListItem, ProcurementListItem } from "../../lib/api-types";
 import { invalidate, useResource } from "../../lib/useResource";
 import { RESOURCE_KEYS } from "../../lib/resourceKeys";
 import { useSession } from "../../lib/session";
 import { t } from "../../lib/i18n";
-import type { DictKey } from "../../lib/i18n";
-import { formatBDT } from "../../lib/format";
+import type { DictKey, Lang } from "../../lib/i18n";
+import { formatBDT, formatNumber } from "../../lib/format";
 import { CROPS, CROP_KEYS, cropLabel, GRADES, PROC_PIPELINE, procurementStatusLabel, qualityGradeLabel } from "../../lib/labels";
 import { mapError } from "../../lib/errors-ui";
 import { track } from "../../lib/analytics";
-import { Coins, Sprout } from "lucide-react";
+import { ArrowRight, Coins, Sprout, TriangleAlert } from "lucide-react";
 import {
-  Badge, BlockError, Button, Card, EmptyState, Field, Input, Label, PageHeader, SectionHeader, Select, Skeleton, Stepper, useConfirm, useToast,
+  Badge, BlockError, Button, Card, EmptyState, Field, Input, PageHeader, SectionHeader, Select, Skeleton, useConfirm, useToast,
 } from "../../components/ui";
+import { Stepper } from "../../components/Stepper";
 
 const PIPE_KEYS: Record<string, DictKey> = {
   SUBMITTED: "pipeSUBMITTED", QC: "pipeQC", PURCHASE_ORDER: "pipePO",
   COLLECTED: "pipeCOLLECTED", PAID: "pipePAID",
 };
+
+const LAST_STAGE = PROC_PIPELINE.length - 1;
+
+/** Stage states for an offer at pipeline index `idx`; the final stage, once reached, is done. */
+function pipelineSteps(idx: number, lang: Lang) {
+  return PROC_PIPELINE.map((stage, i) => ({
+    label: t(PIPE_KEYS[stage], lang),
+    state: i < idx || (i === idx && idx === LAST_STAGE) ? ("done" as const) : i === idx ? ("current" as const) : ("todo" as const),
+  }));
+}
 
 export default function SellCrop() {
   const { session } = useSession();
@@ -26,17 +38,25 @@ export default function SellCrop() {
   const toast = useToast();
   const confirm = useConfirm();
 
-  // The farm selector and the offers list come from two separate endpoints
-  // (GET /farms and GET /procurement), so they are two resources: a failed farm
-  // fetch no longer blanks the offers list, and vice versa.
+  // Two endpoints, two resources: a failed farm fetch does not blank the
+  // offers list, and vice versa.
   const farmsRes = useResource<FarmListItem[]>(RESOURCE_KEYS.farms, () => api<FarmListItem[]>("GET", "/farms"));
   const offersRes = useResource<ProcurementListItem[]>("sell-crop-offers", () => api<ProcurementListItem[]>("GET", "/procurement"));
 
   const farms = farmsRes.data ?? [];
-  const orders = offersRes.data ?? [];
+  const offers = offersRes.data ?? [];
+  const noFarms = farms.length === 0 && !farmsRes.loading && !farmsRes.error;
 
   const [formErrs, setFormErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+
+  function clearErr(field: string) {
+    setFormErrs((prev) => {
+      const n = { ...prev };
+      delete n[field];
+      return n;
+    });
+  }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -48,15 +68,11 @@ export default function SellCrop() {
     if (!fd.get("farm")) errs.farm = t("errFieldRequired", lang);
     if (!fd.get("crop")) errs.crop = t("errFieldRequired", lang);
     const qty = Number(fd.get("qty"));
-    // Server zod caps quantity at 1,000,000 kg — mirror it so the error is
-    // instant and localized instead of a server round trip (AUD-V3 L-3).
+    // Mirrors the server's 1..1,000,000 kg bound so the error is instant and localized.
     if (!qty || qty < 1 || qty > 1_000_000) errs.qty = t("errQuantityInvalid", lang);
     const moistureRaw = fd.get("moisture") as string;
     if (moistureRaw) {
-      // `Number("abc")` is NaN and every comparison against NaN is false, so the old
-      // range check let unparsable input through and sent `NaN` — which
-      // `JSON.stringify` turns into `null`, i.e. the server got a null the form
-      // believed it had validated. Check the parse first.
+      // Parse first: NaN fails every comparison, and JSON turns it into null.
       const moisture = Number(moistureRaw);
       if (!Number.isFinite(moisture) || moisture < 0 || moisture > 60) errs.moisture = t("errValidation", lang);
     }
@@ -68,7 +84,7 @@ export default function SellCrop() {
       title: t("submitOfferTitle", lang),
       body: t("submitOfferBody", lang, {
         crop: t(CROP_KEYS[cropValue], lang),
-        qty,
+        qty: formatNumber(qty, lang),
         unit: t("kgUnit", lang),
       }),
       confirmLabel: t("submit", lang),
@@ -88,8 +104,6 @@ export default function SellCrop() {
       track("offer_submitted", { crop: cropValue });
       toast.success(t("offerSubmittedToast", lang));
       form.reset();
-      // The old code awaited load, which refetched the offers list only —
-      // the farm list was never part of that refetch.
       invalidate("sell-crop-offers");
     } catch (err) {
       toast.error(mapError(err, lang));
@@ -102,107 +116,139 @@ export default function SellCrop() {
     <div className="min-w-0 space-y-5">
       <PageHeader icon={<Coins className="h-5 w-5" aria-hidden />} title={t("sellCrop", lang)} />
 
-      {/* A failed farm list shows its own error with retry here; the form stays
-          on screen and the "add a farm first" hint is suppressed, so a failure
-          never reads as "you have no farms". */}
-      <BlockError error={farmsRes.error} retryLabel={t("retry", lang)} onRetry={() => void farmsRes.reload()} />
+      <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
+        <section aria-labelledby="new-offer-heading" className="min-w-0 max-w-2xl space-y-3 xl:max-w-none">
+          {/* A failed farm list shows its own error with retry; the "add a farm"
+              hint stays hidden, so a failure never reads as "you have no farms". */}
+          <BlockError error={farmsRes.error} retryLabel={t("retry", lang)} onRetry={() => void farmsRes.reload()} />
 
-      <Card>
-        <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-2">
-          <Field label={t("farmLabel", lang)} htmlFor="of-farm" error={formErrs.farm} required>
-            <Select id="of-farm" name="farm" defaultValue="" onChange={() => setFormErrs((prev) => { const n = { ...prev }; delete n.farm; return n; })} aria-invalid={Boolean(formErrs.farm)} aria-describedby={formErrs.farm ? "of-farm-err" : undefined}>
-              <option value="" disabled>{t("selectFarmPrompt", lang)}</option>
-              {farms.map((f) => (
-                <option key={f.id} value={f.id}>{f.name}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t("cropName", lang)} htmlFor="of-crop" error={formErrs.crop} required>
-            <Select id="of-crop" name="crop" defaultValue="" onChange={() => setFormErrs((prev) => { const n = { ...prev }; delete n.crop; return n; })} aria-invalid={Boolean(formErrs.crop)} aria-describedby={formErrs.crop ? "of-crop-err" : undefined}>
-              <option value="" disabled>{t("selectCropPrompt", lang)}</option>
-              {CROPS.map((c) => (
-                <option key={c} value={c}>{t(CROP_KEYS[c], lang)}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t("quantityKg", lang)} htmlFor="of-qty" error={formErrs.qty} required>
-            <Input id="of-qty" name="qty" type="number" min="1" step="1" onChange={() => setFormErrs((prev) => { const n = { ...prev }; delete n.qty; return n; })} onBlur={(e) => { const v = Number((e.target as HTMLInputElement).value); if (v && v < 1) setFormErrs((prev) => ({ ...prev, qty: t("errQuantityInvalid", lang) })); }} aria-invalid={Boolean(formErrs.qty)} aria-describedby={formErrs.qty ? "of-qty-err" : undefined} />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t("moisturePct", lang)} htmlFor="of-moisture" error={formErrs.moisture}>
-              <Input id="of-moisture" name="moisture" type="number" min="0" max="60" step="0.5" onChange={() => setFormErrs((prev) => { const n = { ...prev }; delete n.moisture; return n; })} aria-invalid={Boolean(formErrs.moisture)} aria-describedby={formErrs.moisture ? "of-moisture-err" : undefined} />
-            </Field>
-            <div>
-              <Label htmlFor="of-grade">{t("qualityGrade", lang)}</Label>
-              <Select id="of-grade" name="grade" defaultValue="A">
-                {GRADES.map((g) => (
-                  <option key={g} value={g}>{qualityGradeLabel(g, lang)}</option>
-                ))}
-              </Select>
-            </div>
-          </div>
-          <Button type="submit" className="sm:col-span-2" loading={busy} disabled={farms.length === 0}>
-            {t("submit", lang)}
-          </Button>
-          {farms.length === 0 && !farmsRes.loading && !farmsRes.error && (
-            <p className="text-xs text-stone-500 sm:col-span-2">{t("needFarmFirst", lang)}</p>
-          )}
-        </form>
-      </Card>
+          <Card>
+            <h2 id="new-offer-heading" className="card-title mb-4 text-stone-900">{t("newOfferTitle", lang)}</h2>
 
-      <SectionHeader title={t("myOffers", lang)} className="pt-2" />
-      <div className="space-y-2">
-        {/* The offers list owns its own error with retry; a failed list is not
-            shown as "no offers". */}
-        <BlockError error={offersRes.error} retryLabel={t("retry", lang)} onRetry={() => void offersRes.reload()} />
-        {offersRes.loading ? (
-          <Card><Skeleton className="h-16 w-full" /></Card>
-        ) : orders.length === 0 ? (
-          offersRes.error ? null : (
-            <EmptyState icon={<Sprout className="h-10 w-10 text-stone-300" aria-hidden />} title={t("noOffers", lang)} />
-          )
-        ) : (
-          <div className="space-y-2">
-            {orders.map((o) => {
-              if (o.status === "REJECTED") {
-                return (
-                  <Card key={o.id} className="text-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="break-words font-bold text-stone-800 [overflow-wrap:anywhere]">{cropLabel(o.cropName, lang)}</span> · {o.quantityKg} {t("kgUnit", lang)} ·{" "}
-                        {o.qualityGrade ? qualityGradeLabel(o.qualityGrade, lang) : "—"}
-                        <p className="break-all text-xs text-stone-500 [overflow-wrap:anywhere]">{o.poNo}</p>
-                      </div>
-                      <div className="flex items-center gap-2 text-right">
-                        <p className="font-bold text-stone-500">{formatBDT(o.netPayablePaisa, lang)}</p>
-                        <Badge tone="danger">{procurementStatusLabel(o.status, lang)}</Badge>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              }
-              const idx = PROC_PIPELINE.indexOf(o.status as (typeof PROC_PIPELINE)[number]);
-              return (
-                <Card key={o.id}>
-                  <div className="mb-3 flex items-center justify-between gap-2 text-sm">
-                    <div className="min-w-0">
-                      <span className="break-words font-bold text-stone-800 [overflow-wrap:anywhere]">{cropLabel(o.cropName, lang)}</span> · {o.quantityKg} {t("kgUnit", lang)} ·{" "}
-                      {o.qualityGrade ? qualityGradeLabel(o.qualityGrade, lang) : "—"}
-                      <p className="break-all text-xs text-stone-500 [overflow-wrap:anywhere]">{o.poNo}</p>
-                    </div>
-                    <p className="font-bold text-accent">{formatBDT(o.netPayablePaisa, lang)}</p>
-                  </div>
-                  <Stepper
-                    steps={PROC_PIPELINE.map((stage, i) => ({
-                      label: t(PIPE_KEYS[stage], lang),
-                      state: i < idx ? "done" : i === idx ? "current" : "todo",
-                    }))}
-                  />
-                </Card>
-              );
-            })}
+            {noFarms && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-warning-border bg-warning-bg px-3.5 py-2 text-sm text-warning-text">
+                <p className="flex items-start gap-2 py-1.5">
+                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  {t("needFarmFirstSell", lang)}
+                </p>
+                <Link
+                  to="/farm"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-button font-semibold underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)]"
+                >
+                  {t("addFarm", lang)} <ArrowRight className="h-4 w-4" aria-hidden />
+                </Link>
+              </div>
+            )}
+
+            <form onSubmit={submit} noValidate className="grid grid-cols-2 gap-x-3 gap-y-4">
+              <Field label={t("farmLabel", lang)} htmlFor="of-farm" error={formErrs.farm} required className="col-span-2 sm:col-span-1">
+                <Select id="of-farm" name="farm" defaultValue="" onChange={() => clearErr("farm")} aria-invalid={Boolean(formErrs.farm)} aria-describedby={formErrs.farm ? "of-farm-err" : undefined}>
+                  <option value="" disabled>{t("selectFarmPrompt", lang)}</option>
+                  {farms.map((f) => (
+                    <option key={f.id} value={f.id}>{f.name}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t("cropName", lang)} htmlFor="of-crop" error={formErrs.crop} required className="col-span-2 sm:col-span-1">
+                <Select id="of-crop" name="crop" defaultValue="" onChange={() => clearErr("crop")} aria-invalid={Boolean(formErrs.crop)} aria-describedby={formErrs.crop ? "of-crop-err" : undefined}>
+                  <option value="" disabled>{t("selectCropPrompt", lang)}</option>
+                  {CROPS.map((c) => (
+                    <option key={c} value={c}>{t(CROP_KEYS[c], lang)}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t("quantityKg", lang)} htmlFor="of-qty" error={formErrs.qty} required className="col-span-2">
+                <Input
+                  id="of-qty"
+                  name="qty"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  onChange={() => clearErr("qty")}
+                  onBlur={(e) => { const v = Number((e.target as HTMLInputElement).value); if (v && v < 1) setFormErrs((prev) => ({ ...prev, qty: t("errQuantityInvalid", lang) })); }}
+                  aria-invalid={Boolean(formErrs.qty)}
+                  aria-describedby={formErrs.qty ? "of-qty-err" : undefined}
+                />
+              </Field>
+              <Field label={t("moisturePct", lang)} htmlFor="of-moisture" error={formErrs.moisture}>
+                <Input
+                  id="of-moisture"
+                  name="moisture"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max="60"
+                  step="0.5"
+                  onChange={() => clearErr("moisture")}
+                  aria-invalid={Boolean(formErrs.moisture)}
+                  aria-describedby={formErrs.moisture ? "of-moisture-err" : undefined}
+                />
+              </Field>
+              <Field label={t("qualityGrade", lang)} htmlFor="of-grade">
+                <Select id="of-grade" name="grade" defaultValue="A">
+                  {GRADES.map((g) => (
+                    <option key={g} value={g}>{qualityGradeLabel(g, lang)}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Button type="submit" className="col-span-2" loading={busy} disabled={farms.length === 0}>
+                {t("submit", lang)}
+              </Button>
+            </form>
+          </Card>
+        </section>
+
+        <section className="min-w-0">
+          <SectionHeader title={t("myOffers", lang)} />
+          <div className="space-y-3">
+            {/* The offers list owns its error with retry; a failed list is not "no offers". */}
+            <BlockError error={offersRes.error} retryLabel={t("retry", lang)} onRetry={() => void offersRes.reload()} />
+            {offersRes.loading ? (
+              <Card className="space-y-3">
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-10 w-full" />
+              </Card>
+            ) : offers.length === 0 ? (
+              offersRes.error ? null : <EmptyState headingLevel={3} icon={<Sprout className="h-6 w-6" aria-hidden />} title={t("noOffers", lang)} />
+            ) : (
+              <ul className="space-y-3">
+                {offers.map((o) => {
+                  const rejected = o.status === "REJECTED";
+                  const idx = PROC_PIPELINE.indexOf(o.status as (typeof PROC_PIPELINE)[number]);
+                  return (
+                    <li key={o.id}>
+                      <Card>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="card-title break-words text-stone-900 [overflow-wrap:anywhere]">{cropLabel(o.cropName, lang)}</h3>
+                            <p className="mt-0.5 text-sm text-stone-700">
+                              <span className="tabular-nums">{formatNumber(o.quantityKg, lang)} {t("kgUnit", lang)}</span>
+                              {" · "}
+                              {o.qualityGrade ? qualityGradeLabel(o.qualityGrade, lang) : "—"}
+                            </p>
+                            <p className="mt-0.5 break-all font-mono text-xs text-stone-500 [overflow-wrap:anywhere]">{o.poNo}</p>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1.5">
+                            <p className={`text-md font-semibold tabular-nums ${rejected ? "text-stone-500" : "text-stone-900"}`}>
+                              {formatBDT(o.netPayablePaisa, lang)}
+                            </p>
+                            {rejected && <Badge tone="danger">{procurementStatusLabel(o.status, lang)}</Badge>}
+                          </div>
+                        </div>
+                        {!rejected && (
+                          <div className="mt-4">
+                            <Stepper steps={pipelineSteps(idx, lang)} />
+                          </div>
+                        )}
+                      </Card>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
-        )}
+        </section>
       </div>
     </div>
   );

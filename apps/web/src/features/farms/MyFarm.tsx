@@ -1,33 +1,43 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent, MouseEvent } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { CalendarClock, Home as HomeIcon, MapPin, Plus, Ruler, Sprout, Tractor, TriangleAlert } from "lucide-react";
 import { api } from "../../lib/api";
 import type { FarmListItem, WeatherData } from "../../lib/api-types";
 import { invalidate, useResource } from "../../lib/useResource";
 import { RESOURCE_KEYS } from "../../lib/resourceKeys";
 import { useSession } from "../../lib/session";
 import { t } from "../../lib/i18n";
-import { dateLocale, formatNumber } from "../../lib/format";
-import { CROPS, CROP_KEYS, careToneClass, cropLabel, stageLabel, farmCareSuggestion } from "../../lib/labels";
+import { formatDate, formatNumber } from "../../lib/format";
+import { careToneClass, cropLabel, stageLabel, farmCareSuggestion } from "../../lib/labels";
 import { actionableRisks } from "../../lib/weatherRisks";
 import { getWeatherCoords } from "../../lib/geo";
 import { mapError } from "../../lib/errors-ui";
 import { track } from "../../lib/analytics";
-import { Leaf, MapPin, Tractor, CalendarClock, Sprout, Wrench, ShoppingBag, TriangleAlert, ClipboardList, Home as HomeIcon } from "lucide-react";
-import { BlockError, Button, Card, EmptyState, Input, Label, Select, Skeleton, useToast } from "../../components/ui";
+import { Badge, BlockError, Button, Card, EmptyState, Field, Input, PageHeader, SectionHeader, Skeleton, StatTile, useToast } from "../../components/ui";
+import { FarmDetail, bighaText, plotCountText } from "./FarmDetail";
+import { PlotForm } from "./PlotForm";
+
+/** Router state set when a farm is opened from the list, so "Back" can pop that entry. */
+interface FarmNavState {
+  fromFarmList?: boolean;
+}
+
+const LINK_FOCUS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)] focus-visible:ring-offset-2 ring-offset-[var(--color-surface-bg)]";
 
 export default function MyFarm() {
   const { session } = useSession();
   const lang = session?.lang ?? "bn";
   const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // The page has two independent concerns, so it holds two resources: the farm
-  // records — plots and crop cycles come with the farm list, and every mutation
-  // below changes it — and the district's weather, which only the AI briefing
-  // reads. A failed farms read no longer takes the weather block down with it, and
-  // a failed weather read cannot hide the farm data.
+  // Two independent reads: a failed weather read cannot hide the farm records,
+  // and a failed farm read leaves the weather risk on screen.
   const farmsRes = useResource<FarmListItem[]>(RESOURCE_KEYS.farms, () => api<FarmListItem[]>("GET", "/farms"));
-  // `session?.district` is a real dependency: weather is localised to it, so a
-  // profile change must refetch rather than keep showing the old area.
+  // Weather is localised to the profile district, so a district change refetches.
   const weatherRes = useResource<WeatherData>(
     RESOURCE_KEYS.weather,
     () => {
@@ -37,13 +47,9 @@ export default function MyFarm() {
     [session?.district]
   );
 
-  // Memoised so the fallback array keeps its identity: `stats` and `todayTasks`
-  // below depend on this value, and a fresh `[]` per render would recompute them
-  // on every render (react-hooks/exhaustive-deps).
+  // Memoised so the fallback keeps its identity for the memos below.
   const farms = useMemo(() => farmsRes.data ?? [], [farmsRes.data]);
-  // The old nested `catch` nulled the weather on failure, so a weather outage hid
-  // the risk line instead of raising an error over the farm data. Same intent, now
-  // read off the weather resource's own error: failed ⇒ no risks shown.
+  // A failed weather read shows no risk rather than a stale one.
   const weather = weatherRes.error ? null : weatherRes.data;
   // Only advisories worth acting on reach the UI; see lib/weatherRisks.ts.
   const firstRisk = useMemo(() => actionableRisks(weather)[0], [weather]);
@@ -52,8 +58,12 @@ export default function MyFarm() {
   const [showFarmForm, setShowFarmForm] = useState(false);
   const [plotFor, setPlotFor] = useState<string | null>(null);
   const [cropPlotId, setCropPlotId] = useState<string | null>(null);
-  const [selectedFarm, setSelectedFarm] = useState<string | null>(null);
   const [formErrs, setFormErrs] = useState<Record<string, string>>({});
+
+  // The open farm lives in the URL (`/farm?farm=<id>`): browser and Android
+  // Back return to the list, and a farm can be linked to directly.
+  const selectedFarm = searchParams.get("farm");
+  const farmDetail = selectedFarm ? farms.find((f) => f.id === selectedFarm) ?? null : null;
 
   const stats = useMemo(() => {
     const plots = farms.flatMap((f) => f.plots);
@@ -62,22 +72,55 @@ export default function MyFarm() {
     return { farms: farms.length, plots: plots.length, crops: cycles.length, totalBigha };
   }, [farms]);
 
-  // Care suggestions derived from each crop's real stage + planting date.
+  // Care suggestions derived from each crop's real stage and planting date.
   const todayTasks = useMemo(() => {
     const cycles = farms.flatMap((f) => f.plots.flatMap((p) => p.cropCycles.filter((c) => c.status === "ACTIVE").map((c) => ({ ...c, plotName: p.name, farmName: f.name, farmId: f.id }))));
     return cycles.slice(0, 3).map((c) => ({ ...c, care: farmCareSuggestion(c, lang) }));
   }, [farms, lang]);
 
-  const farmDetail = selectedFarm ? farms.find((f) => f.id === selectedFarm) : null;
+  // Focus follows the view: the detail heading on open, and the farm's own
+  // "View plots" button on the way back, so keyboard and screen-reader users
+  // keep their place.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastOpened = useRef<string | null>(null);
+  const detailId = farmDetail?.id ?? null;
+  useEffect(() => {
+    if (detailId) {
+      headingRef.current?.focus();
+      lastOpened.current = detailId;
+      return;
+    }
+    if (lastOpened.current) {
+      document.getElementById(`farm-open-${lastOpened.current}`)?.focus();
+      lastOpened.current = null;
+    }
+  }, [detailId]);
 
-  async function createFarm(e: React.FormEvent<HTMLFormElement>) {
+  function openFarm(id: string) {
+    setSearchParams({ farm: id }, { state: { fromFarmList: true } satisfies FarmNavState });
+  }
+
+  function closeFarm(e: MouseEvent<HTMLAnchorElement>) {
+    // Opened from the list: pop that history entry so Back and this link agree.
+    // Opened from a deep link: let the link navigate to the list.
+    if ((location.state as FarmNavState | null)?.fromFarmList) {
+      e.preventDefault();
+      navigate(-1);
+    }
+  }
+
+  /** Every farm mutation refetches the farm list and the district weather. */
+  function refetchAfterWrite() {
+    invalidate(RESOURCE_KEYS.farms);
+    invalidate(RESOURCE_KEYS.weather);
+  }
+
+  async function createFarm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const name = String(fd.get("name") ?? "").trim();
-    // `Number(x) || undefined` used to swallow a 0-area farm entirely: the
-    // form said "saved" and the server never saw an area, so a measurement the
-    // user typed was silently discarded (FARM-02). A provided area must be a
-    // positive number; a blank one stays optional.
+    // Area is optional, but a provided one must be a positive number: a typed
+    // 0 must be rejected, not silently dropped.
     const areaRaw = String(fd.get("area") ?? "").trim();
     const errs: Record<string, string> = {};
     if (name.length < 2) errs.name = t("errNameTooShort", lang);
@@ -90,227 +133,279 @@ export default function MyFarm() {
     setBusy(true);
     try {
       await api("POST", "/farms", { name, district: String(fd.get("district") ?? "").trim() || undefined, totalAreaBigha: areaRaw ? Number(areaRaw) : undefined });
-      track("farm_created"); toast.success(t("farmCreatedToast", lang)); setShowFarmForm(false); (e.target as HTMLFormElement).reset();
-      // The old `load` refetched the farm list and the district weather after
-      // every mutation — both families are invalidated, no more and no less.
-      invalidate(RESOURCE_KEYS.farms);
-      invalidate(RESOURCE_KEYS.weather);
-    } catch (err) { toast.error(mapError(err, lang)); } finally { setBusy(false); }
+      track("farm_created");
+      toast.success(t("farmCreatedToast", lang));
+      setShowFarmForm(false);
+      (e.target as HTMLFormElement).reset();
+      refetchAfterWrite();
+    } catch (err) {
+      toast.error(mapError(err, lang));
+    } finally {
+      setBusy(false);
+    }
   }
-  async function createPlot(e: React.FormEvent<HTMLFormElement>, farmId: string) {
+
+  async function createPlot(e: FormEvent<HTMLFormElement>, farmId: string) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const area = Number(fd.get("area"));
-    if (!fd.get("name") || !area || area <= 0) { toast.error(t("errFieldRequired", lang)); return; }
+    if (!fd.get("name") || !area || area <= 0) {
+      toast.error(t("errFieldRequired", lang));
+      return;
+    }
     setBusy(true);
     try {
       await api("POST", `/farms/${farmId}/plots`, { name: fd.get("name"), areaBigha: area, soilType: String(fd.get("soil") ?? "").trim() || undefined });
-      toast.success(t("plotCreatedToast", lang)); setPlotFor(null); (e.target as HTMLFormElement).reset();
-      // Same refetch set as the old `load`.
-      invalidate(RESOURCE_KEYS.farms);
-      invalidate(RESOURCE_KEYS.weather);
-    } catch (err) { toast.error(mapError(err, lang)); } finally { setBusy(false); }
+      toast.success(t("plotCreatedToast", lang));
+      setPlotFor(null);
+      (e.target as HTMLFormElement).reset();
+      refetchAfterWrite();
+    } catch (err) {
+      toast.error(mapError(err, lang));
+    } finally {
+      setBusy(false);
+    }
   }
-  async function createCrop(e: React.FormEvent<HTMLFormElement>) {
+
+  async function createCrop(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    if (!cropPlotId || !fd.get("crop") || !fd.get("date")) { toast.error(t("errFieldRequired", lang)); return; }
+    if (!cropPlotId || !fd.get("crop") || !fd.get("date")) {
+      toast.error(t("errFieldRequired", lang));
+      return;
+    }
     setBusy(true);
     try {
       await api("POST", "/farms/crops", { plotId: cropPlotId, cropName: fd.get("crop"), plantedAt: new Date(fd.get("date") as string).toISOString() });
-      toast.success(t("cropCreatedToast", lang)); setCropPlotId(null); (e.target as HTMLFormElement).reset();
-      // Same refetch set as the old `load`.
-      invalidate(RESOURCE_KEYS.farms);
-      invalidate(RESOURCE_KEYS.weather);
-    } catch (err) { toast.error(mapError(err, lang)); } finally { setBusy(false); }
+      toast.success(t("cropCreatedToast", lang));
+      setCropPlotId(null);
+      (e.target as HTMLFormElement).reset();
+      refetchAfterWrite();
+    } catch (err) {
+      toast.error(mapError(err, lang));
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (farmDetail) {
     return (
-      <div className="space-y-4">
-        <button type="button" onClick={() => setSelectedFarm(null)} className="inline-flex items-center gap-1 rounded text-sm font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)]">← {t("back", lang)}</button>
-        <div className="rounded-card border border-surface-border bg-surface-card p-5 shadow-card">
-          <h2 className="text-lg font-bold text-stone-800">{farmDetail.name}</h2>
-          <p className="text-xs text-stone-600">{[farmDetail.district, farmDetail.totalAreaBigha ? `${farmDetail.totalAreaBigha} ${t("bighaShort", lang)}` : null].filter(Boolean).join(" · ")} • {farmDetail.plots.length} {t("myFarmPlotCount", lang)}</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {farmDetail.plots.map((plot) => (
-              <div key={plot.id} className="rounded-2xl border border-surface-border bg-surface-subdued p-4">
-                <p className="flex items-center gap-1 text-sm font-semibold text-stone-800"><MapPin className="h-4 w-4 text-stone-500" /> {plot.name} ({plot.areaBigha} {t("bighaShort", lang)})</p>
-                {plot.cropCycles.length > 0 ? plot.cropCycles.map((c) => {
-                  const care = farmCareSuggestion(c, lang);
-                  return (
-                    <div key={c.id} className="mt-3 flex items-center gap-2 rounded-xl bg-surface-card px-3 py-2 shadow-sm">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100"><Leaf className="h-4 w-4" /></span>
-                      <div className="min-w-0"><p className="text-sm font-semibold text-stone-800">{cropLabel(c.cropName, lang)} • {stageLabel(c.stage, lang)}</p><p className="text-xs text-stone-600">{new Date(c.plantedAt).toLocaleDateString(dateLocale(lang))} • {care.task}</p></div>
-                      <span className={`ml-auto shrink-0 rounded-chip border px-2 py-0.5 text-xs font-semibold ${careToneClass(care.tone)}`}>{care.label}</span>
-                    </div>
-                  );
-                }) : <p className="mt-2 text-xs text-stone-500">{t("noPlotsYet", lang)}</p>}
-                <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => setCropPlotId(cropPlotId===plot.id?null:plot.id)}>+ {t("addCrop", lang)}</Button>
-                {cropPlotId===plot.id && <form onSubmit={createCrop} className="mt-2 grid gap-2 rounded-xl bg-surface-card p-3 shadow-sm"><Select name="crop" defaultValue="" required aria-label={t("cropName", lang)}><option value="" disabled>{t("selectCropPrompt", lang)}</option>{CROPS.map((c)=><option key={c} value={c}>{t(CROP_KEYS[c], lang)}</option>)}</Select><Input name="date" type="date" required aria-label={t("plantedAtLabel", lang)} /><Button type="submit" loading={busy}>{t("submit", lang)}</Button></form>}
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/services" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-accent hover:bg-brand-100"><Wrench className="h-4 w-4" /> {t("myFarmViewHarvester", lang)}</Link>
-            <Link to="/market" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-button border border-surface-border-strong bg-surface-card px-4 py-2 text-sm font-semibold text-stone-800 hover:bg-stone-100"><ShoppingBag className="h-4 w-4" /> {t("myFarmViewInputs", lang)}</Link>
-          </div>
-        </div>
-      </div>
+      <FarmDetail
+        farm={farmDetail}
+        lang={lang}
+        busy={busy}
+        headingRef={headingRef}
+        plotFormOpen={plotFor === farmDetail.id}
+        onTogglePlotForm={() => setPlotFor(plotFor === farmDetail.id ? null : farmDetail.id)}
+        onCreatePlot={(e) => void createPlot(e, farmDetail.id)}
+        cropPlotId={cropPlotId}
+        onToggleCropForm={(plotId) => setCropPlotId(cropPlotId === plotId ? null : plotId)}
+        onCreateCrop={(e) => void createCrop(e)}
+        onBack={closeFarm}
+      />
     );
   }
 
-  return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="flex items-center gap-2 text-xl font-bold text-stone-800"><Tractor className="h-6 w-6 text-brand-700" /> {t("myFarm", lang)}</h1>
-        <Button onClick={() => setShowFarmForm((s) => !s)} aria-expanded={showFarmForm} className="min-h-[44px]">+ {t("addFarm", lang)}</Button>
-      </div>
+  const hasFarms = !farmsRes.loading && farms.length > 0;
+  const showWeatherNote = !farmsRes.loading && !weatherRes.loading && (Boolean(firstRisk) || Boolean(weatherRes.error));
+  const showTasks = !farmsRes.loading && todayTasks.length > 0;
 
-      {/* The farm list is the page's primary read; when it fails the other blocks
-          keep whatever they have and this retry refetches that resource alone. */}
+  return (
+    <div className="min-w-0 space-y-5">
+      <PageHeader
+        icon={<Tractor className="h-5 w-5" aria-hidden />}
+        title={t("myFarm", lang)}
+        action={
+          <Button onClick={() => setShowFarmForm((s) => !s)} aria-expanded={showFarmForm}>
+            <Plus className="h-4 w-4" aria-hidden />
+            {t("addFarm", lang)}
+          </Button>
+        }
+      />
+
+      {/* The farm list is the page's primary read; its retry refetches that resource alone. */}
       <BlockError error={farmsRes.error} retryLabel={t("retry", lang)} onRetry={() => void farmsRes.reload()} />
 
-      {showFarmForm && <Card><form onSubmit={createFarm} noValidate className="grid gap-3 sm:grid-cols-3"><div><Label htmlFor="fm-name">{t("farmNamePh", lang)}</Label><Input id="fm-name" name="name" aria-invalid={Boolean(formErrs.name)} aria-describedby={formErrs.name ? "fm-name-err" : undefined} /><p id="fm-name-err" role="alert" className="text-xs text-danger-text">{formErrs.name}</p></div><div><Label htmlFor="fm-district">{t("districtPh", lang)}</Label><Input id="fm-district" name="district" /></div><div><Label htmlFor="fm-area">{t("areaBigha", lang)}</Label><Input id="fm-area" name="area" type="number" step="0.1" min="0.1" aria-invalid={Boolean(formErrs.area)} aria-describedby={formErrs.area ? "fm-area-err" : undefined} /><p id="fm-area-err" role="alert" className="text-xs text-danger-text">{formErrs.area}</p></div><Button type="submit" className="sm:col-span-3" loading={busy}>{t("save", lang)}</Button></form></Card>}
+      {showFarmForm && (
+        <Card className="max-w-2xl">
+          <form onSubmit={createFarm} noValidate className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("farmNamePh", lang)} htmlFor="fm-name" error={formErrs.name} className="sm:col-span-2">
+              <Input id="fm-name" name="name" aria-invalid={Boolean(formErrs.name)} aria-describedby={formErrs.name ? "fm-name-err" : undefined} />
+            </Field>
+            <Field label={t("districtPh", lang)} htmlFor="fm-district">
+              <Input id="fm-district" name="district" />
+            </Field>
+            <Field label={t("areaBigha", lang)} htmlFor="fm-area" error={formErrs.area}>
+              <Input
+                id="fm-area"
+                name="area"
+                type="number"
+                step="0.1"
+                min="0.1"
+                inputMode="decimal"
+                aria-invalid={Boolean(formErrs.area)}
+                aria-describedby={formErrs.area ? "fm-area-err" : undefined}
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <Button type="submit" loading={busy}>
+                {t("save", lang)}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setShowFarmForm(false)}>
+                {t("cancel", lang)}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
 
-      {farmsRes.loading && <Card><Skeleton className="h-24 w-full" /></Card>}
-
-      {!farmsRes.loading && !farmsRes.error && farms.length === 0 && !showFarmForm && <EmptyState icon={<Tractor className="h-7 w-7 text-brand-600" />} title={t("noFarmsYet", lang)} action={<Button onClick={() => setShowFarmForm(true)}>+ {t("addFarm", lang)}</Button>} />}
-
-      {/* Weather risk — moved here from the AI briefing card it used to sit
-          inside. It is the one thing on this page that is not derived from the
-          farmer's own records, and it belongs with the work it affects ("hold
-          irrigation today") rather than in a card that also carried an "AI" badge,
-          a sentence about active crops and a disclaimer about the sentence. */}
-      {!farmsRes.loading && !weatherRes.loading && (firstRisk || weatherRes.error) && (
-        <div className="space-y-2">
-          {weatherRes.error ? (
-            <p className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning-bg px-3 py-2 text-xs font-medium text-warning-text">
-              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-              {t("weatherUnavailable", lang)}
-            </p>
-          ) : (
-            firstRisk && (
-              <p className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning-bg px-3 py-2 text-xs font-medium text-warning-text">
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                {lang === "bn" ? firstRisk.titleBn : firstRisk.titleEn}
-              </p>
-            )
-          )}
-          {weatherRes.error && (
-            <Button variant="outline" size="sm" onClick={() => void weatherRes.reload()}>
-              {t("retry", lang)}
-            </Button>
-          )}
+      {farmsRes.loading && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Skeleton className="h-40 w-full rounded-card" />
+          <Skeleton className="h-40 w-full rounded-card" />
         </div>
       )}
 
-      {/* Today's Tasks — most important */}
-      {!farmsRes.loading && todayTasks.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="flex items-center gap-2 text-base font-bold text-stone-800"><CalendarClock className="h-5 w-5 text-brand-700" /> {t("todayTasks", lang)}</h2>
-          <div className="grid gap-3">
-            {todayTasks.map((task) => (
-              <Card key={task.id} className="flex items-start gap-3 border-l-4 border-l-action">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-iconBox bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100"><Sprout className="h-5 w-5" /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-link">{task.farmName} • {task.plotName} — {cropLabel(task.cropName, lang)}</p>
-                  <p className="mt-0.5 text-sm font-semibold text-stone-800">{task.care.task}</p>
-                  <p className="text-xs text-stone-600">{stageLabel(task.stage, lang)} • {new Date(task.plantedAt).toLocaleDateString(dateLocale(lang))}</p>
-                </div>
-                <span className={`shrink-0 rounded-chip border px-2 py-1 text-xs font-bold ${careToneClass(task.care.tone)}`}>{task.care.label}</span>
-              </Card>
-            ))}
-          </div>
+      {!farmsRes.loading && !farmsRes.error && farms.length === 0 && !showFarmForm && (
+        <EmptyState
+          icon={<Tractor className="h-6 w-6" aria-hidden />}
+          title={t("noFarmsYet", lang)}
+          action={
+            <Button onClick={() => setShowFarmForm(true)}>
+              <Plus className="h-4 w-4" aria-hidden />
+              {t("addFarm", lang)}
+            </Button>
+          }
+        />
+      )}
+
+      {hasFarms && (
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile icon={<Sprout className="h-5 w-5" />} value={formatNumber(stats.crops, lang)} label={t("myFarmActiveCropsStat", lang)} />
+          <StatTile icon={<MapPin className="h-5 w-5" />} value={formatNumber(stats.plots, lang)} label={t("myFarmPlotsStat", lang)} />
+          <StatTile icon={<Ruler className="h-5 w-5" />} value={formatNumber(Math.round(stats.totalBigha * 10) / 10, lang)} label={t("totalLand", lang)} />
+          <StatTile icon={<HomeIcon className="h-5 w-5" />} value={formatNumber(stats.farms, lang)} label={t("farms", lang)} />
         </section>
       )}
 
-      {/* The "Tomorrow & upcoming" card and the "My Farm AI" briefing stood here.
-          The first listed the same crops, stages and planting dates as the farm
-          cards below it, twice, under a sentence explaining that it would; the
-          second wrapped a real weather risk in an AI badge, a sentence counting the
-          active crops, and a disclaimer about the sentence. The risk now sits above
-          today's tasks, where it can change what the farmer does; the crop stages
-          are on the farm cards; nothing is repeated to say that it is not advice. */}
-
-      {/* My Farm Overview Grid */}
-      {!farmsRes.loading && farms.length > 0 && (
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {/* Stat numerals flow through formatNumber: Bengali digits in bn mode,
-              matching the ৳ prices rendered beside them (audit: mixed digit
-              systems in one view). .stat owns size/weight/tabular-nums. */}
-          <Card variant="static" className="text-center"><p className="stat text-accent">{formatNumber(stats.crops, lang)}</p><p className="mt-0.5 flex items-center justify-center gap-1 text-xs text-stone-600"><Sprout className="h-3.5 w-3.5 text-brand-600" aria-hidden /> {t("myFarmActiveCropsStat", lang)}</p></Card>
-          <Card variant="static" className="text-center"><p className="stat text-accent">{formatNumber(stats.plots, lang)}</p><p className="mt-0.5 flex items-center justify-center gap-1 text-xs text-stone-600"><MapPin className="h-3.5 w-3.5 text-brand-600" aria-hidden /> {t("myFarmPlotsStat", lang)}</p></Card>
-          <Card variant="static" className="text-center"><p className="stat text-accent">{formatNumber(Math.round(stats.totalBigha * 10) / 10, lang)}</p><p className="mt-0.5 flex items-center justify-center gap-1 text-xs text-stone-600"><ClipboardList className="h-3.5 w-3.5 text-brand-600" aria-hidden /> {t("totalLand", lang)}</p></Card>
-          <Card variant="static" className="text-center"><p className="stat text-accent">{formatNumber(stats.farms, lang)}</p><p className="mt-0.5 flex items-center justify-center gap-1 text-xs text-stone-600"><HomeIcon className="h-3.5 w-3.5 text-brand-600" aria-hidden /> {t("farms", lang)}</p></Card>
-        </section>
-      )}
-
-      {/* Farm List */}
-      {!farmsRes.loading && farms.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="px-1 text-base font-bold text-stone-800">{t("myFarmListTitle", lang)}</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {farms.map((farm) => {
-              const activeCrops = farm.plots.flatMap((p)=>p.cropCycles).filter((c)=>c.status==="ACTIVE").length;
-              return (
-                <Card
-                  key={farm.id}
-                  className="cursor-pointer space-y-3 p-5"
-                  // Click-anywhere still opens the farm, but only from the card's
-                  // own surface. Without this guard, clicking the inline
-                  // "add plot" form (rendered inside this Card) bubbled here and
-                  // swapped the page to the detail view — measured in a browser:
-                  // clicking the plot-name field destroyed the form and the farm
-                  // detail appeared (`detailAppeared=true formStillThere=false`).
-                  // The nested buttons already stopPropagation; form controls are
-                  // matched by ancestor so the whole form is exempt.
-                  //
-                  // No `role="button"`/`tabIndex`/`onKeyDown`: a button's children
-                  // are presentational, so the nested buttons and form inputs were
-                  // invalid inside it, and the card also unmounted on activation and
-                  // dropped focus to <body>. Keyboard and assistive-technology users
-                  // get the same action from the real "view plots" button below.
-                  onClick={(e) => {
-                    if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label, form")) return;
-                    setSelectedFarm(farm.id);
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-base font-bold text-stone-800">{farm.name}</h3>
-                      {/* One metadata line. The plot and active-crop counts used to
-                          be two tinted chips under this row, saying with colour what
-                          joins the district and the area with a separator here. */}
-                      <p className="text-xs text-stone-600">
-                        {[farm.district, farm.totalAreaBigha ? `${farm.totalAreaBigha} ${t("bighaShort", lang)}` : null, `${farm.plots.length} ${t("myFarmPlotCount", lang)}`]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </div>
-                    <span className={`shrink-0 rounded-chip border px-2.5 py-1 text-xs font-bold ${careToneClass(activeCrops>0 ? "success" : "warning")}`}>{activeCrops>0? t("myFarmStatusActive", lang) : t("myFarmNeedsAttention", lang)}</span>
+      {(hasFarms || showWeatherNote || showTasks) && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+          {/* Aside first in the DOM so phones read the weather risk and today's
+              work before the farm list; from lg it moves to the right column. */}
+          {(showWeatherNote || showTasks) && (
+            <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1">
+              {showWeatherNote &&
+                (weatherRes.error ? (
+                  <div className="space-y-2 rounded-card border border-surface-border bg-surface-subdued px-4 py-3">
+                    <p className="flex items-start gap-2 text-sm text-stone-700">
+                      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" aria-hidden />
+                      {t("weatherUnavailable", lang)}
+                    </p>
+                    <Button variant="outline" size="sm" onClick={() => void weatherRes.reload()}>
+                      {t("retry", lang)}
+                    </Button>
                   </div>
-                  {/* The "details ›" hint that sat here was a <span> styled like a
-                      link — `text-link` plus a chevron — so it looked tappable but
-                      was not a control; only the card's click-anywhere handler made
-                      it do anything. The "view plots" button below performs that
-                      same action, so the card offered one action twice and one of
-                      the two affordances was fake. Removed: the button is the real,
-                      focusable control. */}
-                  <div className="flex gap-2 pt-2">
-                    <Button variant="outline" size="sm" className="flex-1" onClick={(e)=>{ e.stopPropagation(); setPlotFor(plotFor===farm.id?null:farm.id);}}>+ {t("addPlot", lang)}</Button>
-                    <Button size="sm" className="flex-1" onClick={(e)=>{ e.stopPropagation(); setSelectedFarm(farm.id);}}>{t("myFarmViewPlots", lang)}</Button>
-                  </div>
-                  {plotFor===farm.id && <form onSubmit={(e)=>createPlot(e,farm.id)} noValidate className="grid gap-2 rounded-xl bg-surface-subdued p-3"><Input name="name" placeholder={t("plotNamePh", lang)} required aria-label={t("plotNamePh", lang)} /><Input name="area" type="number" step="0.1" min="0.1" placeholder={t("areaBigha", lang)} required aria-label={t("areaBigha", lang)} /><Input name="soil" placeholder={t("soilTypePh", lang)} aria-label={t("soilTypePh", lang)} /><Button type="submit" loading={busy}>{t("submit", lang)}</Button></form>}
+                ) : (
+                  firstRisk && (
+                    <p className="flex items-start gap-2 rounded-card border border-warning-border bg-warning-bg px-4 py-3 text-sm font-medium text-warning-text">
+                      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                      {lang === "bn" ? firstRisk.titleBn : firstRisk.titleEn}
+                    </p>
+                  )
+                ))}
+
+              {showTasks && (
+                <Card padded={false}>
+                  <h2 className="card-title flex items-center gap-2 px-4 pb-2 pt-4 text-stone-900 sm:px-5">
+                    <CalendarClock className="h-[18px] w-[18px] text-stone-500" aria-hidden />
+                    {t("todayTasks", lang)}
+                  </h2>
+                  <ul className="divide-y divide-surface-border">
+                    {todayTasks.map((task) => (
+                      <li key={task.id}>
+                        <Link
+                          to={`?farm=${encodeURIComponent(task.farmId)}`}
+                          state={{ fromFarmList: true } satisfies FarmNavState}
+                          className={`flex items-start gap-3 px-4 py-3 hover:bg-stone-50 sm:px-5 ${LINK_FOCUS}`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-medium text-stone-900">{task.care.task}</span>
+                            <span className="mt-0.5 block text-xs text-stone-500">
+                              {task.farmName} · {task.plotName} — {cropLabel(task.cropName, lang)} · {stageLabel(task.stage, lang)} · {formatDate(task.plantedAt, lang)}
+                            </span>
+                          </span>
+                          <span className={`mt-0.5 shrink-0 rounded-md border px-1.5 py-0.5 text-xs font-semibold ${careToneClass(task.care.tone)}`}>{task.care.label}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 </Card>
-              );
-            })}
-          </div>
-        </section>
-      )}
+              )}
+            </aside>
+          )}
 
-      {/* Empty state for no farms handled above */}
+          {hasFarms && (
+            <section className="min-w-0 lg:col-start-1 lg:row-start-1">
+              <SectionHeader title={t("myFarmListTitle", lang)} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                {farms.map((farm) => {
+                  const activeCrops = farm.plots.flatMap((p) => p.cropCycles).filter((c) => c.status === "ACTIVE").length;
+                  const place = [farm.district, farm.totalAreaBigha ? bighaText(farm.totalAreaBigha, lang) : null].filter(Boolean).join(" · ");
+                  const counts = `${plotCountText(farm.plots.length, lang)} · ${formatNumber(activeCrops, lang)} ${t(activeCrops === 1 ? "myFarmCropCountOne" : "myFarmCropCount", lang)}`;
+                  return (
+                    <Card
+                      key={farm.id}
+                      variant="interactive"
+                      padded={false}
+                      className="flex cursor-pointer flex-col"
+                      // Pointer shortcut only: a tap on the card's own surface opens the
+                      // farm. Controls and the inline form are exempt, so filling in the
+                      // plot form cannot swap the view. Keyboard and screen-reader users
+                      // get the same action from the real "View plots" button; the card
+                      // is not a role="button" because it contains buttons and a form.
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label, form")) return;
+                        openFarm(farm.id);
+                      }}
+                    >
+                      <div className="flex flex-1 items-start justify-between gap-3 p-4 sm:p-5">
+                        <div className="min-w-0">
+                          <h3 className="card-title break-words text-stone-900">{farm.name}</h3>
+                          {place && <p className="mt-0.5 text-sm text-stone-500">{place}</p>}
+                          <p className="mt-0.5 text-sm text-stone-700">{counts}</p>
+                        </div>
+                        <Badge tone={activeCrops > 0 ? "success" : "warning"} className="shrink-0">
+                          {activeCrops > 0 ? t("myFarmStatusActive", lang) : t("myFarmNeedsAttention", lang)}
+                        </Badge>
+                      </div>
+                      <div className="flex gap-2 border-t border-surface-border px-4 py-3 sm:px-5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          aria-expanded={plotFor === farm.id}
+                          onClick={() => setPlotFor(plotFor === farm.id ? null : farm.id)}
+                        >
+                          <Plus className="h-4 w-4" aria-hidden />
+                          {t("addPlot", lang)}
+                        </Button>
+                        <Button id={`farm-open-${farm.id}`} size="sm" className="flex-1" onClick={() => openFarm(farm.id)}>
+                          {t("myFarmViewPlots", lang)}
+                        </Button>
+                      </div>
+                      {plotFor === farm.id && (
+                        <div className="border-t border-surface-border bg-surface-subdued p-4 sm:px-5">
+                          <PlotForm lang={lang} busy={busy} onSubmit={(e) => void createPlot(e, farm.id)} />
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

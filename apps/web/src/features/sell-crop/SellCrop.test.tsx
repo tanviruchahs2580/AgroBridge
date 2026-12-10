@@ -1,15 +1,16 @@
 /**
- * Feature test for the sell-crop form's validation path (AUD-V3 F1). Mounts
- * the real SellCrop screen with canned resources and drives the field
- * validations the farmer hits before any offer is filed: required farm/crop,
- * quantity bounds mirrored from the server zod schema (1..1,000,000 kg,
- * AUD-V3 L-3), and the moisture-parse guard that used to let `NaN` through
- * as null. Rejection paths never touch the API.
+ * Feature test for the sell-crop screen. Mounts the real SellCrop with canned
+ * resources and drives the validations the farmer hits before any offer is
+ * filed: required farm/crop, quantity bounds mirrored from the server schema
+ * (1..1,000,000 kg), and the moisture-parse guard (NaN must never be sent as
+ * null). Rejection paths never touch the API. Also covers the no-farm hint and
+ * the offer pipeline's stage states.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 
 const mockApi = vi.fn(() => Promise.resolve({}));
 
@@ -27,21 +28,26 @@ vi.mock("../../lib/analytics.js", () => ({ track: () => {} }));
 
 import SellCrop from "./SellCrop";
 import { dict } from "../../lib/i18n";
+import { formatNumber } from "../../lib/format";
 
 function mount(node: ReactElement) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(node));
+  act(() => root.render(<MemoryRouter>{node}</MemoryRouter>));
   return { unmount: () => act(() => root.unmount()) };
 }
 
-/** One farm so the farm select can be populated; empty offers list. */
+const ONE_FARM = [{ id: "farm1", name: "টেস্ট খামার", district: "রংপুর" }];
+let farmsFixture: unknown[] = ONE_FARM;
+let offersFixture: unknown[] = [];
+
+/** One farm by default so the farm select can be populated; empty offers list. */
 vi.mock("../../lib/useResource.js", () => ({
   useResource: (key: string) =>
     key === "farms"
-      ? { data: [{ id: "farm1", name: "টেস্ট খামার", district: "রংপুর" }], loading: false, error: null }
-      : { data: [], loading: false, error: null },
+      ? { data: farmsFixture, loading: false, error: null }
+      : { data: offersFixture, loading: false, error: null },
   invalidate: () => {},
 }));
 
@@ -59,6 +65,8 @@ const form = () => document.querySelector<HTMLFormElement>("form")!;
 const q = (sel: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(sel);
 
 beforeEach(() => {
+  farmsFixture = ONE_FARM;
+  offersFixture = [];
   mockApi.mockReset();
   mockApi.mockResolvedValue({});
   document.body.innerHTML = "";
@@ -128,10 +136,46 @@ describe("features/sell-crop — pickers speak their own purpose", () => {
     expect(cropOption?.textContent).not.toBe(dict.cropName.bn);
   });
 
-  it("offers the grade vocabulary through the shared label map (F-37)", () => {
+  it("offers the grade vocabulary through the shared label map", () => {
     mount(<SellCrop />);
 
     const gradeOptions = Array.from(q("#of-grade")?.querySelectorAll("option") ?? []).map((o) => o.textContent);
     expect(gradeOptions).toEqual([dict.gradeA.bn, dict.gradeB.bn, dict.gradeC.bn]);
+  });
+});
+
+const offer = (id: string, status: string) => ({
+  id,
+  poNo: `PO-${id}`,
+  cropName: "RICE",
+  quantityKg: 120,
+  qualityGrade: "A",
+  netPayablePaisa: 360000,
+  status,
+});
+
+describe("features/sell-crop — no farm yet, and the offer pipeline", () => {
+  it("says why the form is blocked and links to My Farm when there is no farm", () => {
+    farmsFixture = [];
+    mount(<SellCrop />);
+
+    expect(document.body.textContent).toContain(dict.needFarmFirstSell.bn);
+    expect(document.querySelector('a[href="/farm"]')).toBeTruthy();
+    expect(document.querySelector<HTMLButtonElement>('form button[type="submit"]')?.disabled).toBe(true);
+  });
+
+  it("marks the final stage done once an offer is paid, and the current stage otherwise", () => {
+    offersFixture = [offer("o1", "PAID"), offer("o2", "QC")];
+    mount(<SellCrop />);
+
+    const steppers = Array.from(document.querySelectorAll("ol"));
+    expect(steppers).toHaveLength(2);
+    // Paid: every stage done, nothing left "current".
+    expect(steppers[0]!.querySelectorAll('[aria-current="step"]')).toHaveLength(0);
+    expect(steppers[0]!.querySelectorAll("svg")).toHaveLength(5);
+    // In QC: exactly one current stage.
+    expect(steppers[1]!.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+    // Quantities speak the session's numerals.
+    expect(document.body.textContent).toContain(`${formatNumber(120, "bn")} ${dict.kgUnit.bn}`);
   });
 });

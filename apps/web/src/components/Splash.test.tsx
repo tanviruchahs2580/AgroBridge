@@ -1,8 +1,9 @@
 /**
- * Splash overlay (F-29 — 0% coverage) and the shared public-language key.
+ * Splash overlay and the shared public-language key.
  *
- * `staticOnly` is the reduced-motion / test path: no timers, no animation, the
- * branded frame and the ready line. The language comes from the storage key the
+ * `staticOnly` is the reduced-motion / test path: no animation, the branded
+ * frame and one status announcement. There is no progress: the splash measures
+ * no work, so it must not show or announce any (FE-14, FE-15). The language comes from the storage key the
  * public screens own (`PUBLIC_LANG_KEY`) — this file used to repeat that literal,
  * so a rename in lib/publicLanguage.tsx would have silently split the splash from
  * the login page it hands over to.
@@ -59,12 +60,17 @@ afterEach(() => {
 });
 
 describe("components/Splash — static frame (F-29)", () => {
-  it("renders the brand, the ready status and a progress announcement in Bengali by default", () => {
+  it("renders the brand and a single status announcement in Bengali by default", () => {
     const { unmount } = mount(<Splash staticOnly />);
     const splash = document.querySelector('[data-testid="splash"]');
     expect(splash).toBeTruthy();
-    expect(splash!.textContent).toContain(dict.appName.bn);
-    expect(splash!.textContent).toContain(dict.splashStatusReady.bn);
+    expect(splash!.querySelector("h1")?.textContent).toBe(dict.appName.bn);
+    const regions = splash!.querySelectorAll('[role="status"]');
+    expect(regions).toHaveLength(1);
+    expect(regions[0]!.textContent).toBe(dict.splashStatusReady.bn);
+    // No fake progress: no progressbar, no percentage.
+    expect(splash!.querySelector('[role="progressbar"]')).toBeNull();
+    expect(splash!.textContent).not.toMatch(/%|শতাংশ|percent/);
     unmount();
   });
 

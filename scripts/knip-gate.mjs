@@ -128,8 +128,6 @@ const KNOWN_EXPORTS = new Set([
   // unused test helper: no test imports it. Removal trigger: next tests/ edit
   // touching http-stub-server.ts drops it (test files are QA-owned).
   "apps/api/tests/http-stub-server.ts::withServerAndBody",
-  // in-file used: rendered by ui.tsx's own components.
-  "apps/web/src/components/ui.tsx::useUiLang",
   // in-file used: decideQueueOffline() reads both; the test names NEVER_QUEUE in
   // a title string only.
   "apps/web/src/lib/offlineQueueRules.ts::NEVER_QUEUE",

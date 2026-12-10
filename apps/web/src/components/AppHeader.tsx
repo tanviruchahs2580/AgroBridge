@@ -1,15 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Bell, ChevronDown, Coins, LogOut, Moon, Settings as SettingsIcon, ShieldCheck, Sun, Wrench } from "lucide-react";
+import { Bell, ChevronDown, CloudUpload, Coins, LogOut, Moon, Settings as SettingsIcon, ShieldCheck, Sun, Wrench } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { AnimatePresence, m } from "framer-motion";
+import { formatNumber } from "../lib/format";
 import { otherLang, t } from "../lib/i18n";
 import type { Lang } from "../lib/i18n";
-import { roleLabel } from "../lib/labels";
+import { roleLabel } from "../lib/role-label";
 import { motionTokens } from "../lib/motion";
+import { FOCUS_RING } from "./ui";
 
-const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)] focus-visible:ring-offset-2 ring-offset-[var(--color-surface-bg)]";
 const CHROME_BUTTON = `inline-flex h-11 min-w-[44px] items-center justify-center rounded-xl text-stone-700 transition-colors duration-[var(--motion-micro)] hover:bg-stone-100 hover:text-stone-900 ${FOCUS_RING}`;
 
 function initials(name: string): string {
@@ -26,6 +26,8 @@ export interface AppHeaderProps {
   onToggleDark: () => void;
   onSetLang: (lang: Lang) => void;
   onLogout: () => void;
+  /** Offline changes (cart, orders, farm records) still waiting to sync. */
+  pendingSync?: number;
 }
 
 /**
@@ -35,7 +37,7 @@ export interface AppHeaderProps {
  * account menu, a disclosure panel (not role="menu": its contents are links and
  * buttons that keep their native semantics and tab order).
  */
-export function AppHeader({ lang, fullName, role, dark, onToggleDark, onSetLang, onLogout }: AppHeaderProps) {
+export function AppHeader({ lang, fullName, role, dark, onToggleDark, onSetLang, onLogout, pendingSync = 0 }: AppHeaderProps) {
   const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
   return (
     <header
@@ -54,6 +56,17 @@ export function AppHeader({ lang, fullName, role, dark, onToggleDark, onSetLang,
           <span className="truncate text-[15px] font-semibold leading-snug text-stone-900">{t("appName", lang)}</span>
         </Link>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-0.5 sm:gap-1">
+          {pendingSync > 0 && (
+            // Not a live region: enqueue and sync outcomes are already toasts.
+            <span
+              title={t("queuePendingBadge", lang, { n: formatNumber(pendingSync, lang) })}
+              className="mr-1 inline-flex h-8 items-center gap-1.5 rounded-full bg-warning-bg px-2.5 text-xs font-semibold text-warning-text"
+            >
+              <CloudUpload className="h-4 w-4" aria-hidden />
+              <span aria-hidden className="tabular-nums">{formatNumber(pendingSync, lang)}</span>
+              <span className="sr-only">{t("queuePendingBadge", lang, { n: formatNumber(pendingSync, lang) })}</span>
+            </span>
+          )}
           <button
             type="button"
             // The accessible name starts with the visible text (WCAG 2.5.3).
@@ -159,7 +172,6 @@ function AccountMenu({ lang, fullName, role, onLogout }: { lang: Lang; fullName:
               <div className="truncate text-sm font-semibold text-stone-900">{fullName}</div>
               <div className="truncate text-xs text-stone-500">{roleLabel(role, lang)}</div>
             </div>
-            {/* Destinations the phone's bottom bar has no slot for. */}
             {/* Destinations the six-tab bottom bar has no room for. */}
             <p className="px-4 pt-3 text-xs font-medium text-stone-500 md:hidden">{t("moreDestinations", lang)}</p>
             <ul className="border-b border-surface-border p-1.5 md:hidden">

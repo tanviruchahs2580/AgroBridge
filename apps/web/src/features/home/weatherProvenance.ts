@@ -7,13 +7,13 @@
 // "cached copy" marker says so instead. No interpretation, no forecast claim:
 // just the facts the API's provenance envelope carries.
 import type { WeatherData } from "../../lib/api-types";
-import { dateLocale } from "../../lib/format";
+import { formatTime } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import type { Lang } from "../../lib/i18n";
 
-/** Local-clock HH:MM for an ISO instant (bn-BD / en-GB, per dateLocale). */
+/** Bangladesh-time HH:MM for an ISO instant, in the UI language. */
 function localHhMm(iso: string, lang: Lang): string {
-  return new Intl.DateTimeFormat(dateLocale(lang), { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  return formatTime(iso, lang);
 }
 
 /** e.g. "Weather as of 14:05 · openweather" or "… · openweather · cached copy". */

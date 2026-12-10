@@ -2,6 +2,10 @@
 import { t } from "./i18n";
 import type { DictKey, Lang } from "./i18n";
 
+// Kept in its own module so the app shell can label the signed-in role without
+// pulling this whole file (every lazy route's vocabulary) into the entry chunk.
+export { roleLabel } from "./role-label";
+
 function fromMap(map: Record<string, DictKey>, raw: string, lang: Lang): string {
   const key = map[raw];
   return key ? t(key, lang) : raw;
@@ -112,32 +116,17 @@ const USER_STATUS_KEYS: Record<string, DictKey> = {
 };
 export const userStatusLabel = (raw: string, lang: Lang): string => fromMap(USER_STATUS_KEYS, raw, lang);
 
-// ── Roles ──
-// Every role in contracts/roles.json, plus the legacy-only QC_OFFICER that file's
-// `legacy_labels` block keeps on purpose (a label the server does not issue today,
-// so a historical row still renders as words). The vocabulary guard test fails if
-// a role the server can assign has no entry here — nine of them were missing, so an
-// operator table showed "REGIONAL_MANAGER" verbatim — and it fails equally on an
-// entry the contract does not declare.
-const ROLE_KEYS: Record<string, DictKey> = {
-  FARMER: "roleFARMER", QC_OFFICER: "roleQC_OFFICER", ADMIN: "roleADMIN", SUPER_ADMIN: "roleSUPER_ADMIN",
-  SERVICE_PROVIDER: "roleSERVICE_PROVIDER",
-  REGIONAL_MANAGER: "roleREGIONAL_MANAGER", AREA_MANAGER: "roleAREA_MANAGER",
-  PROCUREMENT_MANAGER: "rolePROCUREMENT_MANAGER", WAREHOUSE_MANAGER: "roleWAREHOUSE_MANAGER",
-  COLLECTION_MANAGER: "roleCOLLECTION_MANAGER", FIELD_AGENT: "roleFIELD_AGENT",
-  DEALER: "roleDEALER", CORPORATE: "roleCORPORATE", COOPERATIVE: "roleCOOPERATIVE",
-};
 /**
  * Membership tier → localized label. `.tier` arrives as an internal enum
  * (BASIC/SILVER/GOLD) and was the one axis rendered raw — every other enum axis
  * (role, status, channel, purpose) has a map here.
  */
 const TIER_KEYS: Record<string, DictKey> = {
-  BASIC: "membershipTierBasic", SILVER: "membershipTierSilver", GOLD: "membershipTierGold",
+  // BRONZE is the server's default (free) tier: FarmerProfile.membershipTier.
+  BRONZE: "membershipTierBronze", BASIC: "membershipTierBasic", SILVER: "membershipTierSilver", GOLD: "membershipTierGold",
 };
 export const tierLabel = (raw: string, lang: Lang): string => fromMap(TIER_KEYS, raw, lang);
 
-export const roleLabel = (raw: string, lang: Lang): string => fromMap(ROLE_KEYS, raw, lang);
 
 // ── Payment record purposes (Wallet page transactions merge) ──
 const PAYMENT_PURPOSE_KEYS: Record<string, DictKey> = {

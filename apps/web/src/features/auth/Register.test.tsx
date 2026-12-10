@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const { mockApi, mockSetTokens } = vi.hoisted(() => ({ mockApi: vi.fn(() => Promise.resolve({ accessToken: "a", refreshToken: "r" })), mockSetTokens: vi.fn() }));
 
@@ -138,4 +138,69 @@ describe("Register — consent capture (PRD-05/AUD-150)", () => {
     );
     mounted.unmount();
   }, 15_000);
+
+  it("sends a new account to first-run setup (FE-27)", async () => {
+    const mounted = mount(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ["/register"] },
+        React.createElement(
+          Routes,
+          null,
+          React.createElement(Route, { path: "/register", element: React.createElement(Register) }),
+          React.createElement(Route, { path: "/onboarding", element: React.createElement("p", null, "onboarding-route") })
+        )
+      )
+    );
+    await fillValidForm();
+    await act(async () => {
+      must<HTMLInputElement>("#consent").click();
+    });
+    await act(async () => {
+      must<HTMLButtonElement>('button[type="submit"]').click();
+    });
+    expect(document.body.textContent).toContain("onboarding-route");
+    mounted.unmount();
+  }, 15_000);
+});
+
+/**
+ * FE-21: the language choice is a native radio group, so the browser supplies
+ * the ARIA radio pattern (one tab stop, arrow keys move and select).
+ */
+describe("Register — language choice", () => {
+  it("is one named group of native radios with the current language checked", () => {
+    const mounted = mount(React.createElement(MemoryRouter, null, React.createElement(Register)));
+    const radios = Array.from(document.querySelectorAll<HTMLInputElement>('fieldset input[type="radio"]'));
+    expect(radios.map((r) => r.value)).toEqual(["bn", "en"]);
+    expect(new Set(radios.map((r) => r.name)).size).toBe(1);
+    expect(radios.filter((r) => r.checked).map((r) => r.value)).toEqual(["bn"]);
+    expect(document.querySelector("fieldset legend")?.textContent).toBe(dict.langSelectLabel.bn);
+    // No hand-rolled role="radio" buttons left behind.
+    expect(document.querySelector('[role="radio"]')).toBeNull();
+    mounted.unmount();
+  });
+
+  it("registers in the language picked in the group", async () => {
+    const mounted = mount(React.createElement(MemoryRouter, null, React.createElement(Register)));
+    await fillValidForm();
+    await act(async () => {
+      must<HTMLInputElement>('input[type="radio"][value="en"]').click();
+    });
+    await act(async () => {
+      must<HTMLInputElement>("#consent").click();
+    });
+    await act(async () => {
+      must<HTMLButtonElement>('button[type="submit"]').click();
+    });
+    expect(mockApi).toHaveBeenCalledWith("POST", "/auth/register", expect.objectContaining({ langPref: "en" }));
+    mounted.unmount();
+  }, 15_000);
+
+  it("accepts a phone number typed in Bengali digits (FE-08)", async () => {
+    const mounted = mount(React.createElement(MemoryRouter, null, React.createElement(Register)));
+    await type(must<HTMLInputElement>("#rphone"), "০১৭১২৩৪৫৬৭৮");
+    expect(must<HTMLInputElement>("#rphone").value).toBe("01712345678");
+    mounted.unmount();
+  });
 });

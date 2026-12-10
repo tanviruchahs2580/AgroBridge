@@ -1,74 +1,118 @@
-# AgroBridge Design Tokens
+# AgroBridge design tokens — v3 "Field Ledger"
 
-Source of truth: `apps/web/src/tokens.css` + `apps/web/tailwind.config.js`
+Source of truth: `apps/web/src/tokens.css` (light), `apps/web/src/dark.css` (`html[data-theme="dark"]`),
+`apps/web/tailwind.config.js` (utility names → variables), and `apps/web/src/lib/motion.ts` (motion in JS).
+This page describes those files; when they disagree, the CSS wins and this page is stale.
 
-Figma: _placeholder — https://figma.com/file/agrobridge-tokens_
+## Principles
 
-## Color
+1. **Paper, not glass.** Flat surfaces, hairline borders and minimal shadow. No gradients, no glassmorphism,
+   no glow. The one exception is the header, which uses a near-opaque blur so content scrolling under it
+   stays legible.
+2. **One action colour.** Green `--color-action` marks the primary action, and only that. Everything else is
+   neutral stone.
+3. **Colour carries meaning, never decoration.**
+   - Amber means "needs you".
+   - Red means "stopped or destructive".
+   - Teal means "AI-generated".
+   - Workflow status goes through `statusTone()` (`src/lib/status-tone.ts`).
+4. **Bangla first.** Every `text-*` size reads its line-height from `--lh-*`, which switches to the looser
+   `--leading-bn-*` pairs under `html[lang="bn"]`.
+5. **Calm motion.**
+   - One entrance per page: the shell's fade plus a 6 px rise.
+   - Short, eased state changes.
+   - Nothing moves for users who ask for reduced motion.
 
-| Token | Value | Usage |
+## Colour
+
+| Token | Light | Use |
 |---|---|---|
-| `--color-brand-50` | #f0fdf4 | card tint, success bg |
-| `--color-brand-100` | #dcfce7 | badge bg |
-| `--color-brand-200` | #bbf7d0 | chart fill |
-| `--color-brand-300` | #86efac | hover tint |
-| `--color-brand-400` | #4ade80 | decorative |
-| `--color-brand-500` | #22c55e | accent |
-| `--color-brand-600` | #16a34a | ring, focus |
-| `--color-brand-700` | #15803d | **primary**, buttons, nav active |
-| `--color-brand-800` | #166534 | header, text on light |
-| `--color-brand-900` | #14532d | pressed |
-| `--color-brand-950` | #052e16 | darkest |
-| `--color-stone-50` → `900` | #fafaf9→#1c1917 | neutrals |
-| `--color-danger-*` | #fef2f2/#fecaca/#991b1b | ErrorBanner |
-| `--color-success-*` | #f0fdf4/#bbf7d0/#166534 | success toast |
-| `--color-warning-*` | #fffbeb/#fde68a/#92400e | warning |
+| `--color-action` / `-hover` / `-active` | #1d6b3c / #175632 / #113f25 | Primary buttons, selected chips, active nav pill text. White on action is 6.5:1. |
+| `--color-brand-50 … 950` | #eff6f0 … #0a2817 | Brand ramp. 600 (#2a7a4b, 5.3:1) is for icons and the focus ring; 50/100 are tints. |
+| `--color-stone-50 … 900` | #faf9f6 … #1c1b18 | Warm neutrals. 900 for headings, 700 for body, 500 (#6f6b5f, 4.9:1 on the page) is the lightest text allowed. |
+| `--color-surface-bg` | #f6f5f0 | Page. |
+| `--color-surface-card` | #ffffff | Cards, sheets, the header. |
+| `--color-surface-card-subdued` | #f1f0ea | Quiet panels inside a card. |
+| `--color-surface-border` / `-strong` | #e6e4dc / #d3d0c5 | Hairlines; control borders. |
+| `--color-ai-indigo` / `-light` | #0f6a73 / #e9f4f4 | AI surfaces (name kept for compatibility; the hue is teal). White on it is 6.3:1. |
+| `--color-critical` / `-strong` | #d92d20 / #b42318 | Danger accent / filled danger with a white label (6.6:1). |
+| `--color-{success,warning,danger,info}-{bg,border,text}` | see `tokens.css` | Badge and banner triplets. Every text-on-bg pair is AA. |
 
-Tailwind: `bg-brand-700`, `text-stone-600`, etc. map to `var(--color-*)`.
+Dark mode re-points the same names in `dark.css`. Components never branch on the theme.
 
-## Spacing (8pt grid)
+Tailwind: `bg-action`, `text-stone-700`, `bg-surface-card`, `border-surface-border`,
+`bg-enterprise-ai-light text-enterprise-ai`, and so on. Raw hex in TSX is rejected by `scripts/preflight.mjs`.
 
-`--space-1` 4px, `--space-2` 8px, `--space-4` 16px, `--space-6` 24px, `--space-8` 32px. Use `gap-4` (=16px), `space-y-6` (=24px).
+## Type
 
-## Radius & Shadow
-
-| Token | Value | Usage |
-|---|---|---|
-| `--radius-lg` | 0.5rem | Button, Input |
-| `--radius-xl` | 0.75rem | Card |
-| `--radius-2xl` | 1rem | Modal |
-| `--shadow-sm` | 0 1px 2px | Card |
-| `--shadow-md` | 0 4px 6px | dropdown |
-| `--shadow-lg` | 0 10px 15px | Modal |
-
-## Typography
-
-Stack: `"Anek Bangla", "Anek Bangla Fallback", "Noto Sans Bengali", system-ui` (self-hosted woff2 in `public/fonts/`, served offline — APK-safe). Primary face is **Anek Bangla** (owner choice, 2026-11-14, replacing Hind Siliguri): ONE variable woff2 per script subset (bengali + latin, wght 100–800 — every weight in the ladder is a real face; ~198 KB total vs Hind's ~351 KB of static files). Noto Sans Bengali is the coverage-fallback family (`U+0980-09FF` + required marks, latin + latin-ext subsets). The metric-tuned `Anek Bangla Fallback` face (`src/index.css`, size-adjust 92% / ascent 136% / descent 67%, measured against Anek's 1.866 em line box) reduces the swap reflow on slow networks. See `src/index.css`.
-
-Type scale — 9 steps, Bangla-first (rebuilt 2026-11-13; mirrors `--text-*`/`--leading-*` in `tokens.css` and the Tailwind `fontSize` map):
-
-| Step | Size / lh (Latin) | lh (bn, `[lang="bn"]`) | Notes |
+| Step | Size | Latin leading | Bangla leading |
 |---|---|---|---|
-| `2xs` | 11px / 16px | 18px | micro captions only |
-| `xs` | 12px / 18px | 19px | caption floor — Bengali below 12px is below the readability bar |
-| `sm` | 13px / 20px | 21px | secondary text |
-| `md` | 15px / 22px | 24px | compact card/section headings |
-| `base` | 16px / 25px | 26px | body |
-| `lg` | 18px / 28px | 29px | `.h2` role |
-| `xl` | 20px / 30px | 32px | `.h1` role |
-| `2xl` | 28px / 38px | 40px | `.stat` role |
-| `display` | 34px / 44px | 46px | hero numerals, Latin digits only |
+| `2xs` | 11px | 16px | 18px |
+| `xs` | 12px | 18px | 19px |
+| `sm` | 13px | 20px | 21px |
+| `md` | 15px | 22px | 24px |
+| `base` | 16px | 25px | 26px |
+| `lg` | 18px | 28px | 29px |
+| `xl` | 22px | 32px | 35px |
+| `2xl` | 28px | 38px | 40px |
+| `display` | 34px | 44px | 46px (numerals only) |
 
-Rules:
-- **Heading roles** (`.h1` / `.h2` / `.card-title` / `.stat` in `index.css`) bind size + weight + line-height once; screens do not re-invent headings. Weight ladder is 400/500/600/700 only — the variable axis goes to 800, but heavier weights crush Bengali counters at screen sizes, so `font-extrabold` stays banned by role discipline.
-- **No negative letter-spacing on Bengali-capable text** — it compresses matras and stacked conjuncts. `--tracking-display` (-0.02em) is sanctioned only on Latin-digit display numerals. Positive tracking (`--tracking-xs`…`--tracking-wide`) only on uppercase Latin eyebrows or digit-only OTP inputs.
-- **One numeral policy**: any displayed number goes through `formatNumber(value, lang)` (`lib/format.ts`) so Bengali digits render in bn mode; raw `{value}` interpolation of user-visible numbers is banned. Money goes through `formatBDT`.
-- Body line-height ≥1.45× Latin, ≥1.55× Bengali (`--leading-bn-*` applied via the `[lang="bn"]` rules in `index.css`; `session.tsx` sets `documentElement.lang`).
+- Headings use 600 weight; nothing heavier.
+- The heading roles `.h1`, `.h2`, `.card-title` and `.stat` live in `index.css`.
+- Numbers in tables and figures are `tabular-nums`.
+- All user-visible numbers go through `formatNumber`, money through `formatBDT`, dates through
+  `formatDate` / `formatDateTime` / `formatTime` / `formatLongDate`, which render in Asia/Dhaka.
 
-## Focus
+## Shape and elevation
 
-`--ring-color: #16a34a` `ring-2 ring-offset-2` on all interactive.
+| Token | Value | Use |
+|---|---|---|
+| `--radius-card` | 16px | Cards, sheets (`rounded-card`) |
+| `--radius-button` / `--radius-input` | 12px | Buttons, inputs, selects |
+| `--radius-chip` | 999px | Chips, pills |
+| `--shadow-card` | 0 1px 2px / 4% | Resting cards (nearly flat) |
+| `--shadow-cardHover` | — | `Card variant="interactive"` hover only |
+| `--shadow-float` | layered | Toasts, dialogs, the account menu |
 
-## Theming
+## Layout
 
-Dark: `[data-theme="dark"]` swaps stone 50/100/900. `prefers-color-scheme: dark` mirrors.
+- The shell's `main` is `max-w-7xl`, with `px-4 sm:px-6 lg:px-8`.
+- Forms sit in `max-w-2xl`.
+- Main plus aside uses `lg:grid-cols-[minmax(0,1fr)_340px]`.
+- Phone: a 72 px docked bottom bar (`--shell-nav-offset`) plus the device inset. `main` clears both.
+- Desktop (md and up): a grouped sidebar (Farming, Trade, Account) and no bottom bar.
+- Touch targets are at least 44 px. Inputs and selects are 48 px.
+
+## Motion
+
+| Token | Value | Use |
+|---|---|---|
+| `--motion-micro` | 120ms | Colour and border feedback |
+| `--motion-short` | 200ms | Hover, small state changes |
+| `--motion-medium` | 280ms | Sheets, dialogs |
+| `--motion-long` | 420ms | Rare, large transitions |
+| `--ease-standard` | cubic-bezier(0.2, 0, 0, 1) | State changes |
+| `--ease-enter` | cubic-bezier(0.05, 0.7, 0.1, 1) | Things arriving |
+| `--ease-exit` | cubic-bezier(0.3, 0, 0.8, 0.15) | Things leaving |
+
+In JS, use `motionTokens` from `src/lib/motion.ts` (durations, eases, the `sheet` spring) with framer-motion's
+`m` component. Do not use `motion` or the `layout` prop: only `domAnimation` is loaded.
+
+`MotionConfig reducedMotion="user"` and the CSS reduced-motion rule cover every animation.
+
+## Primitives (`src/components/ui.tsx`)
+
+| Category | Primitives |
+|---|---|
+| Actions | `Button` (primary, cta, soft, outline, ghost, danger; sm, md, lg; `loading`), `IconButton` |
+| Surfaces | `Card` (default, static, subdued, interactive) |
+| Forms | `Input`, `Select`, `Field`, `Label` |
+| Status | `Badge` (default, brand, success, warning, danger, info, ai, outline) |
+| Choices | `Chip`, `ChipRow` |
+| Loading and empty | `Skeleton`, `EmptyState`, `Spinner` |
+| Errors | `ErrorBanner`, `BlockError` |
+| Page structure | `PageHeader`, `SectionHeader`, `StatTile`, `Stepper` |
+| Navigation | `BottomNav`, `Sidebar` |
+| Overlays and feedback | `Modal` (a bottom sheet on phones), `useConfirm`, `useToast` |
+
+Toasts sit above dialogs. They have a close button and pause on hover or focus.

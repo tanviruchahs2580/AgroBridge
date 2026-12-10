@@ -1,8 +1,7 @@
 /**
- * Component test for the login form's validation path (E-06) and for the two
- * later decisions that changed this screen: the owner's approved mock
- * composition (2026-11-12) and the install affordance that renders only while
- * the browser holds a real `beforeinstallprompt` (lib/installPrompt.ts).
+ * Component test for the login form's validation path (E-06), its composition,
+ * and the install affordance that renders only while the browser holds a real
+ * `beforeinstallprompt` (lib/installPrompt.ts).
  *
  * The audit asks that validation errors reach the user as visible, localized
  * copy — not just state. This mounts the real Login form (no testing-library in
@@ -99,14 +98,11 @@ afterEach(() => {
 });
 
 /**
- * The owner's approved login mock (2026-11-12) reverses two earlier calls: the
- * h1 is the welcome and the sub-line names the task, and the three value bullets
- * sit below the way to Register. These assertions lock the mock's copy through
- * the dictionary (never a literal in the test), so a future refactor cannot
- * quietly drop a line the owner approved.
+ * The welcome heading, its sub-line and the three plain statements of what the
+ * app does, asserted through the dictionary (never a literal in the test).
  */
-describe("Login — the owner's approved mock composition", () => {
-  it("renders the welcome heading, the sub-line and the three feature bullets", () => {
+describe("Login — composition", () => {
+  it("renders the welcome heading, the sub-line and the three statements", () => {
     const mounted = mount(React.createElement(MemoryRouter, null, React.createElement(Login)));
 
     expect(must<HTMLHeadingElement>("h1").textContent).toBe(dict.authWelcome.bn);
@@ -114,7 +110,7 @@ describe("Login — the owner's approved mock composition", () => {
     expect(body).toContain(dict.authLoginSub.bn);
     expect(body).toContain(dict.authFeaturesHeading.bn);
     for (const key of ["authFeatureDiseasePhoto", "authFeatureDirectMarket", "authFeatureServices"] as const) {
-      expect(body, `${key} bullet must render`).toContain(dict[key].bn);
+      expect(body, `${key} statement must render`).toContain(dict[key].bn);
     }
     // The two ways off the screen are still there.
     expect(body).toContain(dict.authNoAccountPrefix.bn);
@@ -209,6 +205,25 @@ describe("Login form — validation reaches the user", () => {
   }, 15_000);
 });
 
+// FE-08: Bangla keyboards type ০-৯. Normalised to ASCII before validation, never stripped.
+describe("Login — Bengali digits", () => {
+  it("accepts a phone number typed in Bengali digits and sends it as ASCII", async () => {
+    const mounted = mount(React.createElement(MemoryRouter, null, React.createElement(Login)));
+    const phone = must<HTMLInputElement>("#phone");
+    await type(phone, "০১৭১২৩৪৫৬৭৮");
+    await blur(phone);
+    expect(phone.value).toBe("01712345678");
+    expect(alerts()).not.toContain(PHONE_INVALID);
+
+    await type(must<HTMLInputElement>("#password"), "secret");
+    await act(async () => {
+      must<HTMLButtonElement>('button[type="submit"]').click();
+    });
+    expect(mockApi).toHaveBeenCalledWith("POST", "/auth/login", { phone: "01712345678", password: "secret" });
+    mounted.unmount();
+  }, 15_000);
+});
+
 /**
  * The TOTP second step (SEC-04): the field does not exist until the API answers
  * the first, password-only attempt with 401 TOTP_REQUIRED; the retry then carries
@@ -284,6 +299,9 @@ describe("Login — TOTP second step (SEC-04)", () => {
     // Digits-only onChange: letters never reach the value at all.
     await type(must<HTMLInputElement>("#totp"), "12ab");
     expect(must<HTMLInputElement>("#totp").value).toBe("12");
+    // Bengali digits are converted, not dropped.
+    await type(must<HTMLInputElement>("#totp"), "১২৩");
+    expect(must<HTMLInputElement>("#totp").value).toBe("123");
 
     await act(async () => {
       must<HTMLButtonElement>('button[type="submit"]').click();

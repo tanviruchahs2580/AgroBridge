@@ -80,34 +80,24 @@ export const dict = {
   // ── Auth surfaces (v2 unified premium auth) ──
   showPassword: { bn: "পাসওয়ার্ড দেখান", en: "Show password" },
   hidePassword: { bn: "পাসওয়ার্ড লুকান", en: "Hide password" },
-  // ── Login hero, welcome copy and features (owner mock, 2026-11-12) ──
-  // The owner's approved login mock reverses two earlier calls, recorded at
-  // AuthShell/Login: the h1 is the welcome and the sub-line names the task
-  // (previously the other way round), and the three value bullets return below
-  // the way to Register. The English side says the same thing in the same
-  // register — no superlative the Bangla does not carry.
+  // ── Login welcome and the three statements of what the app does ──
+  // Each statement must stay checkable against the product: no price or
+  // "no middlemen" claims, and advice is AI-assisted, not an AI verdict.
   authWelcome: { bn: "স্বাগতম", en: "Welcome" },
   authLoginSub: { bn: "আপনার অ্যাকাউন্টে লগইন করুন", en: "Sign in to your account" },
-  authBrandLine: { bn: "AI কৃষকের হাতে", en: "AI in the farmer's hands" },
-  // Owner's correction, 2026-11-12: the mock's heading reads
-  // "বাংলাদেশের কৃষকের বিশিষ্ট ডিজিটাল সেবা" — no জন্য. The string had one; the
-  // English keeps "for", which says the same thing in the same register without
-  // the Bangla's tighter genitive.
-  authFeaturesHeading: {
-    bn: "বাংলাদেশের কৃষকের বিশিষ্ট ডিজিটাল সেবা",
-    en: "Distinctive digital services for Bangladesh's farmers",
-  },
+  authBrandLine: { bn: "কৃষকের জন্য বাজার, পরামর্শ ও সেবা", en: "Market, advice and services for farmers" },
+  authFeaturesHeading: { bn: "এই অ্যাপে যা করতে পারবেন", en: "What you can do here" },
   authFeatureDiseasePhoto: {
-    bn: "ফসলের রোগের ছবি — কৃষি বিশেষজ্ঞের পর্যালোচনায়",
-    en: "Crop disease photos — reviewed by an agriculture expert",
+    bn: "ফসলের প্রশ্নে AI-সহায়তায় পরামর্শ; রোগের ছবি দেখেন কৃষি বিশেষজ্ঞ",
+    en: "Get AI-assisted crop advice; disease photos are reviewed by an agronomist",
   },
   authFeatureDirectMarket: {
-    bn: "সরাসরি বাজার — ন্যায্য দাম, মধ্যস্বত্বভোগী নেই",
-    en: "Direct market — fair prices, no middlemen",
+    bn: "বীজ, সার ও কৃষি উপকরণ কিনুন, নিজের ফসল বিক্রির প্রস্তাব দিন",
+    en: "Buy seed, fertiliser and other inputs, and offer your crop for sale",
   },
   authFeatureServices: {
-    bn: "যন্ত্রপাতি ও কৃষি সেবা এক অ্যাপেই",
-    en: "Machinery and farm services in one app",
+    bn: "যন্ত্রপাতি ও কৃষি সেবা বুক করুন, জেলার আবহাওয়া দেখুন",
+    en: "Book machinery and farm services, and check your district's weather",
   },
   // The install control's own label. The browser shows the prompt; the copy
   // promises only what tapping it does.
@@ -191,7 +181,7 @@ export const dict = {
   confirmTitle: { bn: "আপনি কি নিশ্চিত?", en: "Are you sure?" },
   // Honest about what the queue actually covers (ADR-0009): only cart writes
   // are queueable today — farm/sell/booking screens refuse while offline.
-  offlineBanner: { bn: "অফলাইন — কার্টের পরিবর্তনগুলো সংরক্ষিত হবে", en: "Offline — cart changes will queue" },
+  offlineBanner: { bn: "অফলাইন — কার্ট, অর্ডার ও খামারের রেকর্ডের পরিবর্তন জমা থাকবে, সংযোগ ফিরলে পাঠানো হবে", en: "Offline — cart, order and farm-record changes are kept and sent when you reconnect" },
   // A queued write the server refuses permanently (4xx) is discarded — say so
   // instead of only console.warn. {item} is one of queuedItem*.
   queuedChangeDropped: { bn: "অফলাইনে করা {item} পরিবর্তনটি সংরক্ষণ করা যায়নি — বাদ দেওয়া হয়েছে।", en: "Your offline {item} change could not be saved — it was discarded." },
@@ -209,9 +199,16 @@ export const dict = {
   // Accessible name for the dot on the wallet tab: it counts offline writes still
   // waiting to sync, which is not what the old hardcoded "new notifications" said.
   queuePendingBadge: {
-    bn: "ওয়ালেটে {n}টি অফলাইন পরিবর্তন সিঙ্ক হওয়ার অপেক্ষায়",
-    en: "{n} offline change(s) on your wallet are waiting to sync",
+    bn: "{n}টি অফলাইন পরিবর্তন পাঠানোর অপেক্ষায়",
+    en: "{n} offline change(s) waiting to sync",
   },
+  logoutUnsyncedTitle: { bn: "পাঠানো হয়নি এমন পরিবর্তন আছে", en: "You have changes that haven't synced" },
+  logoutUnsyncedBody: {
+    bn: "{n}টি অফলাইন পরিবর্তন এখনো পাঠানো হয়নি। এখন লগআউট করলে সেগুলো মুছে যাবে। সংযোগ পেলে আগে সিঙ্ক হতে দিন।",
+    en: "{n} offline change(s) have not been sent yet. Logging out now discards them. Let them sync first when you are online.",
+  },
+  logoutDiscardConfirm: { bn: "মুছে লগআউট করুন", en: "Discard and log out" },
+  logoutStaySignedIn: { bn: "লগইন থাকুন", en: "Stay signed in" },
   // ── Bottom-bar labels ──
   // Short forms for the six primary tabs only. The full keys (`myFarm`,
   // `aiAgent`, `myOrders`) stay as they are: they also drive the page headings
@@ -251,6 +248,9 @@ export const dict = {
   walletSALE_PROCEEDS: { bn: "বিক্রয়ের অর্থ", en: "Sale proceeds" },
   walletMEMBERSHIP_FEE: { bn: "মেম্বারশিপ ফি", en: "Membership fee" },
   walletREFUND: { bn: "ফেরত", en: "Refund" },
+  walletDemoCredit: { bn: "ডেমো ব্যালেন্স", en: "Demo credit" },
+  walletCreditGeneric: { bn: "জমা", en: "Credit" },
+  walletDebitGeneric: { bn: "খরচ", en: "Debit" },
 
   // ── User roles ──
   // One label per role in contracts/roles.json. Nine of these roles are issued by
@@ -393,6 +393,11 @@ export const dict = {
   pagerNext: { bn: "পরের", en: "Next" },
   pagerPageOf: { bn: "পাতা {page} / {total}", en: "Page {page} of {total}" },
   marketTotalProducts: { bn: "মোট {n}টি পণ্য", en: "{n} products in total" },
+  marketSearchLabel: { bn: "পণ্য খুঁজুন", en: "Search products" },
+  marketSearchPh: { bn: "পণ্যের নাম লিখুন", en: "Type a product name" },
+  marketNoSearchResults: { bn: "“{q}” নামে কোনো পণ্য পাওয়া যায়নি", en: "No products match “{q}”" },
+  marketClearSearch: { bn: "খোঁজ মুছুন", en: "Clear search" },
+  marketCategoryFilter: { bn: "পণ্যের ক্যাটাগরি", en: "Product category" },
   // Text equivalent for the unread-notification tint, which was colour-only.
   notifUnread: { bn: "না পড়া", en: "Unread" },
   viewDetails: { bn: "বিস্তারিত দেখুন", en: "View details" },
@@ -445,13 +450,16 @@ export const dict = {
   outOfStock: { bn: "স্টক নেই", en: "Out of stock" },
   addToCart: { bn: "কার্টে যোগ করুন", en: "Add to cart" },
   addedToCart: { bn: "কার্টে যোগ হয়েছে", en: "Added to cart" },
+  prodUnitBAG: { bn: "বস্তা", en: "bag" },
+  prodUnitPACK: { bn: "প্যাকেট", en: "pack" },
+  prodUnitPCS: { bn: "পিস", en: "piece" },
+  prodUnitBOTTLE: { bn: "বোতল", en: "bottle" },
   incrQty: { bn: "পরিমাণ বাড়ান", en: "Increase quantity" },
   decrQty: { bn: "পরিমাণ কমান", en: "Decrease quantity" },
   removeItem: { bn: "কার্ট থেকে অপসারণ", en: "Remove from cart" },
   emptyCart: { bn: "কার্ট খালি।", en: "Your cart is empty." },
   noProducts: { bn: "এই ক্যাটাগরিতে পণ্য নেই।", en: "No products in this category yet." },
   notifUnreadSr: { bn: "টি অপঠিত নোটিফিকেশন", en: "unread notifications" },
-  notifCountSr: { bn: "টি নোটিফিকেশন", en: "notifications" },
   adminNoEntries: { bn: "কোনো এন্ট্রি নেই।", en: "No entries yet." },
   total: { bn: "মোট", en: "Total" },
   orderSubtotal: { bn: "সাব-টোটাল", en: "Subtotal" },
@@ -464,6 +472,10 @@ export const dict = {
   addressLabel: { bn: "ঠিকানা", en: "Address" },
   sandboxPaymentNote: { bn: "স্যান্ডবক্স মোড — কোনো প্রকৃত অর্থ লেনদেন হবে না।", en: "Sandbox mode — no real money will move." },
   paymentSuccessTitle: { bn: "পেমেন্ট সম্পন্ন হয়েছে", en: "Payment complete" },
+  checkoutPlacedUnpaidTitle: { bn: "অর্ডার জমা হয়েছে, পেমেন্ট বাকি", en: "Order placed — payment pending" },
+  paymentUnavailableNow: { bn: "অনলাইন পেমেন্ট এখন নেওয়া যাচ্ছে না।", en: "Online payment can't be taken right now." },
+  checkoutPayLater: { bn: "পরে পেমেন্ট করব", en: "Pay later" },
+  checkoutPayLaterNote: { bn: "অর্ডারটি “আমার অর্ডার”-এ থাকবে; সেখান থেকে পরে পেমেন্ট বা বাতিল করতে পারবেন।", en: "The order stays in My Orders, where you can pay for or cancel it later." },
   paymentPendingNote: { bn: "অর্ডার তৈরি হয়েছে — অনলাইন পেমেন্ট শীঘ্রই চালু হবে; এর আগে নোটিফিকেশন দেখুন।", en: "Order created — online payment is coming soon; watch your notifications meanwhile." },
   checkoutStepSuccess: { bn: "সম্পন্ন", en: "Success" },
 
@@ -490,6 +502,9 @@ export const dict = {
   membershipTierBasic: { bn: "বেসিক", en: "Basic" },
   membershipTierSilver: { bn: "সিলভার", en: "Silver" },
   membershipTierGold: { bn: "গোল্ড", en: "Gold" },
+  membershipTierBronze: { bn: "ব্রোঞ্জ", en: "Bronze" },
+  membershipCurrentPlan: { bn: "বর্তমান প্ল্যান", en: "Current plan" },
+  membershipPlanDuration: { bn: "{days} দিনের জন্য", en: "for {days} days" },
   membershipConfirmBody: { bn: "{tier} প্ল্যানের জন্য {price} পরিশোধ করতে হবে।", en: "{price} will be charged for the {tier} plan." },
   membershipActiveToast: { bn: "{tier} মেম্বারশিপ সক্রিয় (স্যান্ডবক্স)।", en: "{tier} membership activated (sandbox)." },
   membershipExpired: { bn: "মেম্বারশিপ মেয়াদ শেষ", en: "Membership expired" },
@@ -543,6 +558,8 @@ export const dict = {
   noBookings: { bn: "কোনো বুকিং নেই।", en: "No bookings yet." },
   cancelBooking: { bn: "বুকিং বাতিল করুন", en: "Cancel booking" },
   cancelBookingBody: { bn: "বাতিল করলে এই সেবার সময়সূচি বাতিল হয়ে যাবে।", en: "Cancelling will void this service schedule." },
+  cancelBookingConfirmTitle: { bn: "এই বুকিং বাতিল করবেন?", en: "Cancel this booking?" },
+  keepBooking: { bn: "বুকিং রাখুন", en: "Keep booking" },
   bookingCancelledToast: { bn: "বুকিং বাতিল হয়েছে।", en: "Booking cancelled." },
   svcDRONE: { bn: "ড্রোন সেবা", en: "Drone service" },
   svcTRACTOR: { bn: "ট্রাক্টর", en: "Tractor" },
@@ -572,6 +589,8 @@ export const dict = {
   // ── SellCrop pipeline ──
   myOffers: { bn: "আমার ফসলের অফার", en: "My crop offers" },
   noOffers: { bn: "এখনো কোনো অফার নেই।", en: "No offers yet." },
+  needFarmFirstSell: { bn: "অফার দিতে আগে একটি খামার যোগ করুন।", en: "Add a farm before making an offer." },
+  newOfferTitle: { bn: "নতুন অফার", en: "New offer" },
   offerSubmittedToast: { bn: "অফার জমা হয়েছে — গুণগত যাচাইয়ের অপেক্ষায়।", en: "Offer submitted — pending QC." },
   kgUnit: { bn: "কেজি", en: "kg" },
   gradeA: { bn: "গ্রেড A", en: "Grade A" },
@@ -612,6 +631,10 @@ export const dict = {
   myFarmStatusActive: { bn: "সচল", en: "Active" },
   myFarmNeedsAttention: { bn: "নজর দিন", en: "Needs attention" },
   myFarmViewPlots: { bn: "প্লট দেখুন", en: "View plots" },
+  myFarmPlotCountOne: { bn: "প্লট", en: "plot" },
+  myFarmCropCount: { bn: "সক্রিয় ফসল", en: "active crops" },
+  myFarmCropCountOne: { bn: "সক্রিয় ফসল", en: "active crop" },
+  myFarmNoPlots: { bn: "এই খামারে এখনো কোনো প্লট নেই।", en: "No plots on this farm yet." },
 
   // ── Farm-care suggestion tasks (lib/labels.ts) ──
   careTaskSeedbedCheck: { bn: "বীজতলার আর্দ্রতা পরীক্ষা করুন", en: "Check seedbed moisture" },
@@ -648,6 +671,7 @@ export const dict = {
   regionPlaceholder: { bn: "অঞ্চল নির্ধারণ করুন", en: "Set region" },
   actionSuspend: { bn: "সাময়িক বরখাস্ত", en: "Suspend" },
   actionReactivate: { bn: "পুনরায় চালু", en: "Reactivate" },
+  adminYou: { bn: "আপনি", en: "You" },
   suspendConfirmTitle: { bn: "ব্যবহারকারীকে বরখাস্ত করবেন?", en: "Suspend this user?" },
   suspendConfirmBody: { bn: "{name} সাথে সাথে লগআউট হয়ে যাবেন এবং প্রবেশ করতে পারবেন না।", en: "{name} will be logged out immediately and blocked from signing in." },
   reactivateConfirmTitle: { bn: "অ্যাকাউন্ট পুনরায় চালু করবেন?", en: "Reactivate this account?" },
@@ -661,6 +685,7 @@ export const dict = {
   withdrawalApprovedToast: { bn: "উত্তোলন অনুমোদিত", en: "Withdrawal approved" },
   withdrawalRejectedToast: { bn: "উত্তোলন প্রত্যাখ্যাত।", en: "Withdrawal rejected." },
   analyticsSummary: { bn: "অ্যানালিটিকস সারসংক্ষেপ ({days} দিন)", en: "Analytics summary ({days} days)" },
+  analyticsHeading: { bn: "অ্যানালিটিকস", en: "Analytics" },
   statusACTIVE: { bn: "সক্রিয়", en: "Active" },
   statusSUSPENDED: { bn: "বরখাস্ত", en: "Suspended" },
   statusDISABLED: { bn: "নিষ্ক্রিয়", en: "Disabled" },
@@ -678,21 +703,25 @@ export const dict = {
   obDistrictTitle: { bn: "এলাকা / জেলা", en: "Area / District" },
   obAreaTitle: { bn: "জমির পরিমাণ (বিঘা)", en: "Land size (bigha)" },
   obFarmTitle: { bn: "প্রথম খামার তৈরি করুন", en: "Create first farm" },
+  obFarmOptionalHint: {
+    bn: "নাম না দিলে খামার তৈরি হবে না — পরে আমার খামার থেকে যোগ করতে পারবেন।",
+    en: "Leave the name empty to skip this — you can add a farm later in My Farm.",
+  },
+  obHasFarmNote: {
+    bn: "আপনার খামার আগেই যোগ করা আছে, তাই নতুন খামার তৈরি হবে না। প্লট ও ফসল যোগ করুন আমার খামার থেকে।",
+    en: "You already have a farm, so no new farm will be created. Add plots and crops in My Farm.",
+  },
 
-  // ── Splash (v2: bilingual, respects pre-login language choice) ──
-  splashStatusConnect: { bn: "খামার ডেটা সংযুক্ত হচ্ছে…", en: "Connecting farm data…" },
-  splashStatusAi: { bn: "আপনার তথ্য প্রস্তুত হচ্ছে…", en: "Preparing your data…" },
-  splashStatusReady: { bn: "আপনার খামার প্রস্তুত", en: "Your farm is ready" },
-  // The splash's screen-reader progress announcement. `{status}` is already
-  // localized by statusFor(); the sentence around it used to be a hardcoded
-  // English literal inside an aria-live region, so Bengali users heard English.
-  splashLoadingProgress: { bn: "লোড হচ্ছে {percent} শতাংশ — {status}", en: "Loading {percent} percent — {status}" },
+  // ── Splash: announced once. It states only what is true when it is said:
+  // the app has opened; nothing about the farm has been checked yet. ──
+  splashStatusReady: { bn: "অ্যাপ খুলেছে", en: "App opened" },
 
   // ── Services discovery (v2: chips/search/sort/count/empty via dictionary) ──
   svcFilterAll: { bn: "সব", en: "All" },
   svcFilterMech: { bn: "যন্ত্রপাতি", en: "Machinery" },
   svcFilterAdvisory: { bn: "পরামর্শ", en: "Advisory" },
   svcFilterTest: { bn: "পরীক্ষা", en: "Testing" },
+  svcFilterAria: { bn: "সেবার ধরন", en: "Service type" },
   svcSearchPh: { bn: "সেবা খুঁজুন… (ড্রোন, ট্রাক্টর, মাটি)", en: "Search services… (drone, tractor, soil)" },
   svcSearchLabel: { bn: "সেবা খুঁজুন", en: "Search services" },
   svcSortLabel: { bn: "সাজান", en: "Sort" },
@@ -713,11 +742,27 @@ export const dict = {
   // ── Service card fallbacks (components/service/ServiceCard.tsx) ──
   svcProviderOne: { bn: "প্রদানকারী", en: "provider" },
   svcProviderMany: { bn: "প্রদানকারী", en: "providers" },
+  svcPhotoIllustrative: { bn: "প্রতীকী ছবি", en: "Illustrative photo" },
+  svcRatingSr: { bn: "গড় রেটিং", en: "Average rating" },
+  svcRatingOne: { bn: "{n}টি রেটিং", en: "{n} rating" },
+  svcRatingMany: { bn: "{n}টি রেটিং", en: "{n} ratings" },
 
   // ── MyOrders (v2: tabs/empty/states via dictionary) ──
   ordTabActive: { bn: "সক্রিয়", en: "Active" },
   ordTabDelivered: { bn: "ডেলিভার্ড", en: "Delivered" },
   ordEmptyTitle: { bn: "কোনো অর্ডার নেই", en: "No orders yet" },
+  ordEmptyActive: { bn: "কোনো চলমান অর্ডার নেই", en: "No active orders" },
+  ordEmptyDelivered: { bn: "এখনো কোনো অর্ডার ডেলিভারি হয়নি", en: "No delivered orders yet" },
+  ordBrowseMarket: { bn: "বাজারে যান", en: "Go to the market" },
+  ordFilterLabel: { bn: "অর্ডার ফিল্টার", en: "Filter orders" },
+  ordPayTitle: { bn: "এই অর্ডারের পেমেন্ট করবেন?", en: "Pay for this order?" },
+  ordPayBody: { bn: "অর্ডার {no} · নীট পরিশোধযোগ্য {amount}", en: "Order {no} · Net payable {amount}" },
+  ordPayNotNow: { bn: "এখন নয়", en: "Not now" },
+  cancelOrder: { bn: "অর্ডার বাতিল করুন", en: "Cancel order" },
+  keepOrder: { bn: "অর্ডার রাখুন", en: "Keep order" },
+  cancelOrderTitle: { bn: "অর্ডার বাতিল করবেন?", en: "Cancel this order?" },
+  cancelOrderBody: { bn: "অর্ডার {no} বাতিল হবে এবং পণ্যগুলো মজুতে ফেরত যাবে। এটি আর ফেরানো যাবে না।", en: "Order {no} will be cancelled and its items returned to stock. This can't be undone." },
+  orderCancelledToast: { bn: "অর্ডার বাতিল হয়েছে", en: "Order cancelled" },
   ordItemsTitle: { bn: "পণ্যসমূহ", en: "Items" },
   ordLastUpdated: { bn: "সর্বশেষ হালনাগাদ", en: "Last updated" },
   ordNoAddress: { bn: "এই অর্ডারে ডেলিভারি ঠিকানা লেখা হয়নি।", en: "No delivery address was recorded for this order." },
@@ -743,8 +788,10 @@ export const dict = {
   districtLabel: { bn: "জেলা", en: "District" },
   upazilaLabel: { bn: "উপজেলা", en: "Upazila" },
   districtWeatherHintShort: { bn: "জেলা অনুযায়ী আবহাওয়া", en: "Weather by district" },
-  saving: { bn: "সংরক্ষণ হচ্ছে…", en: "Saving…" },
   language: { bn: "ভাষা", en: "Language" },
+  languageAppliesNow: { bn: "বদলালে সাথে সাথে পুরো অ্যাপে প্রযোজ্য হবে", en: "Applies to the whole app as soon as you change it" },
+  securityTitle: { bn: "নিরাপত্তা", en: "Security" },
+  settingsSectionsAria: { bn: "সেটিংসের অংশ", en: "Settings sections" },
   profileSavedToast: { bn: "প্রোফাইল সংরক্ষণ হয়েছে", en: "Profile saved" },
   phoneVerification: { bn: "ফোন যাচাই", en: "Phone verification" },
   verifiedLabel: { bn: "যাচাইকৃত", en: "Verified" },
@@ -770,7 +817,6 @@ export const dict = {
     en: "Deleting your account erases your name, phone, email and password immediately and you will not be able to sign in again. Financial records are kept 5 years without your identifying details, as required by law.",
   },
   deleteAccount: { bn: "অ্যাকাউন্ট মুছে ফেলুন", en: "Delete account" },
-  deletingAccount: { bn: "মুছে ফেলা হচ্ছে…", en: "Deleting…" },
   deleteAccountTitle: { bn: "অ্যাকাউন্ট মুছে ফেলবেন?", en: "Delete your account?" },
   deleteAccountBody: {
     bn: "এই কাজটি ফেরানো যাবে না। চলমান অর্ডার বা নিষ্পত্তির অপেক্ষায় থাকা উত্তোলন থাকলে আগে সেগুলো শেষ করতে হবে।",
@@ -829,6 +875,8 @@ export const dict = {
   // ── Legal pages / wallet meta ──
   legalLastUpdated: { bn: "সর্বশেষ হালনাগাদ", en: "Last updated" },
   legalNavAria: { bn: "আইনি নথি", en: "Legal documents" },
+  legalVersionLabel: { bn: "নীতির সংস্করণ", en: "Policy version" },
+  legalContentsTitle: { bn: "এই পৃষ্ঠায়", en: "On this page" },
   // Was "মেয়াদ শেষ {days} দিনে" / "Expires in {days}d": the bn put the count
   // after the verb and the en abbreviated to a bare "d". Both now read as a
   // sentence with the unit spelled out.

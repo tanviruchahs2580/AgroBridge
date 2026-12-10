@@ -9,7 +9,8 @@ import { usePublicLang } from "./lib/publicLanguage";
 import { isOnline, onOnlineStatusChange, wakeBackend } from "./lib/api";
 import { flushAll, onDrop as onQueueDrop, onSync as onQueueSync, onStorageError as onQueueStorageError, dropToastMessage, syncToastMessage, size as queuedMutations, subscribe as subscribeQueue } from "./lib/offlineQueue";
 import { track } from "./lib/analytics";
-import { BottomNav, Sidebar, Skeleton, Spinner, UiLangProvider, useToast } from "./components/ui";
+import { BottomNav, Sidebar, Skeleton, Spinner, UiLangProvider, useConfirm, useToast } from "./components/ui";
+import { formatNumber } from "./lib/format";
 import type { SidebarItem } from "./components/ui";
 import { AppHeader } from "./components/AppHeader";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -127,11 +128,29 @@ function Shell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const online = useIsOnline();
   const queued = useQueuedCount();
+  const confirm = useConfirm();
   // Preserve the intended destination: the session hydrates asynchronously, so a
   // cold load of a deep link passes through /login — hand the path back so
   // ReverseGuard returns the user to where they were heading.
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   const lang = session.lang;
+
+  // Logout purges the offline queue (it belongs to this session), so unsent
+  // cart, order and farm-record changes would vanish silently. Say so first,
+  // with staying signed in as the safe default (FE-02).
+  async function confirmLogout() {
+    if (queued > 0) {
+      const discard = await confirm({
+        title: t("logoutUnsyncedTitle", lang),
+        body: t("logoutUnsyncedBody", lang, { n: formatNumber(queued, lang) }),
+        confirmLabel: t("logoutDiscardConfirm", lang),
+        cancelLabel: t("logoutStaySignedIn", lang),
+        danger: true,
+      });
+      if (!discard) return;
+    }
+    logout();
+  }
 
   // `key` is the full phrase (page headings, document title). `navKey` is the
   // short form the bottom bar needs to fit six tabs on one line — see the note
@@ -154,11 +173,6 @@ function Shell({ children }: { children: ReactNode }) {
     to: n.to,
     label: t(n.navKey, lang),
     icon: n.icon,
-    badge: n.to === "/wallet" && queued > 0,
-    badgeCount: n.to === "/wallet" ? queued : undefined,
-    // What the badge MEANS (the offline write queue), as text assistive
-    // technology can read — the badge itself sits in the aria-hidden icon.
-    badgeLabel: n.to === "/wallet" && queued > 0 ? t("queuePendingBadge", lang, { n: queued }) : undefined,
   }));
   // The rail groups destinations by job: running the farm, trading and money,
   // and the account. Same nine destinations as before, in task order.
@@ -190,7 +204,8 @@ function Shell({ children }: { children: ReactNode }) {
         dark={dark}
         onToggleDark={toggleDark}
         onSetLang={setLang}
-        onLogout={logout}
+        onLogout={() => void confirmLogout()}
+        pendingSync={queued}
       />
       {!online && (
         <m.div
@@ -204,7 +219,7 @@ function Shell({ children }: { children: ReactNode }) {
         >
           <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden /> {t("offlineBanner", lang)}
           {/* Plain span, not a nested live region: the banner already is one. */}
-          {queued > 0 && <span>({queued})</span>}
+          {queued > 0 && <span>({formatNumber(queued, lang)})</span>}
         </m.div>
       )}
       <div className="mx-auto flex max-w-7xl">

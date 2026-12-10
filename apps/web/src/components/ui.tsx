@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, LabelHTMLAttributes, ReactNode, SelectHTMLAttributes, TouchEvent } from "react";
-import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CircleCheck, Inbox, Info, TriangleAlert, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
@@ -26,21 +26,29 @@ import type { Lang } from "../lib/i18n";
 // Some primitives own copy (the error banner's copy button, a dialog's close
 // label). App publishes the session language once; reading it here instead of
 // the session context avoids an import cycle with lib/session.tsx.
-const UiLangCtx = createContext<Lang>("bn");
+const UiLangCtx = createContext<Lang | null>(null);
 
 export function UiLangProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
   return <UiLangCtx.Provider value={lang}>{children}</UiLangCtx.Provider>;
 }
 
-/** Current UI language, for primitives that own user-visible copy. */
+/**
+ * Current UI language, for primitives that own user-visible copy. The toast and
+ * confirm hosts mount above App's provider, so outside it the document's `lang`
+ * (which the session keeps current) decides: an English user's dialogs say
+ * "Cancel", not "বাতিল" (FE-07).
+ */
 export function useUiLang(): Lang {
-  return useContext(UiLangCtx);
+  const fromTree = useContext(UiLangCtx);
+  if (fromTree) return fromTree;
+  return typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "bn";
 }
 
-type ButtonVariant = "primary" | "cta" | "soft" | "outline" | "ghost" | "danger";
+type ButtonVariant = "primary" | "cta" | "soft" | "outline" | "ghost" | "danger" | "danger-outline";
 type ButtonSize = "sm" | "md" | "lg";
 
-const FOCUS_RING =
+/** Shared keyboard focus ring for interactive primitives. */
+export const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)] focus-visible:ring-offset-2 ring-offset-[var(--color-surface-bg)]";
 
 /** Accessible spinner for loading states. */
@@ -148,6 +156,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
     outline: "border border-surface-border-strong bg-surface-card text-stone-800 hover:border-stone-400 hover:bg-stone-50",
     ghost: "text-stone-700 hover:bg-stone-100",
     danger: "bg-enterprise-critical-strong text-white shadow-button hover:brightness-110 active:brightness-95 motion-reduce:hover:brightness-100",
+    // A secondary destructive action beside a primary one (reject, suspend, cancel booking).
+    "danger-outline": "border border-surface-border-strong bg-surface-card text-danger-text hover:border-danger-border hover:bg-danger-bg",
   };
   return (
     <button ref={ref} className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
@@ -157,7 +167,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
 });
 
 /** Square icon-only button with a guaranteed 44px touch target. */
-export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "ghost" | "outline" | "soft"; label: string }>(function IconButton(
+export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "ghost" | "outline" | "soft" | "danger"; label: string }>(function IconButton(
   { variant = "ghost", label, className = "", children, ...props },
   ref
 ) {
@@ -165,6 +175,8 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
     ghost: "text-stone-600 hover:bg-stone-100 hover:text-stone-800",
     outline: "border border-surface-border-strong bg-surface-card text-stone-700 hover:bg-stone-50",
     soft: "bg-brand-50 text-accent hover:bg-brand-100",
+    // Remove / delete on a row: quiet until hovered, but never neutral grey.
+    danger: "text-danger-text hover:bg-danger-bg disabled:bg-transparent",
   } as const;
   return (
     <button
@@ -576,6 +588,8 @@ interface ToastItem {
   msg: string;
 }
 
+const TOAST_MS: Record<ToastItem["kind"], number> = { success: 4000, info: 4000, error: 10000 };
+
 const TOAST_ICON_CLASS: Record<ToastItem["kind"], string> = {
   success: "text-brand-600",
   error: "text-enterprise-critical",
@@ -583,6 +597,7 @@ const TOAST_ICON_CLASS: Record<ToastItem["kind"], string> = {
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const lang = useUiLang();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
   const swipeStart = useRef<{ id: number; x: number } | null>(null);
@@ -598,16 +613,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((prev) => prev.filter((tst) => tst.id !== id));
   }, []);
 
+  /** (Re)start a toast's timer. Errors stay longer: they carry the next step. */
+  const arm = useCallback(
+    (id: number, kind: ToastItem["kind"]) => {
+      const prev = timers.current.get(id);
+      if (prev !== undefined) window.clearTimeout(prev);
+      timers.current.set(id, window.setTimeout(() => dismiss(id), TOAST_MS[kind]));
+    },
+    [dismiss]
+  );
+
+  /** Hover or focus holds a toast open until the pointer or focus leaves (WCAG 2.2.1). */
+  const hold = useCallback((id: number) => {
+    const timer = timers.current.get(id);
+    if (timer !== undefined) window.clearTimeout(timer);
+    timers.current.delete(id);
+  }, []);
+
   const push = useCallback(
     (kind: ToastItem["kind"], msg: string) => {
       // Mint the id outside the updater: React may defer the updater when two
       // toasts are raised in one tick, and the timer must arm for this id.
       const id = ++nextId.current;
       setItems((prev) => [...prev.slice(-2), { id, kind, msg }]);
-      const timer = window.setTimeout(() => dismiss(id), kind === "error" ? 6000 : 4000);
-      timers.current.set(id, timer);
+      arm(id, kind);
     },
-    [dismiss]
+    [arm]
   );
 
   const value = useMemo<ToastApi>(
@@ -624,7 +655,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* Not a live region itself: each toast owns exactly one role
           (alert = assertive for errors, status = polite otherwise). */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--shell-nav-offset)+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6">
+      {/* Above dialogs (z-65/70): a toast raised from inside a dialog must be seen. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--shell-nav-offset)+env(safe-area-inset-bottom))] z-[75] flex flex-col items-center gap-2 px-4 md:bottom-6">
         <AnimatePresence>
           {items.map((tst) => (
             <m.div
@@ -634,6 +666,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               exit={{ opacity: 0, y: 8, transition: { duration: motionTokens.duration.fast, ease: motionTokens.ease.exit } }}
               transition={{ duration: motionTokens.duration.normal, ease: motionTokens.ease.enter }}
               role={tst.kind === "error" ? "alert" : "status"}
+              onMouseEnter={() => hold(tst.id)}
+              onMouseLeave={() => arm(tst.id, tst.kind)}
+              onFocus={() => hold(tst.id)}
+              onBlur={() => arm(tst.id, tst.kind)}
               onTouchStart={(e: TouchEvent<HTMLDivElement>) => { swipeStart.current = { id: tst.id, x: e.touches[0].clientX }; }}
               onTouchMove={(e: TouchEvent<HTMLDivElement>) => {
                 const s = swipeStart.current;
@@ -653,12 +689,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 }
                 swipeStart.current = null;
               }}
-              className={`pointer-events-auto flex min-h-[48px] w-full max-w-sm items-start gap-3 rounded-xl border border-surface-border bg-surface-card px-4 py-3 text-sm font-medium text-stone-800 shadow-float ${FOCUS_RING} motion-reduce:transition-none`}
+              className="pointer-events-auto flex min-h-[48px] w-full max-w-sm items-start gap-3 rounded-xl border border-surface-border bg-surface-card py-1 pl-4 pr-1 text-sm font-medium text-stone-800 shadow-float motion-reduce:transition-none"
             >
-              <span aria-hidden className={`mt-px ${TOAST_ICON_CLASS[tst.kind]}`}>
-                {tst.kind === "success" ? <CircleCheck className="h-5 w-5" aria-hidden /> : tst.kind === "error" ? <TriangleAlert className="h-5 w-5" aria-hidden /> : <Info className="h-5 w-5" aria-hidden />}
+              <span aria-hidden className={`mt-3 ${TOAST_ICON_CLASS[tst.kind]}`}>
+                {tst.kind === "success" ? <CircleCheck className="h-5 w-5" /> : tst.kind === "error" ? <TriangleAlert className="h-5 w-5" /> : <Info className="h-5 w-5" />}
               </span>
-              <span className="flex-1">{tst.msg}</span>
+              <span className="flex-1 py-2.5">{tst.msg}</span>
+              <IconButton label={t("close", lang)} variant="ghost" onClick={() => dismiss(tst.id)} className="shrink-0">
+                <X className="h-4 w-4" aria-hidden />
+              </IconButton>
             </m.div>
           ))}
         </AnimatePresence>
@@ -691,6 +730,7 @@ export function Modal({
   footer?: ReactNode;
 }) {
   const lang = useUiLang();
+  const titleId = useId();
   const dialogRef = useDialogA11y(true, onClose);
   return createPortal(
     <m.div
@@ -707,7 +747,7 @@ export function Modal({
         ref={dialogRef as unknown as React.RefObject<HTMLDivElement>}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         tabIndex={-1}
         initial={{ y: 24, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -718,7 +758,7 @@ export function Modal({
       >
         <span aria-hidden className="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300 sm:hidden" />
         <div className="flex items-center justify-between gap-2 px-5 pb-2 pt-3 sm:pt-4">
-          <h2 className="text-lg font-semibold text-stone-900">{title}</h2>
+          <h2 id={titleId} className="text-lg font-semibold text-stone-900">{title}</h2>
           {onClose && (
             <IconButton label={closeLabel ?? t("close", lang)} onClick={onClose} className="-mr-2" variant="ghost">
               <X className="h-5 w-5" aria-hidden />
@@ -776,6 +816,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const lang = useUiLang();
+  const titleId = useId();
+  const bodyId = useId();
   const dialogRef = useDialogA11y(Boolean(pending), pending ? () => settle(false) : undefined);
 
   return (
@@ -796,7 +838,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             ref={dialogRef as unknown as React.RefObject<HTMLDivElement>}
             role="dialog"
             aria-modal="true"
-            aria-label={pending.opts.title}
+            aria-labelledby={titleId}
+            aria-describedby={pending.opts.body ? bodyId : undefined}
             initial={{ y: 16, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 8, opacity: 0 }}
@@ -810,8 +853,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 </span>
               )}
               <div className="min-w-0">
-                <h2 className="text-lg font-semibold text-stone-900">{pending.opts.title}</h2>
-                {pending.opts.body && <p className="mt-1.5 text-sm leading-relaxed text-stone-600">{pending.opts.body}</p>}
+                <h2 id={titleId} className="text-lg font-semibold text-stone-900">{pending.opts.title}</h2>
+                {pending.opts.body && <p id={bodyId} className="mt-1.5 text-sm leading-relaxed text-stone-600">{pending.opts.body}</p>}
               </div>
             </div>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -834,50 +877,3 @@ export function useConfirm(): ConfirmFn {
   return useContext(ConfirmCtx);
 }
 
-// ── Stepper ───────────────────────────────────────────────────────────────
-export interface StepItem {
-  label: string;
-  state: "done" | "current" | "todo";
-}
-
-/** Horizontal stepper with connectors; wraps on narrow screens. */
-export function Stepper({ steps }: { steps: StepItem[] }) {
-  return (
-    <ol className="flex flex-wrap items-start gap-y-3">
-      {steps.map((step, i) => (
-        <li key={`${step.label}-${i}`} className="relative flex min-w-[72px] flex-1 flex-col items-center gap-1.5" aria-current={step.state === "current" ? "step" : undefined}>
-          {i > 0 && (
-            <span
-              aria-hidden
-              className={`absolute right-1/2 top-4 h-0.5 w-full -translate-y-1/2 ${step.state === "todo" ? "bg-stone-200" : "bg-action"}`}
-              style={{ marginRight: "1rem" }}
-            />
-          )}
-          <span
-            aria-hidden
-            className={`relative z-[1] flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors duration-[var(--motion-short)] ${
-              step.state === "done"
-                ? "border-action bg-action text-white"
-                : step.state === "current"
-                  ? "border-action bg-surface-card text-accent"
-                  : "border-surface-border-strong bg-surface-card text-stone-500"
-            }`}
-          >
-            {step.state === "done" ? <CheckMark /> : i + 1}
-          </span>
-          <span className={`text-center text-xs font-medium leading-tight ${step.state === "todo" ? "text-stone-500" : step.state === "done" ? "text-success-text" : "text-stone-800"}`}>
-            {step.label}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function CheckMark() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden>
-      <path d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}

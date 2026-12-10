@@ -16,6 +16,7 @@ import type { ReactElement } from "react";
 
 const calls: { method: string; path: string }[] = [];
 let sessionRole = "ADMIN";
+let sessionUserId = "admin-1";
 
 const mockApi = vi.fn((...args: unknown[]) => {
   const method = args[0] as string;
@@ -36,14 +37,22 @@ const mockApi = vi.fn((...args: unknown[]) => {
       page: 1, pageSize: 50, total: 2, totalPages: 1,
     });
   }
-  if (path.startsWith("/admin/audit-logs")) return Promise.resolve({ items: [], page: 1, pageSize: 30, total: 0, totalPages: 1 });
+  if (path.startsWith("/admin/audit-logs")) {
+    return Promise.resolve({
+      items: [
+        { id: "a1", actorId: "u1", action: "AUTH_LOGIN", entityType: "User", entityId: "u1", ip: null, metaStr: null, createdAt: "2026-12-01T04:00:00.000Z", actor: { fullName: "করিম", role: "FARMER" } },
+        { id: "a2", actorId: null, action: "RETENTION_JOB_RUN", entityType: "System", entityId: null, ip: null, metaStr: null, createdAt: "2026-12-01T05:00:00.000Z", actor: null },
+      ],
+      page: 1, pageSize: 30, total: 2, totalPages: 1,
+    });
+  }
   if (path === "/admin/analytics/summary") return Promise.resolve({ windowDays: 30, events: [{ name: "route_view", count: 12 }] });
   if (path.startsWith("/admin/withdrawals")) return Promise.resolve([]);
   return Promise.resolve({});
 });
 
 vi.mock("../../lib/session", () => ({
-  useSession: () => ({ session: { lang: "bn", fullName: "অ্যাডমিন", role: sessionRole }, refresh: async () => {} }),
+  useSession: () => ({ session: { userId: sessionUserId, lang: "bn", fullName: "অ্যাডমিন", role: sessionRole }, refresh: async () => {} }),
 }));
 vi.mock("../../lib/api.js", async () => {
   const actual = await vi.importActual<typeof import("../../lib/api.js")>("../../lib/api.js");
@@ -52,8 +61,9 @@ vi.mock("../../lib/api.js", async () => {
 vi.mock("../../lib/analytics.js", () => ({ track: () => {} }));
 
 import AdminPanel from "./Admin";
+import { analyticsEventLabel, auditActionLabel } from "./adminLabels";
 import { dict } from "../../lib/i18n";
-import { formatBDT } from "../../lib/format";
+import { formatBDT, formatNumber } from "../../lib/format";
 import { roleLabel, userStatusLabel } from "../../lib/labels";
 
 /**
@@ -91,6 +101,7 @@ async function flush(times = 2) {
 beforeEach(() => {
   calls.length = 0;
   sessionRole = "ADMIN";
+  sessionUserId = "admin-1";
   document.body.innerHTML = "";
   mockApi.mockClear();
 });
@@ -131,9 +142,10 @@ describe("features/admin-panel — role gate (F-29)", () => {
 
     expect(document.body.textContent).toContain(dict.adminControlTower.bn);
     expect(calls.some((c) => c.path === "/admin/metrics")).toBe(true);
-    // The tile counts come through as plain numbers, the revenue tile as money —
-    // integer paisa in, formatted in the session language out.
-    expect(document.body.textContent).toContain("1200");
+    // The tile counts come through formatNumber (Bangla digits on a Bangla
+    // screen), the revenue tile as money — integer paisa in, formatted out.
+    expect(document.body.textContent).toContain(formatNumber(1200, "bn"));
+    expect(document.body.textContent).not.toContain("1200");
     expect(document.body.textContent).toContain(formatBDT(99_000_00, "bn"));
     // Directory rows speak the dictionary: role + status labels, not raw enums.
     expect(document.body.textContent).toContain("করিম");
@@ -141,6 +153,42 @@ describe("features/admin-panel — role gate (F-29)", () => {
     expect(document.body.textContent).toContain(userStatusLabel("SUSPENDED", "bn"));
     // The suspension control is the reactivate label for an already-suspended row.
     expect(document.body.textContent).toContain(dict.actionReactivate.bn);
+    unmount();
+  });
+
+  it("shows readable labels for analytics events and audit actions, not raw codes", async () => {
+    const { unmount } = mount(
+      <MemoryRouter>
+        <AdminPanel />
+      </MemoryRouter>
+    );
+    await flush();
+    const text = document.body.textContent ?? "";
+    expect(text).toContain(analyticsEventLabel("route_view", "bn"));
+    expect(text).not.toContain("route_view");
+    expect(text).toContain(auditActionLabel("AUTH_LOGIN", "bn").label);
+    expect(text).not.toContain("AUTH_LOGIN");
+    // An unmapped code still reads as words.
+    expect(text).toContain("Retention job run");
+    expect(text).not.toContain("RETENTION_JOB_RUN");
+    unmount();
+  });
+
+  it("offers no suspend control on the signed-in admin's own row", async () => {
+    sessionUserId = "u1";
+    const { unmount } = mount(
+      <MemoryRouter>
+        <AdminPanel />
+      </MemoryRouter>
+    );
+    await flush();
+    const rows = Array.from(document.querySelectorAll("tbody tr"));
+    const own = rows.find((r) => (r.textContent ?? "").includes("করিম"));
+    const other = rows.find((r) => (r.textContent ?? "").includes("রহিম"));
+    expect(own?.textContent).toContain(dict.adminYou.bn);
+    expect(Array.from(own!.querySelectorAll("button")).some((b) => b.textContent === dict.actionSuspend.bn)).toBe(false);
+    // Another user's row keeps its control (here: reactivate, as রহিম is suspended).
+    expect(Array.from(other!.querySelectorAll("button")).some((b) => b.textContent === dict.actionReactivate.bn)).toBe(true);
     unmount();
   });
 });

@@ -1,26 +1,22 @@
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
+import { CircleCheck, Info, KeyRound } from "lucide-react";
 import { api } from "../lib/api";
 import type { OtpStepUpResult } from "../lib/api-types";
 import { t } from "../lib/i18n";
 import type { Lang } from "../lib/i18n";
 import { mapError } from "../lib/errors-ui";
-import { Button, ErrorBanner, Input, Label, Spinner } from "./ui";
+import { toAsciiDigits } from "../lib/digits";
+import { Button, ErrorBanner, Input, Label } from "./ui";
 
 /**
- * The step-up pair (SEC-04): request a fresh one-time code on the signed-in
- * account's phone, then hold the six digits the caller's submit must carry as
- * `otp`. Both gated actions — account deletion (Settings) and the wallet
- * withdrawal — use this same widget against the same endpoint, so the send
- * affordance, the input shape and the error surface cannot drift apart.
+ * Request a fresh one-time code on the signed-in account's phone, then hold the
+ * six digits the caller's submit must carry as `otp`. Account deletion and the
+ * wallet withdrawal both mount this widget against the same endpoint, so the
+ * send affordance, the input shape and the error surface cannot drift apart.
  *
- * The sent confirmation reads inline next to the input it unlocks, not as a
- * toast: the code arrives by SMS seconds later, and a toast is gone before it
- * does. The response's `devCode` exists only in dev/test builds for automated
- * tests — deliberately never rendered here.
- *
- * Errors go through mapError: the gate's own codes (OTP_INVALID, OTP_EXPIRED)
- * carry dictionary copy, everything else falls back to the shared mapping.
+ * The sent confirmation sits next to the input it unlocks rather than in a
+ * toast: the SMS arrives seconds later, after a toast is gone. The response's
+ * `devCode` (dev/test builds only) is never rendered.
  */
 export function StepUpAuth({
   lang,
@@ -30,6 +26,7 @@ export function StepUpAuth({
   onEnforcement,
 }: {
   lang: Lang;
+  /** ASCII digits only: Bengali digits are normalised before they reach the caller. */
   code: string;
   onCodeChange: (v: string) => void;
   /** Unique per mount — two step-up surfaces on one page must not share input ids. */
@@ -47,9 +44,9 @@ export function StepUpAuth({
     setErr(null);
     try {
       const res = await api<OtpStepUpResult>("POST", "/auth/otp/stepup");
-      // Waived deployment (placeholder SMS — the code can be issued but never
-      // delivered): the gates step aside server-side, so this widget reveals
-      // the waiver notice instead of an input the user can never fill.
+      // A waived deployment (placeholder SMS: a code could be issued but never
+      // delivered) steps the gate aside server-side, so the widget shows the
+      // waiver instead of an input the user could never fill.
       setEnforced(res.enforced ?? true);
       onEnforcement?.(res.enforced ?? true);
       setSent(true);
@@ -61,39 +58,39 @@ export function StepUpAuth({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {!sent ? (
-        <Button type="button" variant="outline" onClick={() => void send()} disabled={busy} aria-busy={busy || undefined}>
-          {busy && <Spinner className="mr-1.5 h-4 w-4" />}
-          <KeyRound className="mr-1.5 h-4 w-4" aria-hidden /> {t("stepUpSendCode", lang)}
+        <Button type="button" variant="outline" loading={busy} onClick={() => void send()}>
+          <KeyRound className="h-4 w-4" aria-hidden /> {t("stepUpSendCode", lang)}
         </Button>
-      ) : sent && !enforced ? (
-        <>
-          <p className="text-xs font-medium text-stone-600" role="status">
-            {t("stepUpWaived", lang)}
-          </p>
-        </>
+      ) : !enforced ? (
+        <p className="flex items-start gap-2 rounded-input bg-surface-subdued px-3 py-2.5 text-sm text-stone-700" role="status">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" aria-hidden />
+          {t("stepUpWaived", lang)}
+        </p>
       ) : (
         <>
-          <p className="text-xs font-medium text-success-text" role="status">
+          <p className="flex items-start gap-1.5 text-sm font-medium text-success-text" role="status">
+            <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             {t("stepUpSent", lang)}
           </p>
           <div>
             <Label htmlFor={`${idPrefix}-otp`}>{t("otpCodeLabel", lang)}</Label>
-            <Input
-              id={`${idPrefix}-otp`}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => onCodeChange(e.target.value.replace(/\D/g, ""))}
-              className="max-w-[12rem] tracking-[0.3em]"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id={`${idPrefix}-otp`}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChange={(e) => onCodeChange(toAsciiDigits(e.target.value).replace(/\D/g, ""))}
+                className="max-w-[12rem] tabular-nums tracking-[0.3em]"
+              />
+              <Button type="button" variant="ghost" size="sm" loading={busy} onClick={() => void send()}>
+                {t("resendCode", lang)}
+              </Button>
+            </div>
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={() => void send()} disabled={busy} aria-busy={busy || undefined}>
-            {busy && <Spinner className="mr-1.5 h-4 w-4" />}
-            {t("resendCode", lang)}
-          </Button>
         </>
       )}
       {err && <ErrorBanner message={err} />}

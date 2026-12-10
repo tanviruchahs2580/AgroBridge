@@ -95,25 +95,35 @@
 }
 
 /* ── Bangla line-height wiring ──
-   session.tsx sets documentElement.lang to "bn"|"en" on every language change,
-   so this attribute is app state, not a guess. Bengali needs looser leading
-   than Latin (tall matra zone, stacked conjuncts — see the ui.tsx line-box
-   note): the --leading-bn-* pairs in tokens.css are applied by re-pointing the
-   Tailwind-utility line-heights below whenever the app renders in Bangla. The
-   base (Latin) pairs remain the default so Latin-only surfaces — digit-heavy
-   stat rows, codes, prices — keep their tighter rhythm deliberately. */
+   session.tsx keeps documentElement.lang in step with the UI language. Bengali
+   needs looser leading than Latin (tall matra zone, stacked conjuncts), so the
+   --lh-* variables every text-* utility reads switch to the --leading-bn-*
+   pairs when the app renders in Bangla. */
+:root {
+  --lh-2xs: var(--leading-2xs);
+  --lh-xs: var(--leading-xs);
+  --lh-sm: var(--leading-sm);
+  --lh-md: var(--leading-md);
+  --lh-base: var(--leading-base);
+  --lh-lg: var(--leading-lg);
+  --lh-xl: var(--leading-xl);
+  --lh-2xl: var(--leading-2xl);
+  --lh-display: var(--leading-display);
+}
+html[lang="bn"] {
+  --lh-2xs: var(--leading-bn-2xs);
+  --lh-xs: var(--leading-bn-xs);
+  --lh-sm: var(--leading-bn-sm);
+  --lh-md: var(--leading-bn-md);
+  --lh-base: var(--leading-bn-base);
+  --lh-lg: var(--leading-bn-lg);
+  --lh-xl: var(--leading-bn-xl);
+  --lh-2xl: var(--leading-bn-2xl);
+  --lh-display: var(--leading-bn-display);
+}
 html[lang="bn"] body {
   line-height: var(--leading-bn-base);
 }
-html[lang="bn"] .leading-2xs { line-height: var(--leading-bn-2xs); }
-html[lang="bn"] .leading-xs { line-height: var(--leading-bn-xs); }
-html[lang="bn"] .leading-sm { line-height: var(--leading-bn-sm); }
-html[lang="bn"] .leading-md { line-height: var(--leading-bn-md); }
-html[lang="bn"] .leading-base { line-height: var(--leading-bn-base); }
-html[lang="bn"] .leading-lg { line-height: var(--leading-bn-lg); }
-html[lang="bn"] .leading-xl { line-height: var(--leading-bn-xl); }
-html[lang="bn"] .leading-2xl { line-height: var(--leading-bn-2xl); }
-html[lang="bn"] .leading-display { line-height: var(--leading-bn-display); }
 
 /* ── Heading-role layer ──
    One binding of size + weight + tracking per heading role. Before this layer
@@ -249,80 +259,3 @@ body {
 }
 
 
-
-
-/* ── Mobile auth skin: the credential panel floats on the full-page field
-   photo, so the shared form controls get a dark-glass treatment below the md
-   breakpoint. Desktop (md+) keeps the normal themed surface untouched. ── */
-@media (max-width: 767px) {
-  .auth-photo-mobile {
-    --ring-color: rgba(110, 231, 183, 0.9);
-    /* The panel's own surface, from the token layer rather than a second
-       literal: --color-auth-surface is the same value the page below the hero
-       uses, so the two cannot drift apart. */
-    --color-surface-bg: var(--color-auth-surface);
-    color: #fff;
-  }
-  .auth-photo-mobile label { color: rgba(255, 255, 255, 0.9) !important; }
-  .auth-photo-mobile input,
-  .auth-photo-mobile select {
-    background-color: rgba(255, 255, 255, 0.08) !important;
-    border-color: rgba(255, 255, 255, 0.3) !important;
-    color: #fff !important;
-  }
-  .auth-photo-mobile input::placeholder { color: rgba(255, 255, 255, 0.5) !important; }
-  .auth-photo-mobile input:disabled {
-    background-color: rgba(255, 255, 255, 0.05) !important;
-    color: rgba(255, 255, 255, 0.4) !important;
-  }
-  .auth-photo-mobile .text-stone-800,
-  .auth-photo-mobile .text-stone-700,
-  .auth-photo-mobile .text-stone-600,
-  .auth-photo-mobile .text-stone-500 { color: rgba(255, 255, 255, 0.92) !important; }
-  .auth-photo-mobile .text-stone-400 { color: rgba(255, 255, 255, 0.6) !important; }
-  .auth-photo-mobile [role="alert"],
-  .auth-photo-mobile .bg-danger-bg {
-    background-color: rgba(127, 29, 29, 0.45) !important;
-    border-color: rgba(248, 113, 113, 0.45) !important;
-  }
-  /* The alert's copy button keeps its white card surface while this skin paints
-     its text light red (#fecaca) — a 1.4:1 pair only this skin creates. Give
-     the button the banner's translucent dark surface so the light red stays
-     readable over the photo. */
-  .auth-photo-mobile [role="alert"] .bg-surface-card {
-    background-color: rgba(127, 29, 29, 0.35) !important;
-  }
-  .auth-photo-mobile .text-danger-text,
-  .auth-photo-mobile .text-red-700,
-  .auth-photo-mobile .text-red-800 { color: #fecaca !important; }
-  .auth-photo-mobile a,
-  .auth-photo-mobile .text-link { color: #6ee7b7 !important; }
-  .auth-photo-mobile .bg-glass {
-    background-color: rgba(255, 255, 255, 0.1) !important;
-    border-color: rgba(255, 255, 255, 0.25) !important;
-  }
-
-  /* Mobile login composition (owner mock, 2026-11-12): below the photo hero the
-     page is the same deep green as the panel skin, so the hero's bottom fade
-     (--gradient-auth-hero-fade) hands over without a seam. Re-pointing the
-     TOKEN, not the background property, is what makes this hold in both themes:
-     dark.css's `html[data-theme="dark"] .agro-shell` (0,2,1) outranks any single
-     class here and paints var(--color-surface-bg), so repointing that variable
-     keeps the surface one colour of green, light or dark. */
-  .auth-page-mobile {
-    --color-surface-bg: var(--color-auth-surface);
-  }
-
-  /* The install control (Login) wears the outline variant, whose hover pair —
-     brand-50 under the skin's #6ee7b7 label — measures 1.9:1. The skin keeps a
-     glass hover instead; everything else about the control is the shared
-     Button. Declared last in this block so it wins over the skin's own
-     .text-link repoint at equal specificity. */
-  .auth-photo-mobile .auth-install {
-    background-color: var(--auth-glass) !important;
-    border-color: var(--auth-glass-border) !important;
-  }
-  .auth-photo-mobile .auth-install:hover {
-    background-color: var(--auth-glass-strong) !important;
-  }
-}

@@ -1,19 +1,27 @@
 import { useEffect, useState } from "react";
-import { api, setCriticalFlow, ApiError } from "../../lib/api";
+import { Link } from "react-router-dom";
+import { api, setCriticalFlow } from "../../lib/api";
 import { uuid } from "../../lib/uuid";
 import type { Cart, CartLine, Me, Order, PaymentIntent, ProductList, ProductListItem } from "../../lib/api-types";
 import { invalidate, useResource } from "../../lib/useResource";
 import { useSession } from "../../lib/session";
 import { t } from "../../lib/i18n";
 import type { DictKey } from "../../lib/i18n";
-import { formatBDT } from "../../lib/format";
+import { formatBDT, formatNumber } from "../../lib/format";
 import { categoryLabel } from "../../lib/labels";
 import { mapError, BD_PHONE_RE } from "../../lib/errors-ui";
 import { track } from "../../lib/analytics";
-import { Check, Inbox, MapPin, Package, Phone, ShieldCheck, ShoppingBasket, ShoppingCart, FlaskConical, Leaf, Sprout, Trash2, Wrench } from "lucide-react";
 import {
-  Badge, BlockError, Button, Card, EmptyState, ErrorBanner, IconButton, Input, Label, Modal, PageHeader, Skeleton, Stepper, useToast,
+  Check, ChevronLeft, ChevronRight, CircleCheck, Clock, FlaskConical, Inbox, Leaf, MapPin, Phone, Plus, Search, ShieldCheck, ShoppingBasket,
+  ShoppingCart, Sprout, Trash2, Wrench,
+} from "lucide-react";
+import {
+  BlockError, Button, Card, EmptyState, ErrorBanner, Field, IconButton, Input, Label, Modal, PageHeader, Skeleton, useToast,
 } from "../../components/ui";
+import { Stepper } from "../../components/Stepper";
+import { Chip, ChipRow } from "../../components/Chip";
+import { createOrderIntent, isGatewayUnconfigured, settleOrderIntent } from "./orderPayment";
+import { productUnitLabel } from "./productUnit";
 
 const CATEGORY_FILTERS: { value: string; key: DictKey }[] = [
   { value: "", key: "catAll" },
@@ -30,12 +38,15 @@ const REVIEW_STEP = 2;
 const PAY_STEP = 3;
 const SUCCESS_STEP = 4;
 
+/** `GET /products` caps `search` at 80 characters. */
+const SEARCH_MAX = 80;
+const SEARCH_DEBOUNCE_MS = 350;
+
 /**
- * One checkout idempotency key per attempt, persisted so a page
- * reload or a manual/offline retry re-sends the SAME key — the server then
- * replays the already-created order instead of charging/ordering twice.
- * Cleared on success and whenever the cart is observed empty, so the next
- * checkout mints a fresh key.
+ * One checkout idempotency key per attempt, persisted so a page reload or a
+ * manual/offline retry re-sends the SAME key — the server then replays the
+ * already-created order instead of ordering twice. Cleared on success and
+ * whenever the cart is observed empty, so the next checkout mints a fresh key.
  */
 const PENDING_CHECKOUT_KEY = "checkout:pendingReqId";
 
@@ -47,9 +58,8 @@ function pendingCheckoutKey(): string {
     /* storage blocked (private mode) — no persisted key to reuse */
   }
   if (stored) return stored;
-  // `uuid()` never throws (see lib/uuid.ts). A bare `crypto.randomUUID()` here was
-  // called before the caller's `try`, so on a context without it the throw skipped
-  // the `finally` that clears `placing` and the Place-order button spun forever.
+  // `uuid()` never throws (see lib/uuid.ts); a throw here would skip the
+  // caller's `finally` and leave the Place-order button spinning.
   const id = uuid();
   try {
     localStorage.setItem(PENDING_CHECKOUT_KEY, id);
@@ -67,14 +77,17 @@ function clearPendingCheckoutKey(): void {
   }
 }
 
-/** Category → tinted icon tile (same visual grammar as ServiceCard's AgriIconBox). */
-const CATEGORY_ICON: Record<string, { icon: typeof Sprout; box: string }> = {
-  SEED: { icon: Sprout, box: "bg-brand-50 text-brand-700 ring-brand-100" },
-  FERTILIZER: { icon: FlaskConical, box: "bg-warning-bg text-warning-text ring-warning-border" },
-  BIO_INPUT: { icon: Leaf, box: "bg-success-bg text-success-text ring-success-border" },
-  CROP_PROTECTION: { icon: ShieldCheck, box: "bg-info-bg text-info-text ring-info-border" },
-  EQUIPMENT: { icon: Wrench, box: "bg-warning-bg text-warning-text ring-warning-border" },
+/** Category → icon well. Tints stay off amber, which means "needs you". */
+const CATEGORY_ICON: Record<string, { icon: typeof Sprout; well: string }> = {
+  SEED: { icon: Sprout, well: "bg-brand-50 text-brand-700" },
+  FERTILIZER: { icon: FlaskConical, well: "bg-stone-100 text-stone-700" },
+  BIO_INPUT: { icon: Leaf, well: "bg-success-bg text-success-text" },
+  CROP_PROTECTION: { icon: ShieldCheck, well: "bg-sky-50 text-sky-800" },
+  EQUIPMENT: { icon: Wrench, well: "bg-stone-100 text-stone-700" },
 };
+
+const TEXT_LINK =
+  "inline-flex min-h-[44px] items-center justify-center rounded-button px-2 text-sm font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)]";
 
 export default function Market() {
   const { session } = useSession();
@@ -82,41 +95,53 @@ export default function Market() {
   const toast = useToast();
 
   const [category, setCategory] = useState("");
+  /** What the field shows, keystroke by keystroke. */
+  const [searchInput, setSearchInput] = useState("");
+  /** The settled term the catalogue request carries. */
+  const [search, setSearch] = useState("");
   /**
-   * Catalogue page. `GET /products` answers a Paged payload (page/pageSize/
-   * total/totalPages) and this screen used to request page 1 only, silently: a
-   * catalogue with 120 products rendered 50 of them with nothing on screen
-   * saying the rest existed. The page is part of the resource identity (deps),
-   * so switching it refetches exactly this resource.
+   * Catalogue page. `GET /products` answers a Paged payload; the page is part of
+   * the resource identity (deps), so switching it refetches exactly this resource.
    */
   const [page, setPage] = useState(1);
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [cartBusyIds, setCartBusyIds] = useState<Set<string>>(new Set());
 
-  // The screen reads two independent endpoints, so it holds two independent
-  // resources: the catalogue and the cart each load, fail and recover on their
-  // own — a failed cart fetch no longer removes the product grid, and a failed
-  // catalogue no longer blanks the cart bar.
+  // Typing settles before it reaches the network, and a new term starts again
+  // from page 1 so the pager never claims a page the narrower result lacks.
+  useEffect(() => {
+    const next = searchInput.trim().slice(0, SEARCH_MAX);
+    if (next === search) return;
+    const handle = window.setTimeout(() => {
+      setSearch(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(handle);
+  }, [searchInput, search]);
+
+  // Two independent endpoints, two independent resources: the catalogue and
+  // the cart each load, fail and recover on their own.
   const productsRes = useResource<ProductList>(
     "market-products",
-    // The catalogue request carries the active category and page — the same
-    // `?pageSize=50&category=<cat>&page=<n>` URL, refetched when either changes.
-    () => api<ProductList>("GET", `/products?pageSize=50&page=${page}${category ? `&category=${category}` : ""}`),
-    [category, page]
+    () =>
+      api<ProductList>(
+        "GET",
+        `/products?pageSize=50&page=${page}${category ? `&category=${category}` : ""}${search ? `&search=${encodeURIComponent(search)}` : ""}`
+      ),
+    [category, page, search]
   );
   const cartRes = useResource<Cart>("market-cart", () => api<Cart>("GET", "/cart"));
 
   const products = productsRes.data?.items ?? [];
   const cart = cartRes.data?.items ?? [];
-  // The server's own page bounds. Rendering the pager from `total`/`totalPages`
-  // is what makes the truncation visible instead of implied.
+  // The server's own page bounds: the pager is built from total/totalPages so a
+  // partial window is visible as one.
   const totalPages = productsRes.data?.totalPages ?? 1;
   const cataloguePage = productsRes.data?.page ?? page;
   const catalogueTotal = productsRes.data?.total ?? products.length;
 
-  // A page beyond the last one (a category narrowed while the user was deep in
-  // the list, a deletion shrinking the catalogue) is clamped to the last page the
-  // server reports, so the grid cannot sit empty with a pager claiming page 9/2.
+  // A page beyond the last one (a narrowed category, a shrinking catalogue) is
+  // clamped to the last page the server reports.
   useEffect(() => {
     if (productsRes.data && page > totalPages) setPage(totalPages);
   }, [productsRes.data, page, totalPages]);
@@ -130,12 +155,11 @@ export default function Market() {
   const [deliveryErrs, setDeliveryErrs] = useState<{ address?: string; phone?: string }>({});
   const [order, setOrder] = useState<Order | null>(null);
   const [paid, setPaid] = useState(false);
-  // Server-reported provider mode from POST /payments/intent (`providerMode`).
-  // Until the intent response arrives the mode is unknown, so no sandbox claim
-  // is rendered — the wording appears only when the server says "sandbox".
+  // Server-reported provider mode from POST /payments/intent. Unknown until the
+  // intent arrives, so no sandbox claim renders before the server says "sandbox".
   const [intentMode, setIntentMode] = useState<string | null>(null);
   // The intent is created with the order (not at tap time) so the payment
-  // surface can disclose the REAL provider mode before the user commits.
+  // surface can disclose the real provider mode before the user commits.
   const [intent, setIntent] = useState<PaymentIntent | null>(null);
   const [placing, setPlacing] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -146,19 +170,15 @@ export default function Market() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A loaded, empty cart means any pending checkout key is spent (the order
-  // consumed the cart) or obsolete — the next checkout mints a fresh one.
+  // A loaded, empty cart means any pending checkout key is spent or obsolete.
   // Guarded on loaded data so the pre-fetch empty state cannot wipe a key that
-  // a page reload mid-checkout must reuse.
+  // a reload mid-checkout must reuse.
   useEffect(() => {
     if (cartRes.data && cartRes.data.items.length === 0) clearPendingCheckoutKey();
   }, [cartRes.data]);
 
-  // Navigating away with the wizard open (route change, browser back) never
-  // runs closeWizard — without this cleanup the module-level guard stayed set
-  // for the tab's lifetime and api.ts swallowed every later 401: no token
-  // clearing, no redirect to login, on any screen. Unmount releases it the
-  // same way an explicit close does.
+  // Leaving the route with the wizard open never runs closeWizard; unmount must
+  // release the critical-flow guard, or api.ts keeps swallowing 401s app-wide.
   useEffect(() => () => setCriticalFlow(false), []);
 
   function markBusy(id: string, busy: boolean) {
@@ -170,16 +190,24 @@ export default function Market() {
     });
   }
 
+  function chooseCategory(value: string) {
+    setCategory(value);
+    setPage(1);
+  }
+
+  function clearSearch() {
+    setSearchInput("");
+    setSearch("");
+    setPage(1);
+  }
+
   async function addToCart(p: ProductListItem) {
     markBusy(p.id, true);
     try {
       await api("POST", "/cart/items", { productId: p.id, qty: 1 });
       track("product_added_to_cart", { productId: p.id });
-      // The line moved the cart and nothing else; the old code awaited a cart
-      // refetch, which this family invalidation triggers.
       invalidate("market-cart");
-      // Instant success acknowledgment (enterprise feedback <100ms rule);
-      // transient only — button returns to its at-rest label after 1.2s.
+      // Transient acknowledgment on the card; the label returns after 1.2s.
       setJustAddedId(p.id);
       window.setTimeout(() => setJustAddedId((cur) => (cur === p.id ? null : cur)), 1200);
     } catch (err) {
@@ -189,7 +217,7 @@ export default function Market() {
     }
   }
 
-  /** POST /cart/items upserts an ABSOLUTE qty (verified against marketplace routes). */
+  /** POST /cart/items upserts an ABSOLUTE qty. */
   async function changeQty(item: CartLine, delta: number) {
     const productId = item.product?.id ?? item.productId;
     if (!productId) return;
@@ -231,7 +259,7 @@ export default function Market() {
     setIntentMode(null);
     setIntent(null);
     setDeliveryErrs({});
-    setCriticalFlow(true);  // Guard: prevent session-destroy during checkout
+    setCriticalFlow(true); // no session teardown mid-checkout
     if (!prefillDone) {
       setPrefillDone(true);
       try {
@@ -272,9 +300,8 @@ export default function Market() {
     // Reused across retries/reloads; only cleared once the order is confirmed.
     const clientRequestId = pendingCheckoutKey();
     try {
-      // The delivery details validated in step 1 must travel with the order —
-      // they are what fulfilment uses, and the server rejects a malformed
-      // value rather than silently dropping it.
+      // The delivery details travel with the order: fulfilment uses them, and
+      // the server rejects a malformed value rather than dropping it.
       const recipient = session?.fullName?.trim() ?? "";
       const o = await api<Order>("POST", "/orders/checkout", {
         clientRequestId,
@@ -286,23 +313,20 @@ export default function Market() {
       clearPendingCheckoutKey();
       setOrder(o);
       setStep(PAY_STEP);
-      // Best-effort intent creation so the mode label is truthful BEFORE the
-      // tap; a failure here leaves intent null and pay() creates it lazily.
-      void api<PaymentIntent>("POST", "/payments/intent", { purposeType: "ORDER", purposeId: o.id })
+      // Best-effort intent so the mode label is truthful BEFORE the tap; a
+      // failure leaves intent null and pay() creates it lazily.
+      void createOrderIntent(o.id)
         .then((i) => {
           setIntent(i);
           setIntentMode(i.providerMode);
         })
         .catch(() => null);
-      // Order already created; the refresh is fire-and-forget, so a failed cart
-      // reload can no longer block payment. The old code refetched the cart only.
+      // Fire-and-forget: a failed cart reload cannot block payment.
       invalidate("market-cart");
     } catch (err) {
       const msg = mapError(err, lang);
-      // CRITICAL: show inline error in the wizard so user sees WHAT went wrong
-      // (toast auto-dismisses in 6s and is easy to miss during checkout)
+      // Inline in the wizard (a toast is easy to miss mid-checkout), toast as fallback.
       setPlaceOrderError(msg);
-      // Also toast as fallback
       toast.error(msg);
     } finally {
       setPlacing(false);
@@ -315,42 +339,30 @@ export default function Market() {
     try {
       let current = intent;
       if (!current) {
-        current = await api<PaymentIntent>("POST", "/payments/intent", {
-          purposeType: "ORDER",
-          purposeId: order.id,
-        });
+        current = await createOrderIntent(order.id);
         setIntent(current);
       }
       // The real mode is whatever the server reports for this deployment.
       setIntentMode(current.providerMode);
 
-      if (current.redirectUrl) {
-        // A real gateway is configured: the hosted checkout page collects the
-        // money and returns the buyer to the app (POST -> API -> /orders).
-        track("checkout_payment_redirect", { totalPaisa: order.totalPaisa });
-        window.location.assign(current.redirectUrl);
-        return;
-      }
-
-      if (current.providerMode === "sandbox") {
-        await api("POST", `/payments/${current.paymentId}/confirm`);
-        setPaid(true);
-      }
+      // A live gateway collects the money on its hosted page and returns the
+      // buyer to the app; nothing below runs on that path.
+      if (current.redirectUrl) track("checkout_payment_redirect", { totalPaisa: order.totalPaisa });
+      const outcome = await settleOrderIntent(current);
+      if (outcome === "redirected") return;
+      if (outcome === "paid") setPaid(true);
       track("checkout_completed", { totalPaisa: order.totalPaisa });
       toast.success(t("checkoutOrderPlaced", lang));
       setStep(SUCCESS_STEP);
-      // Order + payment already succeeded; the old code refetched the cart and
-      // the catalogue here (stock moved), so exactly those two families are
-      // invalidated — neither can block the success step.
+      // Stock moved, so the catalogue refetches along with the cart; neither
+      // can block the success step.
       invalidate("market-cart");
       invalidate("market-products");
     } catch (err) {
-      if (err instanceof ApiError && err.code === "PAYMENT_GATEWAY_NOT_CONFIGURED") {
-        // The order exists and is genuinely unpaid — say exactly that instead
-        // of reporting a payment that never happened.
+      if (isGatewayUnconfigured(err)) {
+        // The order exists and is genuinely unpaid — say exactly that.
         setPaid(false);
         setStep(SUCCESS_STEP);
-        // Same single refetch as before on this branch — the cart, not the grid.
         invalidate("market-cart");
         return;
       }
@@ -360,155 +372,206 @@ export default function Market() {
     }
   }
 
-  // Guarded like the mutation helpers above, which already read
-  // `item.product?.id ?? item.productId`: a cart line whose joined product is
-  // absent (one payload shape) used to throw here, during render, and take the
-  // whole marketplace to the ErrorBoundary. Integer paisa × quantity is exact, so
-  // this total cannot drift from the server's.
+  // A cart line whose joined product is absent must not throw during render.
+  // Integer paisa × quantity is exact, so this cannot drift from the server's total.
   const subtotalPaisa = cart.reduce((s, i) => s + (i.product?.pricePaisa ?? 0) * i.qty, 0);
+  const cartCountLabel = t("cartItemsCount", lang, { n: formatNumber(cart.length, lang) });
 
   return (
     <div className="min-w-0 space-y-5">
       <PageHeader icon={<ShoppingCart className="h-5 w-5" aria-hidden />} title={t("market", lang)} />
 
-      <div className="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 sm:flex-wrap sm:overflow-visible sm:whitespace-normal">
-        {CATEGORY_FILTERS.map((c) => (
-          <button
-            key={c.value || "all"}
-            type="button"
-            onClick={() => { setCategory(c.value); setPage(1); }}
-            aria-pressed={category === c.value}
-            className={`min-h-[44px] shrink-0 rounded-full px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-color)] focus-visible:ring-offset-2 ring-offset-[var(--color-surface-bg)] ${
-              category === c.value
-                ? "bg-action text-white shadow-sm"
-                : "bg-surface-card text-stone-600 ring-1 ring-surface-border-strong hover:bg-brand-50 hover:text-accent"
-            }`}
-          >
-            {t(c.key, lang)}
-          </button>
-        ))}
-      </div>
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
+        <div className="min-w-0 space-y-4">
+          <div className="relative max-w-xl">
+            <Label htmlFor="market-search" className="sr-only">{t("marketSearchLabel", lang)}</Label>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden />
+            <Input
+              id="market-search"
+              type="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              maxLength={SEARCH_MAX}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={t("marketSearchPh", lang)}
+              className="pl-10"
+            />
+          </div>
 
-      {/* Catalogue failure and cart failure each get their own banner and retry,
-          so neither block can take the other down with it. */}
-      <BlockError error={productsRes.error} retryLabel={t("retry", lang)} onRetry={() => void productsRes.reload()} />
-      <BlockError error={cartRes.error} retryLabel={t("retry", lang)} onRetry={() => void cartRes.reload()} />
+          <ChipRow label={t("marketCategoryFilter", lang)}>
+            {CATEGORY_FILTERS.map((c) => (
+              <Chip key={c.value || "all"} selected={category === c.value} onClick={() => chooseCategory(c.value)}>
+                {t(c.key, lang)}
+              </Chip>
+            ))}
+          </ChipRow>
 
-      {/* Each product card below is an h3, and the only heading above them is the
-          page h1 — so the outline jumped a level. This hidden h2 names the
-          catalogue region, the same pattern Services uses for its discovery
-          section. Rendered only when there is a grid to name. */}
-      {!productsRes.loading && products.length > 0 && (
-        <h2 className="sr-only">{t("marketCatalogSr", lang)}</h2>
-      )}
+          {/* Each block owns its failure and its retry, so neither takes the other down. */}
+          <BlockError error={productsRes.error} retryLabel={t("retry", lang)} onRetry={() => void productsRes.reload()} />
+          <BlockError error={cartRes.error} retryLabel={t("retry", lang)} onRetry={() => void cartRes.reload()} />
 
-      {productsRes.loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <Card key={i} className="space-y-3">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-6 w-1/2" />
-              <Skeleton className="h-9 w-full" />
-            </Card>
-          ))}
-        </div>
-      ) : products.length === 0 && !productsRes.error ? (
-        <EmptyState
-          icon={<Inbox className="h-10 w-10 text-stone-300" aria-hidden />}
-          title={t("noProducts", lang)}
-          // The "try a different category" line was dropped: the chip row that
-          // changes the category is on screen above it, and the button below is
-          // the one-tap version of that advice.
-          action={category ? <Button variant="outline" onClick={() => { setCategory(""); setPage(1); }}>{t("catAll", lang)}</Button> : undefined}
-        />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" style={{ contentVisibility: "auto", containIntrinsicSize: "0 500px" }}>
-          {products.map((p, i) => {
-            const cat = CATEGORY_ICON[p.category] ?? CATEGORY_ICON.SEED;
-            const Icon = cat.icon;
-            return (
-              <Card key={p.id} className="animate-enterprise flex min-w-0 flex-col justify-between overflow-hidden" style={{ animationDelay: `${Math.min(i, 8) * 60}ms` } as React.CSSProperties}>
-                <div>
-                  <div className="mb-2.5 flex items-start justify-between gap-2">
-                    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-iconBox ring-1 ring-inset ${cat.box}`}>
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <Badge tone="outline" className="shrink-0">{categoryLabel(p.category, lang)}</Badge>
-                  </div>
-                  <h3 className="break-words text-sm font-bold leading-snug text-stone-800 [overflow-wrap:anywhere]">{p.name}</h3>
-                  <p className="mt-1.5 text-lg font-bold tabular-nums text-accent">
-                    {formatBDT(p.pricePaisa, lang)} <span className="text-xs font-normal text-stone-500">/ {p.unit}</span>
-                  </p>
-                  <p className={`mt-0.5 text-xs ${p.stockQty > 0 ? "text-stone-500" : "font-semibold text-danger-text"}`}>
-                    {p.stockQty > 0 ? t("stockLeft", lang, { n: p.stockQty }) : t("outOfStock", lang)}
-                  </p>
-                </div>
-                <Button variant={justAddedId === p.id ? "soft" : "primary"} className="mt-3 w-full" disabled={p.stockQty === 0} loading={cartBusyIds.has(p.id)} onClick={() => void addToCart(p)}>
-                  {justAddedId === p.id ? <><Check className="h-4 w-4" aria-hidden /> {t("addedToCart", lang)}</> : <>+ {t("addToCart", lang)}</>}
+          {/* Names the catalogue region so the h3 product names sit under an h2. */}
+          {!productsRes.loading && products.length > 0 && <h2 className="sr-only">{t("marketCatalogSr", lang)}</h2>}
+
+          {productsRes.loading ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <Card key={i} padded={false} className="space-y-3 p-3 sm:p-4">
+                  <Skeleton className="h-9 w-9" />
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-5 w-1/2" />
+                  <Skeleton className="h-11 w-full" />
+                </Card>
+              ))}
+            </div>
+          ) : products.length === 0 && !productsRes.error ? (
+            search ? (
+              <EmptyState
+                icon={<Search className="h-6 w-6" aria-hidden />}
+                title={t("marketNoSearchResults", lang, { q: search })}
+                action={<Button variant="outline" onClick={clearSearch}>{t("marketClearSearch", lang)}</Button>}
+              />
+            ) : (
+              <EmptyState
+                icon={<Inbox className="h-6 w-6" aria-hidden />}
+                title={t("noProducts", lang)}
+                action={category ? <Button variant="outline" onClick={() => chooseCategory("")}>{t("catAll", lang)}</Button> : undefined}
+              />
+            )
+          ) : (
+            <ul
+              className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3"
+              style={{ contentVisibility: "auto", containIntrinsicSize: "0 500px" }}
+            >
+              {products.map((p) => {
+                const cat = CATEGORY_ICON[p.category] ?? CATEGORY_ICON.SEED;
+                const Icon = cat.icon;
+                const added = justAddedId === p.id;
+                const inStock = p.stockQty > 0;
+                const nameId = `product-${p.id}-name`;
+                return (
+                  <li key={p.id} className="min-w-0">
+                    <Card padded={false} className="flex h-full min-w-0 flex-col p-3 sm:p-4">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-iconBox ${cat.well}`}>
+                          <Icon className="h-[18px] w-[18px]" />
+                        </span>
+                        <span className="min-w-0 truncate text-xs text-stone-500">{categoryLabel(p.category, lang)}</span>
+                      </div>
+                      <h3 id={nameId} className="card-title mt-2.5 line-clamp-2 break-words text-stone-900 [overflow-wrap:anywhere]">
+                        {p.name}
+                      </h3>
+                      <div className="mt-auto pt-2">
+                        <p className="tabular-nums">
+                          <span className="text-md font-semibold text-stone-900">{formatBDT(p.pricePaisa, lang)}</span>{" "}
+                          <span className="text-xs text-stone-500">/ {productUnitLabel(p.unit, lang)}</span>
+                        </p>
+                        <p className={`text-xs ${inStock ? "text-stone-500" : "font-semibold text-danger-text"}`}>
+                          {inStock ? t("stockLeft", lang, { n: formatNumber(p.stockQty, lang) }) : t("outOfStock", lang)}
+                        </p>
+                        <Button
+                          size="sm"
+                          variant={added ? "soft" : "outline"}
+                          className="mt-3 w-full"
+                          disabled={!inStock}
+                          loading={cartBusyIds.has(p.id)}
+                          aria-describedby={nameId}
+                          onClick={() => void addToCart(p)}
+                        >
+                          {added ? (
+                            <Check className="h-4 w-4 shrink-0" aria-hidden />
+                          ) : (
+                            <Plus className={`h-4 w-4 shrink-0 ${inStock ? "text-brand-600" : ""}`} aria-hidden />
+                          )}
+                          {/* Wraps instead of overflowing on the narrowest phones. */}
+                          <span className="whitespace-normal text-center">{added ? t("addedToCart", lang) : t("addToCart", lang)}</span>
+                        </Button>
+                      </div>
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {/* Pager. The position line stays for screen readers even when there
+              is only one page; the buttons appear only when there is somewhere to go. */}
+          {!productsRes.loading && !productsRes.error && productsRes.data && (
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              {totalPages > 1 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={cataloguePage <= 1 || productsRes.refreshing}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden /> {t("pagerPrev", lang)}
                 </Button>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Catalogue pager. The response has always carried total/totalPages; only
-          the first page was rendered, so a farmer comparing prices saw 50 of 120
-          products with no hint that the list was a window. Only the buttons are
-          rendered when there is somewhere to go; the position announcement keeps
-          it honest for screen readers either way. */}
-      {!productsRes.loading && !productsRes.error && productsRes.data && (
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {totalPages > 1 && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={cataloguePage <= 1 || productsRes.refreshing}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="min-h-[44px]"
-            >
-              ← {t("pagerPrev", lang)}
-            </Button>
-          )}
-          <p className="text-xs font-semibold text-stone-600" aria-live="polite">
-            {t("pagerPageOf", lang, { page: cataloguePage, total: totalPages })}
-            {/* The count is a second, non-interactive fact about the same window;
-                it rides the same live region as a suffix so a page change
-                announces the whole position in one utterance. */}
-            <span className="ml-2 font-normal text-stone-500">· {t("marketTotalProducts", lang, { n: catalogueTotal })}</span>
-          </p>
-          {totalPages > 1 && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={cataloguePage >= totalPages || productsRes.refreshing}
-              onClick={() => setPage((p) => p + 1)}
-              className="min-h-[44px]"
-            >
-              {t("pagerNext", lang)} →
-            </Button>
+              )}
+              <p className="text-sm font-medium tabular-nums text-stone-700" aria-live="polite">
+                {t("pagerPageOf", lang, { page: formatNumber(cataloguePage, lang), total: formatNumber(totalPages, lang) })}
+                {/* Same live region, so a page change announces the whole position at once. */}
+                <span className="ml-2 font-normal text-stone-500">· {t("marketTotalProducts", lang, { n: formatNumber(catalogueTotal, lang) })}</span>
+              </p>
+              {totalPages > 1 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={cataloguePage >= totalPages || productsRes.refreshing}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  {t("pagerNext", lang)} <ChevronRight className="h-4 w-4" aria-hidden />
+                </Button>
+              )}
+            </div>
           )}
         </div>
-      )}
 
-      {/* Sticky cart bar: safe-area aware, clears the mobile BottomNav */}
-      {cart.length > 0 && !wizardOpen && (
-        <div className="sticky bottom-[calc(var(--shell-nav-offset)+env(safe-area-inset-bottom))] z-20 md:bottom-[calc(1rem+env(safe-area-inset-bottom))]">
-          <Card className="flex items-center justify-between gap-3 border-brand-200 ring-1 ring-brand-100">
-            <p aria-live="polite" aria-atomic="true" className="text-sm font-semibold text-stone-700">
-              <ShoppingBasket className="mr-1 inline h-5 w-5" aria-hidden /> {t("cartItemsCount", lang, { n: cart.length })} · {formatBDT(subtotalPaisa, lang)}
+        {/* Cart summary: a bar docked above the bottom nav on phones, a sticky
+            panel beside the grid on wide screens. One element, so there is only
+            ever one Checkout button. */}
+        {cart.length > 0 && !wizardOpen ? (
+          <div className="sticky bottom-[calc(var(--shell-nav-offset)+env(safe-area-inset-bottom))] z-20 mt-4 md:bottom-[calc(1rem+env(safe-area-inset-bottom))] xl:bottom-auto xl:top-[calc(var(--shell-header-offset)+1.75rem)] xl:mt-0">
+            <Card padded={false} className="p-3 shadow-float xl:p-5 xl:shadow-card">
+              <div className="flex items-center justify-between gap-3 xl:block">
+                <p aria-live="polite" aria-atomic="true" className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm font-semibold text-stone-800">
+                  <ShoppingBasket className="h-5 w-5 shrink-0 text-brand-600" aria-hidden />
+                  <span>{cartCountLabel}</span>
+                  <span aria-hidden className="text-stone-500">·</span>
+                  <span className="tabular-nums">{formatBDT(subtotalPaisa, lang)}</span>
+                </p>
+                <ul className="mt-3 hidden divide-y divide-surface-border border-y border-surface-border xl:block">
+                  {cart.map((item) => (
+                    <li key={item.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                      <span className="min-w-0 break-words text-stone-700 [overflow-wrap:anywhere]">
+                        {item.product?.name} <span className="tabular-nums text-stone-500">× {formatNumber(item.qty, lang)}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums text-stone-700">{formatBDT((item.product?.pricePaisa ?? 0) * item.qty, lang)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Button className="shrink-0 xl:mt-4 xl:w-full" onClick={() => void openWizard()}>
+                  {t("checkout", lang)} <ChevronRight className="h-4 w-4" aria-hidden />
+                </Button>
+              </div>
+            </Card>
+          </div>
+        ) : cart.length === 0 && !cartRes.loading && !cartRes.error ? (
+          <Card className="hidden xl:sticky xl:top-[calc(var(--shell-header-offset)+1.75rem)] xl:block">
+            <p className="flex items-center gap-2 text-sm text-stone-500">
+              <ShoppingBasket className="h-5 w-5 shrink-0" aria-hidden /> {t("emptyCart", lang)}
             </p>
-            <Button onClick={() => void openWizard()}>{t("checkout", lang)} →</Button>
           </Card>
-        </div>
-      )}
+        ) : null}
+      </div>
 
       {wizardOpen && (
         <Modal
           title={`${t(WIZARD_STEPS[Math.min(step, WIZARD_STEPS.length - 1)], lang)} · ${t("checkout", lang)}`}
           onClose={step === SUCCESS_STEP ? closeWizard : undefined}
         >
-          <div className="mb-4">
+          <div className="mb-5">
             <Stepper
               steps={WIZARD_STEPS.map((key, i) => ({
                 label: t(key, lang),
@@ -519,49 +582,50 @@ export default function Market() {
 
           {/* Step 0: cart review */}
           {step === 0 && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {cart.length === 0 ? (
-                <EmptyState headingLevel={3} icon={<Inbox className="h-10 w-10 text-stone-300" aria-hidden />} title={t("emptyCart", lang)} />
+                <EmptyState headingLevel={3} icon={<Inbox className="h-6 w-6" aria-hidden />} title={t("emptyCart", lang)} />
               ) : (
                 <>
-                  <ul className="divide-y divide-stone-100">
+                  <ul className="divide-y divide-surface-border">
                     {cart.map((item) => (
-                      <li key={item.id} className="flex items-center gap-2 py-2">
+                      <li key={item.id} className="flex items-center gap-2 py-2.5">
                         <div className="min-w-0 flex-1">
-                          <p className="break-words text-sm font-medium text-stone-700 [overflow-wrap:anywhere]">{item.product.name}</p>
-                          <p className="text-xs text-stone-500">{formatBDT(item.product.pricePaisa, lang)}</p>
+                          <p className="break-words text-sm font-medium text-stone-800 [overflow-wrap:anywhere]">{item.product.name}</p>
+                          <p className="text-xs tabular-nums text-stone-500">
+                            {formatBDT(item.product.pricePaisa, lang)} / {productUnitLabel(item.product.unit, lang)}
+                          </p>
                         </div>
                         <div className="flex items-center gap-1">
                           <IconButton variant="outline" label={t("decrQty", lang)} disabled={cartBusyIds.has(item.id)} onClick={() => void changeQty(item, -1)}>
                             −
                           </IconButton>
-                          <span className="w-8 text-center text-sm font-bold">{item.qty}</span>
+                          <span className="w-8 text-center text-sm font-semibold tabular-nums text-stone-900">{formatNumber(item.qty, lang)}</span>
                           <IconButton variant="outline" label={t("incrQty", lang)} disabled={cartBusyIds.has(item.id)} onClick={() => void changeQty(item, 1)}>
                             +
                           </IconButton>
                         </div>
                         <IconButton
-                          variant="ghost"
+                          variant="danger"
                           label={`${t("removeItem", lang)} — ${item.product.name}`}
                           disabled={cartBusyIds.has(item.id)}
                           onClick={() => void removeLine(item)}
-                          className="text-danger-text hover:bg-danger-bg"
                         >
                           <Trash2 className="h-5 w-5" aria-hidden />
                         </IconButton>
                       </li>
                     ))}
                   </ul>
-                  <div className="flex items-center justify-between border-t border-stone-100 pt-2 font-bold text-stone-800">
+                  <div className="flex items-center justify-between border-t border-surface-border pt-3 text-md font-semibold text-stone-900">
                     <span>{t("orderSubtotal", lang)}</span>
-                    <span>{formatBDT(subtotalPaisa, lang)}</span>
+                    <span className="tabular-nums">{formatBDT(subtotalPaisa, lang)}</span>
                   </div>
                 </>
               )}
               <div className="flex gap-2 pt-1">
                 <Button variant="ghost" className="flex-1" onClick={closeWizard}>{t("cancel", lang)}</Button>
                 <Button className="flex-[2]" disabled={cart.length === 0} onClick={goDelivery}>
-                  {t("next", lang)} →
+                  {t("next", lang)} <ChevronRight className="h-4 w-4" aria-hidden />
                 </Button>
               </div>
             </div>
@@ -569,9 +633,8 @@ export default function Market() {
 
           {/* Step 1: delivery info (prefilled from profile where available) */}
           {step === DELIVERY_STEP && (
-            <form onSubmit={submitDelivery} noValidate className="space-y-3">
-              <div>
-                <Label htmlFor="co-address">{t("deliveryAddressLabel", lang)}</Label>
+            <form onSubmit={submitDelivery} noValidate className="space-y-4">
+              <Field label={t("deliveryAddressLabel", lang)} htmlFor="co-address" error={deliveryErrs.address}>
                 <Input
                   id="co-address"
                   autoComplete="street-address"
@@ -582,10 +645,8 @@ export default function Market() {
                   aria-invalid={Boolean(deliveryErrs.address)}
                   aria-describedby={deliveryErrs.address ? "co-address-err" : undefined}
                 />
-                {deliveryErrs.address && <p id="co-address-err" role="alert" className="mt-1 text-xs text-danger-text">{deliveryErrs.address}</p>}
-              </div>
-              <div>
-                <Label htmlFor="co-phone">{t("phone", lang)}</Label>
+              </Field>
+              <Field label={t("phone", lang)} htmlFor="co-phone" error={deliveryErrs.phone}>
                 <Input
                   id="co-phone"
                   inputMode="numeric"
@@ -597,40 +658,51 @@ export default function Market() {
                   aria-invalid={Boolean(deliveryErrs.phone)}
                   aria-describedby={deliveryErrs.phone ? "co-phone-err" : undefined}
                 />
-                {deliveryErrs.phone && <p id="co-phone-err" role="alert" className="mt-1 text-xs text-danger-text">{deliveryErrs.phone}</p>}
-              </div>
+              </Field>
               <div className="flex gap-2 pt-1">
-                <Button type="button" variant="ghost" className="flex-1" onClick={() => setStep(0)}>← {t("back", lang)}</Button>
-                <Button type="submit" className="flex-[2]">{t("next", lang)} →</Button>
+                <Button type="button" variant="ghost" className="flex-1" onClick={() => setStep(0)}>
+                  <ChevronLeft className="h-4 w-4" aria-hidden /> {t("back", lang)}
+                </Button>
+                <Button type="submit" className="flex-[2]">
+                  {t("next", lang)} <ChevronRight className="h-4 w-4" aria-hidden />
+                </Button>
               </div>
             </form>
           )}
 
           {/* Step 2: review before creating the order */}
           {step === REVIEW_STEP && (
-            <div className="space-y-3">
-              {placeOrderError && (
-                // No `code`: the raw envelope identifier is not user content.
-                <ErrorBanner message={placeOrderError} />
-              )}
-              <ul className="divide-y divide-stone-100 text-sm">
+            <div className="space-y-4">
+              {/* No `code`: the raw envelope identifier is not user content. */}
+              {placeOrderError && <ErrorBanner message={placeOrderError} />}
+              <ul className="divide-y divide-surface-border text-sm">
                 {cart.map((item) => (
-                  <li key={item.id} className="flex justify-between py-2 text-stone-600">
-                    <span className="break-words [overflow-wrap:anywhere]">{item.product.name} × {item.qty}</span>
-                    <span>{formatBDT(item.product.pricePaisa * item.qty, lang)}</span>
+                  <li key={item.id} className="flex justify-between gap-3 py-2 text-stone-700">
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                      {item.product.name} <span className="tabular-nums text-stone-500">× {formatNumber(item.qty, lang)}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">{formatBDT(item.product.pricePaisa * item.qty, lang)}</span>
                   </li>
                 ))}
               </ul>
-              <div className="rounded-lg bg-stone-50 px-3 py-2 text-sm">
-                <p className="flex items-center gap-2 break-words text-stone-600 [overflow-wrap:anywhere]"><MapPin className="h-4 w-4 shrink-0 text-stone-400" aria-hidden /> <span className="min-w-0 break-words [overflow-wrap:anywhere]">{address}</span></p>
-                <p className="flex items-center gap-2 break-all text-stone-600"><Phone className="h-4 w-4 shrink-0 text-stone-400" aria-hidden /> <span className="break-all">{phone}</span></p>
+              <div className="space-y-1.5 rounded-xl bg-surface-subdued px-3 py-2.5 text-sm text-stone-700">
+                <p className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" aria-hidden />
+                  <span className="min-w-0 break-words [overflow-wrap:anywhere]">{address}</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 shrink-0 text-stone-500" aria-hidden />
+                  <span className="break-all tabular-nums">{phone}</span>
+                </p>
               </div>
-              <div className="flex items-center justify-between font-bold text-stone-800">
+              <div className="flex items-center justify-between text-md font-semibold text-stone-900">
                 <span>{t("orderSubtotal", lang)}</span>
-                <span>{formatBDT(subtotalPaisa, lang)}</span>
+                <span className="tabular-nums">{formatBDT(subtotalPaisa, lang)}</span>
               </div>
               <div className="flex gap-2 pt-1">
-                <Button variant="ghost" className="flex-1" onClick={() => setStep(DELIVERY_STEP)}>← {t("back", lang)}</Button>
+                <Button variant="ghost" className="flex-1" onClick={() => setStep(DELIVERY_STEP)}>
+                  <ChevronLeft className="h-4 w-4" aria-hidden /> {t("back", lang)}
+                </Button>
                 <Button className="flex-[2]" loading={placing} onClick={() => void placeOrder()}>
                   {t("checkoutPlaceOrder", lang)}
                 </Button>
@@ -638,13 +710,13 @@ export default function Market() {
             </div>
           )}
 
-          {/* Step 3: pay — breakdown uses REAL fields from the order response */}
+          {/* Step 3: pay — the breakdown uses the order response's own fields */}
           {step === PAY_STEP && order && (
-            <div className="space-y-3">
-              <dl className="space-y-1.5 rounded-lg bg-stone-50 p-3 text-sm">
+            <div className="space-y-4">
+              <dl className="space-y-1.5 rounded-xl bg-surface-subdued p-3 text-sm tabular-nums">
                 <div className="flex justify-between">
                   <dt className="text-stone-600">{t("orderSubtotal", lang)}</dt>
-                  <dd className="font-medium">{formatBDT(order.subtotalPaisa, lang)}</dd>
+                  <dd className="font-medium text-stone-800">{formatBDT(order.subtotalPaisa, lang)}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-stone-600">{t("orderDiscount", lang)}</dt>
@@ -652,11 +724,11 @@ export default function Market() {
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-stone-600">{t("orderDeliveryFee", lang)}</dt>
-                  <dd className="font-medium">{order.deliveryFeePaisa === 0 ? t("freeLabel", lang) : formatBDT(order.deliveryFeePaisa, lang)}</dd>
+                  <dd className="font-medium text-stone-800">{order.deliveryFeePaisa === 0 ? t("freeLabel", lang) : formatBDT(order.deliveryFeePaisa, lang)}</dd>
                 </div>
-                <div className="flex justify-between border-t border-stone-200 pt-1.5 text-base">
-                  <dt className="font-bold">{t("netPayable", lang)}</dt>
-                  <dd className="font-bold text-stone-800">{formatBDT(order.totalPaisa, lang)}</dd>
+                <div className="flex justify-between border-t border-surface-border pt-1.5 text-base">
+                  <dt className="font-semibold text-stone-900">{t("netPayable", lang)}</dt>
+                  <dd className="font-semibold text-stone-900">{formatBDT(order.totalPaisa, lang)}</dd>
                 </div>
               </dl>
               {!paid && (
@@ -664,29 +736,47 @@ export default function Market() {
                   {t("payNow", lang)}
                 </Button>
               )}
-              {/* Sandbox disclosure belongs BEFORE the user commits, not only on
-                  the receipt: whoever taps "Pay now" must already know no real
-                  money will move (C-25 / IR-14). */}
+              {/* The sandbox disclosure comes BEFORE the commitment: whoever taps
+                  "Pay now" must already know no real money will move. */}
               {!paid && intentMode === "sandbox" && (
                 <p className="text-center text-xs text-stone-500">{t("sandboxPaymentNote", lang)}</p>
               )}
-              <Button variant="ghost" className="w-full" onClick={closeWizard}>{t("close", lang)}</Button>
+              <div className="space-y-1 border-t border-surface-border pt-3 text-center">
+                <Button variant="ghost" className="w-full" onClick={closeWizard}>{t("checkoutPayLater", lang)}</Button>
+                <p className="text-xs text-stone-500">{t("checkoutPayLaterNote", lang)}</p>
+              </div>
             </div>
           )}
 
-          {/* Step 4: success */}
+          {/* Step 4: result. A paid order gets the success colour; an unpaid one
+              gets a neutral heading and the way back to it. */}
           {step === SUCCESS_STEP && order && (
             <div className="space-y-3 py-2 text-center">
-              {paid ? <Check className="mx-auto h-10 w-10 text-success-text" aria-hidden /> : <Package className="mx-auto h-10 w-10 text-stone-400" aria-hidden />}
-              <h3 className="text-base font-bold text-success-text">
-                {paid ? t("paymentSuccessTitle", lang) : t("checkoutOrderPlaced", lang)}
+              {paid ? (
+                <CircleCheck className="mx-auto h-10 w-10 text-success-text" aria-hidden />
+              ) : (
+                <Clock className="mx-auto h-10 w-10 text-stone-500" aria-hidden />
+              )}
+              <h3 className={`text-lg font-semibold ${paid ? "text-success-text" : "text-stone-900"}`}>
+                {paid ? t("paymentSuccessTitle", lang) : t("checkoutPlacedUnpaidTitle", lang)}
               </h3>
-              <p className="break-all text-sm text-stone-600 [overflow-wrap:anywhere]">{t("checkoutOrderNo", lang, { no: order.orderNo })}</p>
-              {!paid && <p className="text-xs text-stone-500">{t("paymentPendingNote", lang)}</p>}
+              <p className="break-all text-sm text-stone-700 [overflow-wrap:anywhere]">{t("checkoutOrderNo", lang, { no: order.orderNo })}</p>
+              {!paid && (
+                <p className="text-sm text-stone-600">
+                  {t("paymentUnavailableNow", lang)} {t("checkoutPayLaterNote", lang)}
+                </p>
+              )}
               {/* Sandbox wording only when the server reported sandbox mode. */}
               {paid && intentMode === "sandbox" && <p className="text-xs text-stone-500">{t("sandboxPaymentNote", lang)}</p>}
-              <p className="text-sm font-bold text-stone-700">{t("netPayable", lang)}: {formatBDT(order.totalPaisa, lang)}</p>
+              <p className="text-sm font-semibold tabular-nums text-stone-800">
+                {t("netPayable", lang)}: {formatBDT(order.totalPaisa, lang)}
+              </p>
               <Button className="w-full" onClick={closeWizard}>{t("done", lang)}</Button>
+              {!paid && (
+                <Link to="/orders" className={TEXT_LINK} onClick={closeWizard}>
+                  {t("myOrders", lang)}
+                </Link>
+              )}
             </div>
           )}
         </Modal>

@@ -231,7 +231,7 @@ describe("toast surface — stacking, semantics, auto-dismiss (E-06)", () => {
     );
     expect(document.body.textContent).toContain("toast-autodismiss");
 
-    // Success toasts live 4000ms (errors 6000ms in providers' push()), plus the
+    // Success toasts live 4000ms (errors 10000ms, see TOAST_MS), plus the
     // ~250ms exit animation — wait past both, on real timers.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 4600));

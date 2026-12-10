@@ -1,58 +1,38 @@
-import { Tractor, Plane, FlaskConical, Wrench, Leaf, Sprout, Wheat } from "lucide-react";
+import { Tractor, Plane, FlaskConical, Wrench, Leaf, Wheat } from "lucide-react";
 
-// Duotone icon box — Gap Analysis §4.5
-// Style: 48x48, radius 14px, border 1px, stroke 1.75px, duotone fill 20%
-
-type Category = "AGRONOMIST"|"COMBINE_HARVESTER"|"DRONE"|"LAND_LEVELLER"|"POWER_TILLER"|"SOIL_TESTING"|"THRESHER"|"TRACTOR";
-
-const CATEGORY_STYLE: Record<Category, { bg: string; border: string; icon: string }> = {
-  AGRONOMIST:       { bg: "bg-sky-50", border: "border-sky-200", icon: "text-sky-600" },
-  DRONE:            { bg: "bg-sky-50", border: "border-sky-200", icon: "text-sky-600" },
-  TRACTOR:          { bg: "bg-orange-50", border: "border-warning-border", icon: "text-orange-600" },
-  COMBINE_HARVESTER:{ bg: "bg-orange-50", border: "border-warning-border", icon: "text-orange-600" },
-  POWER_TILLER:     { bg: "bg-orange-50", border: "border-warning-border", icon: "text-orange-600" },
-  THRESHER:         { bg: "bg-orange-50", border: "border-warning-border", icon: "text-orange-600" },
-  LAND_LEVELLER:    { bg: "bg-enterprise-earth-50", border: "border-warning-border", icon: "text-warning-text" },
-  SOIL_TESTING:     { bg: "bg-enterprise-soil-50", border: "border-warning-border", icon: "text-enterprise-earth" },
-};
+// Category icon tile. One neutral, token-backed style for every category: the
+// per-category orange and sky tints used Tailwind steps that are not re-pointed
+// to tokens, so they stayed light boxes in dark mode, and the glyph already
+// tells the categories apart.
 
 function IconForCategory({ category, size=22 }: { category: string; size?: number }) {
   const props = { size, strokeWidth: 1.75 } as const;
   switch (category) {
     case "DRONE": return <Plane {...props} />;
     case "TRACTOR": return <Tractor {...props} />;
-    // Wheat, not the tractor it shared before: the old case carried a
-    // "// fallback, custom combine below" comment pointing at a custom glyph that
-    // was never written, so two categories rendered the same mark. Lucide has no
-    // combine-harvester glyph; the crop it harvests is the honest distinct one.
+    // Lucide has no combine-harvester glyph; the crop it harvests keeps it
+    // distinct from the tractor.
     case "COMBINE_HARVESTER": return <Wheat {...props} />;
     case "POWER_TILLER": return <Tractor {...props} />;
     case "LAND_LEVELLER": return <Wrench {...props} />;
     case "SOIL_TESTING": return <FlaskConical {...props} />;
     case "THRESHER": return <Wrench {...props} />;
     case "AGRONOMIST": return <Leaf {...props} />;
-    default: return <Sprout {...props} />;
+    // Unknown categories share the tractor mark, matching the tractor photo
+    // that heroImages.ts uses as its fallback.
+    default: return <Tractor {...props} />;
   }
 }
 
-/**
- * The category icon tile. No motion prop: the only caller passed
- * `withMotion={false}`, so the `true` default — and with it the group-hover
- * scale branch — was unreachable code that still had to be read and maintained
- * in both directions.
- */
-export function AgriIconBox({ category, size=48 }: { category: string; size?: number }) {
-  const cat = (CATEGORY_STYLE[category as Category] ? category : "TRACTOR") as Category;
-  const style = CATEGORY_STYLE[cat] ?? CATEGORY_STYLE.TRACTOR;
+/** The category icon tile (decorative; the category name is always rendered as text nearby). */
+export function AgriIconBox({ category, size = 48 }: { category: string; size?: number }) {
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-iconBox border ${style.bg} ${style.border}`}
+      className="flex shrink-0 items-center justify-center rounded-iconBox border border-surface-border bg-stone-100 text-stone-700"
       style={{ width: size, height: size }}
       aria-hidden
     >
-      <span className={style.icon}>
-        <IconForCategory category={cat} size={size===48?22:18} />
-      </span>
+      <IconForCategory category={category} size={size === 48 ? 22 : 18} />
     </div>
   );
 }
