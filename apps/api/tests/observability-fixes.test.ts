@@ -129,6 +129,17 @@ describe("correlation survives a body-parser rejection (F-73)", () => {
     expect(res.headers["x-request-id"]).toBe(res.body.requestId);
   });
 
+  it("BE-16: any other body-parser client fault keeps its 4xx instead of becoming a 500", async () => {
+    const res = await request(app)
+      .post("/api/v1/auth/login")
+      .set("Content-Type", "application/json")
+      .set("Content-Encoding", "br-x") // body-parser: 415 encoding.unsupported
+      .send('{"phone":"01700000000"}');
+    expect(res.status).toBe(415);
+    expect(res.body.error.code).toBe("BAD_REQUEST");
+    expect(res.body.requestId).toBeTruthy();
+  });
+
   it("the caller's own request id is preserved through the parser rejection", async () => {
     const res = await request(app)
       .post("/api/v1/auth/login")

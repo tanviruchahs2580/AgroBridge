@@ -47,8 +47,13 @@ export async function consumeOtpChallenge(
   });
   if (attempt.count === 0) return "too_many";
   if (challenge.codeHash !== otpHash(challenge.phone, code)) return "invalid";
-  await prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } });
-  return "ok";
+  // Single winner (BE-13): N parallel requests carrying the same correct code
+  // all pass the comparison, so only the one that flips consumedAt may proceed.
+  const consumed = await prisma.otpChallenge.updateMany({
+    where: { id: challenge.id, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+  return consumed.count === 1 ? "ok" : "no_active";
 }
 
 // ── TOTP (RFC 6238): SHA-1, 6 digits, 30 s step, ±1 window ─────────────────

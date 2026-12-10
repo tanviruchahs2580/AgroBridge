@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
-import { totpAt } from "../src/lib/otp.js";
+import { consumeOtpChallenge, totpAt } from "../src/lib/otp.js";
 import { app, registerFarmer, createUserWithRole, requestStepUpCode } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
+import { LOGIN_THROTTLE } from "../src/modules/auth/accountThrottle.js";
 
 /**
  * SEC-04 (FIX-14): the second-factor and step-up re-auth gates.
@@ -135,6 +136,23 @@ describe("SEC-04 — login demands the TOTP code once enrolled", () => {
     expect(badPassword.status).toBe(401);
   });
 
+  it("BE-02: wrong TOTP codes behind a correct password still lock the account", async () => {
+    const admin = await createUserWithRole("ADMIN");
+    const secret = await enrollAndActivate(admin);
+    // Each attempt proves the password; before the fix that cleared the
+    // counter, so the 6-digit factor could be guessed without limit.
+    for (let i = 0; i < LOGIN_THROTTLE.MAX_FAILURES; i++) {
+      const res = await request(app)
+        .post("/api/v1/auth/login")
+        .send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
+      expect(res.status).toBe(401);
+    }
+    const locked = await request(app)
+      .post("/api/v1/auth/login")
+      .send({ phone: admin.phone, password: "Test@1234", totp: totpAt(secret, nowStep()) });
+    expect(locked.status, "even the right code is refused inside the lock window").toBe(429);
+  });
+
   it("the factor persists: a fresh login is challenged again after a successful one", async () => {
     const admin = await createUserWithRole("ADMIN");
     const secret = await enrollAndActivate(admin);
@@ -254,5 +272,17 @@ describe("SEC-04 — account deletion demands a step-up code", () => {
     const stored = await prisma.user.findUniqueOrThrow({ where: { id: f.user.id } });
     expect(stored.status).not.toBe("DISABLED");
     expect(stored.fullName).not.toBe("Deleted User");
+  });
+});
+
+describe("BE-13 — a one-time code has exactly one winner", () => {
+  it("parallel consumers of the same correct step-up code: one ok, the rest no_active", async () => {
+    const f = await registerFarmer();
+    const code = await requestStepUpCode(f.accessToken);
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => consumeOtpChallenge(f.user.id, "STEP_UP", code)),
+    );
+    expect(results.filter((r) => r === "ok")).toHaveLength(1);
+    for (const r of results.filter((x) => x !== "ok")) expect(["no_active", "too_many"]).toContain(r);
   });
 });

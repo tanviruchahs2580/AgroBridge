@@ -315,7 +315,9 @@ paymentsRouter.post(
             returnBaseUrl,
           });
         } catch (e) {
-          throw paymentGatewayUnavailable({ reason: (e as Error).message });
+          // Gateway text stays in our logs, never in the client envelope (BE-15).
+          logger.warn({ refNo: paymentRefNo, err: (e as Error).message }, "payment gateway session failed");
+          throw paymentGatewayUnavailable();
         }
         if (!intent.redirectUrl) throw paymentGatewayUnavailable({ reason: "gateway returned no checkout URL" });
         gatewayRef = intent.providerRef;
@@ -553,7 +555,8 @@ paymentsRouter.get("/:id/status", validate({ params: idParams }), async (req, re
     try {
       verdict = await provider.verifyPayment(payment.providerRef ?? payment.refNo, paymentMetaOf(payment.metaStr));
     } catch (e) {
-      throw paymentGatewayUnavailable({ reason: (e as Error).message });
+      logger.warn({ refNo: payment.refNo, err: (e as Error).message }, "payment gateway verification failed");
+      throw paymentGatewayUnavailable();
     }
 
     // SUCCEEDED verdicts still face the amount cross-check the signed webhook
@@ -802,6 +805,9 @@ paymentsRouter.post(
         category: "CRITICAL",
         titleBn: `ফসলের মূল্য পরিশোধ (${po.poNo})`,
         titleEn: `Crop payment credited (${po.poNo})`,
+        // Bangla body too: the notice is the farmer's receipt and Bangla is the
+        // default UI language (BE-17). Same formatting as other money notices.
+        bodyBn: `৳${(po.netPayablePaisa / 100).toFixed(2)} আপনার AgroBridge ওয়ালেটে জমা হয়েছে।`,
         bodyEn: `৳${(po.netPayablePaisa / 100).toFixed(2)} credited to your AgroBridge wallet.`,
         refType: "PAYMENT",
         refId: result.payment.id,

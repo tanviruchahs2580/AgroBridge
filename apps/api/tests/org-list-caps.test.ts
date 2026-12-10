@@ -67,7 +67,7 @@ describe("organization nested-list caps (F-06)", () => {
   }, 60_000);
 
   it("pins the cap values", () => {
-    expect(ORG_LIST_CAPS).toEqual({ membersPerOrg: 50, farmsPerOrg: 50, plotsPerFarm: 50 });
+    expect(ORG_LIST_CAPS).toEqual({ orgsPerRequest: 200, membersPerOrg: 50, farmsPerOrg: 50, plotsPerFarm: 50 });
   });
 
   it("GET /organizations truncates nested members to membersPerOrg, total count intact", async () => {

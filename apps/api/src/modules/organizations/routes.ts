@@ -19,7 +19,12 @@ organizationsRouter.use(requireAuth);
  * large organisation (hundreds of members, hundreds of farms) returns an
  * arbitrarily large payload from one request.
  */
-export const ORG_LIST_CAPS = { membersPerOrg: 50, farmsPerOrg: 50, plotsPerFarm: 50 } as const;
+export const ORG_LIST_CAPS = { orgsPerRequest: 200, membersPerOrg: 50, farmsPerOrg: 50, plotsPerFarm: 50 } as const;
+
+/** One membership row, or null — never the whole member list to test one user (BE-09). */
+function membershipOf(organizationId: string, userId: string) {
+  return prisma.organizationMember.findFirst({ where: { organizationId, userId } });
+}
 
 /**
  * Organisation membership is a second role axis (ADMIN|MEMBER|VIEWER on the
@@ -87,6 +92,7 @@ organizationsRouter.get("/", requirePermission("org:read"), async (req, res, nex
         _count: { select: { farms: true, members: true } },
       },
       orderBy: { createdAt: "desc" },
+      take: ORG_LIST_CAPS.orgsPerRequest,
     });
     ok(res, orgs);
   } catch (e) {
@@ -98,12 +104,11 @@ organizationsRouter.get("/:id", requirePermission("org:read"), validate({ params
   try {
     const org = await prisma.organization.findUnique({
       where: { id: req.params.id },
-      include: { members: { include: { user: { select: { id: true, fullName: true, role: true } } } } },
+      include: { members: { take: ORG_LIST_CAPS.membersPerOrg, include: { user: { select: { id: true, fullName: true, role: true } } } } },
     });
     if (!org) throw notFound("Organization");
     const isPrivileged = isPlatformAdmin(getAuth(req).role);
-    const isMember = org.members.some((m) => m.userId === getAuth(req).userId);
-    if (!isPrivileged && !isMember) throw forbidden("Not a member of this organization");
+    if (!isPrivileged && !(await membershipOf(org.id, getAuth(req).userId))) throw forbidden("Not a member of this organization");
     ok(res, org);
   } catch (e) {
     next(e);
@@ -118,10 +123,10 @@ const addMemberSchema = z.object({
 organizationsRouter.post("/:id/members", requirePermission("org:manage"), validate({ body: addMemberSchema }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
     const orgId = req.params.id;
-    const org = await prisma.organization.findUnique({ where: { id: orgId }, include: { members: true } });
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { id: true } });
     if (!org) throw notFound("Organization");
     const actor = getAuth(req);
-    const isOrgAdmin = org.members.some((m) => m.userId === actor.userId && m.role === "ADMIN");
+    const isOrgAdmin = (await membershipOf(orgId, actor.userId))?.role === "ADMIN";
     if (!isPlatformAdmin(actor.role) && !isOrgAdmin) throw forbidden("Only org admins may add members");
     const { userId, role } = req.body as z.infer<typeof addMemberSchema>;
     const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -140,10 +145,10 @@ organizationsRouter.post("/:id/members", requirePermission("org:manage"), valida
 organizationsRouter.delete("/:id/members/:userId", requirePermission("org:manage"), validate({ params: z.object({ id: z.string().min(1).max(64), userId: z.string().min(1).max(64) }) }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
     const orgId = req.params.id;
-    const org = await prisma.organization.findUnique({ where: { id: orgId }, include: { members: true } });
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { id: true } });
     if (!org) throw notFound("Organization");
     const actor = getAuth(req);
-    const isOrgAdmin = org.members.some((m) => m.userId === actor.userId && m.role === "ADMIN");
+    const isOrgAdmin = (await membershipOf(orgId, actor.userId))?.role === "ADMIN";
     if (!isPlatformAdmin(actor.role) && !isOrgAdmin) throw forbidden("Only org admins may remove members");
     await prisma.organizationMember.deleteMany({ where: { organizationId: orgId, userId: req.params.userId } });
     await audit({ actorId: actor.userId, action: "ORG_MEMBER_REMOVED", entityType: "Organization", entityId: orgId, meta: { userId: req.params.userId } });
@@ -156,15 +161,15 @@ organizationsRouter.delete("/:id/members/:userId", requirePermission("org:manage
 organizationsRouter.get("/:id/farms", requirePermission("farm:read:org"), validate({ params: z.object({ id: z.string().min(1).max(64) }) }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
     const orgId = req.params.id;
-    const org = await prisma.organization.findUnique({ where: { id: orgId }, include: { members: true } });
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { id: true } });
     if (!org) throw notFound("Organization");
     const isPrivileged = isPlatformAdmin(getAuth(req).role);
-    const isMember = org.members.some((m) => m.userId === getAuth(req).userId);
-    if (!isPrivileged && !isMember) throw forbidden("Not a member");
+    if (!isPrivileged && !(await membershipOf(orgId, getAuth(req).userId))) throw forbidden("Not a member");
     const farms = await prisma.farm.findMany({
       where: { organizationId: orgId },
       include: { plots: { take: ORG_LIST_CAPS.plotsPerFarm } },
       orderBy: { createdAt: "desc" },
+      take: ORG_LIST_CAPS.farmsPerOrg,
     });
     ok(res, farms);
   } catch (e) {

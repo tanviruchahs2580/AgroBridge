@@ -151,6 +151,19 @@ describe("Journey 7 — Service booking lifecycle", () => {
       .set("Authorization", `Bearer ${f.accessToken}`);
     expect(confirm.status).toBe(200);
     expect(confirm.body.data.status).toBe("SUCCEEDED");
+
+    // BE-04: with no booking refund path, the farmer cannot cancel a paid
+    // booking (that would strand the captured money); an admin still can.
+    const farmerCancel = await request(app)
+      .post(`/api/v1/bookings/${created.body.data.id}/status`)
+      .set("Authorization", `Bearer ${f.accessToken}`)
+      .send({ status: "CANCELLED", reason: "changed my mind" });
+    expect(farmerCancel.status).toBe(422);
+    const adminCancel = await request(app)
+      .post(`/api/v1/bookings/${created.body.data.id}/status`)
+      .set("Authorization", `Bearer ${await getAdminToken()}`)
+      .send({ status: "CANCELLED", reason: "support-assisted refund" });
+    expect(adminCancel.status).toBe(200);
   });
 
   async function getAdminToken(): Promise<string> {

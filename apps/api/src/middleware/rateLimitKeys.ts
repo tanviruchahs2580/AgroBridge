@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Request } from "express";
+import jwt from "jsonwebtoken";
+import { env } from "../config/env.js";
+import { readCookie, REFRESH_COOKIE } from "../lib/sessionCookies.js";
 import { normalizeBdPhone } from "../shared/utils/phone.js";
 
 /**
@@ -18,20 +21,31 @@ import { normalizeBdPhone } from "../shared/utils/phone.js";
  *  - a request that names an account (login, refresh) → that account, so one
  *    account's brute-force budget is its own and a NAT neighbour cannot spend it
  *    (`accountOrIpKey`);
- *  - everything else → a hash of the presented credential when there is one,
- *    else the address (`credentialOrIpKey`).
+ *  - everything else → the verified subject of the access token when there is
+ *    one, else the address (`credentialOrIpKey`).
  *
  * Keys are opaque strings and are never the raw secret: the limiter store is not
- * a credential store, so a token contributes only a truncated SHA-256.
+ * a credential store, so a refresh token contributes only a truncated SHA-256.
  */
 
-/** Truncated SHA-256 of the presented bearer token — unforgeable without a real token. */
-function tokenFingerprint(req: Request): string | null {
+/**
+ * The subject of a correctly signed, unexpired access token; null otherwise.
+ * Only a token the server issued may earn its own bucket: keying on the raw
+ * header let any random string open a fresh one, which made the global limit
+ * meaningless for anyone willing to vary the header (BE-01).
+ */
+function verifiedSubject(req: Request): string | null {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
-  const token = header.slice(7).trim();
-  if (token.length < 16) return null;
-  return `t:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
+  try {
+    const payload = jwt.verify(header.slice(7).trim(), env.JWT_ACCESS_SECRET, {
+      issuer: "agrobridge",
+      algorithms: ["HS256"],
+    }) as { sub?: unknown };
+    return typeof payload.sub === "string" && payload.sub ? `u:${payload.sub}` : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -76,18 +90,18 @@ export function accountOrIpKey(req: Request): string {
  */
 export function refreshKey(req: Request): string {
   const raw = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
-  if (typeof raw === "string" && raw.length >= 10) {
-    return `rt:${createHash("sha256").update(raw).digest("hex").slice(0, 32)}`;
+  // The cookie transport carries the same token outside the body (BE-11).
+  const token = typeof raw === "string" && raw.length >= 10 ? raw : readCookie(req, REFRESH_COOKIE);
+  if (token && token.length >= 10) {
+    return `rt:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
   }
   return `ip:${req.ip ?? "unknown"}`;
 }
 
 /**
- * Global limiter: a signed-in caller is accounted per credential, an anonymous
- * one per address. The credential is hashed, so a forged header cannot mint
- * arbitrary buckets — an attacker must present a token that login itself had to
- * issue under its own limits.
+ * Global limiter: a signed-in caller is accounted per user, anyone else —
+ * including a forged or expired token — per address.
  */
 export function credentialOrIpKey(req: Request): string {
-  return tokenFingerprint(req) ?? `ip:${req.ip ?? "unknown"}`;
+  return verifiedSubject(req) ?? `ip:${req.ip ?? "unknown"}`;
 }

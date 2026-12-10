@@ -269,6 +269,12 @@ export class SSLCommerzProvider implements PaymentProvider {
     if (valId) {
       const verdict = await this.validateOrder(valId);
       if (verdict.status === "VALID" || verdict.status === "VALIDATED") {
+        // Same gate as the webhook (BE-05): a risk-flagged, foreign-currency or
+        // mismatched-tran VALID stays PENDING for review instead of settling.
+        if (verdict.riskLevel === 1 || verdict.currency.toUpperCase() !== "BDT" || verdict.tranId !== providerRef) {
+          logger.warn({ orderNo: providerRef, riskLevel: verdict.riskLevel }, "SSLCom VALID verdict held for review — not settled automatically");
+          return { status: "PENDING" };
+        }
         return { status: "SUCCEEDED", amountPaisa: verdict.amountPaisa };
       }
       if (verdict.status === "INVALID") {
@@ -298,6 +304,14 @@ export class SSLCommerzProvider implements PaymentProvider {
           const amountPaisa = gatewayAmountToPaisa(j.amount);
           if (amountPaisa === undefined) {
             logger.warn({ orderNo: providerRef }, "SSLCom transaction query returned success without a usable amount — staying PENDING");
+            return { status: "PENDING" };
+          }
+          // Settle only on a BDT, not-risk-flagged answer; a response without
+          // those fields stays PENDING and the signed webhook decides (BE-05).
+          const currency = typeof j.currency === "string" ? j.currency.toUpperCase() : "";
+          const riskFlagged = j.risk_level === 1 || j.risk_level === "1";
+          if (currency !== "BDT" || riskFlagged) {
+            logger.warn({ orderNo: providerRef }, "SSLCom transaction query success held — currency or risk not confirmed");
             return { status: "PENDING" };
           }
           return { status: "SUCCEEDED", amountPaisa };

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
-import { clearWeatherCache, getCachedWeather, setCachedWeather, weatherCacheKey, type CachedWeatherPayload } from "../src/modules/weather/cache.js";
+import { clearWeatherCache, getCachedWeather, setCachedWeather, weatherCacheKey, weatherCacheSize, WEATHER_CACHE_MAX_ENTRIES, type CachedWeatherPayload } from "../src/modules/weather/cache.js";
 import { MockWeatherProvider } from "../src/providers/weather/mock.js";
 import { env } from "../src/config/env.js";
 
@@ -126,5 +126,22 @@ describe("weather cache — module unit behaviour (TTL edge cases)", () => {
     clearWeatherCache();
     setCachedWeather(5, 6, payloadAt(Date.now()));
     expect(getCachedWeather(5, 6)).not.toBeNull();
+  });
+});
+
+describe("weather cache is bounded (BE-07)", () => {
+  it("evicts the oldest location once the cap is reached, and a re-write refreshes recency", () => {
+    clearWeatherCache();
+    const now = Date.now();
+    setCachedWeather(0, 0, payloadAt(now), 600); // oldest
+    setCachedWeather(0.01, 0, payloadAt(now), 600); // second oldest
+    for (let i = 2; i < WEATHER_CACHE_MAX_ENTRIES; i++) setCachedWeather(i / 100, 1, payloadAt(now), 600);
+    setCachedWeather(0, 0, payloadAt(now), 600); // touch: (0,0) becomes newest
+    expect(weatherCacheSize()).toBe(WEATHER_CACHE_MAX_ENTRIES);
+    setCachedWeather(89, 179, payloadAt(now), 600); // one over the cap
+    expect(weatherCacheSize()).toBe(WEATHER_CACHE_MAX_ENTRIES);
+    expect(getCachedWeather(0.01, 0, now, 600), "the oldest untouched entry is evicted").toBeNull();
+    expect(getCachedWeather(0, 0, now, 600), "the re-written entry survives").not.toBeNull();
+    clearWeatherCache();
   });
 });

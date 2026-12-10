@@ -30,6 +30,14 @@ export interface CachedWeatherPayload {
 
 const entries = new Map<string, CachedWeatherPayload>();
 
+/**
+ * Upper bound on cached locations (BE-07). Bangladesh at 0.01° is roughly 40k
+ * cells; 5k comfortably covers real farm density, and the cap stops a caller
+ * walking coordinates from growing the map without limit. Map iteration is
+ * insertion order, so the first key is always the oldest write.
+ */
+export const WEATHER_CACHE_MAX_ENTRIES = 5_000;
+
 export function weatherCacheKey(lat: number, lng: number): string {
   return `${lat.toFixed(2)},${lng.toFixed(2)}`;
 }
@@ -65,7 +73,19 @@ export function setCachedWeather(
   ttlSeconds: number = env.WEATHER_CACHE_TTL_SECONDS,
 ): void {
   if (ttlSeconds <= 0) return;
-  entries.set(weatherCacheKey(lat, lng), payload);
+  const key = weatherCacheKey(lat, lng);
+  entries.delete(key); // re-insert moves the key to the newest position
+  entries.set(key, payload);
+  while (entries.size > WEATHER_CACHE_MAX_ENTRIES) {
+    const oldest = entries.keys().next().value;
+    if (oldest === undefined) break;
+    entries.delete(oldest);
+  }
+}
+
+/** Test helper: number of cached locations. */
+export function weatherCacheSize(): number {
+  return entries.size;
 }
 
 /** Test helper: drop every entry (and any in-flight load) so tests start clean. */

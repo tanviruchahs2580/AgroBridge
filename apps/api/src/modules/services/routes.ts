@@ -295,6 +295,12 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     if (status === "CANCELLED" && booking.status === "IN_PROGRESS" && !isAdmin && role !== "SERVICE_PROVIDER") {
       throw forbidden("Work is in progress; only the provider or an admin can cancel now");
     }
+    // There is no booking refund path yet, so a paid booking cancelled by its
+    // parties would strand the captured money (BE-04). Support cancels it, and
+    // refunds it, from the admin side.
+    if (status === "CANCELLED" && booking.paymentStatus === "PAID" && !isAdmin) {
+      throw unprocessable("This booking is paid. Contact support to cancel it so the payment can be refunded.");
+    }
 
     // Write only the fields belonging to the transition — never null out
     // history (completedAt / cancelReason) as a side effect of moving on.
@@ -302,9 +308,10 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     // two racing transitions cannot both apply — the loser updates 0 rows.
     const updated = await prisma.$transaction(async (tx) => {
       // Cancelling voids a live payment intent for this booking first: the buyer
-      // may still be on the gateway's checkout page, and the void and the
-      // gateway's PENDING->SUCCEEDED claim are mutually exclusive on the same
-      // row, so a payment that already settled keeps the cancel from applying.
+      // may still be on the gateway's checkout page. The void and the gateway's
+      // PENDING->SUCCEEDED claim are mutually exclusive on the payment row, and
+      // the claim below also pins paymentStatus, so a settlement that lands
+      // between the read above and this write makes the cancel lose.
       if (status === "CANCELLED") {
         await voidPendingIntents(tx, {
           purposeType: "BOOKING",
@@ -314,7 +321,7 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
         });
       }
       const claimed = await tx.booking.updateMany({
-        where: { id: booking.id, status: booking.status },
+        where: { id: booking.id, status: booking.status, paymentStatus: booking.paymentStatus },
         data:
           status === "CANCELLED"
             ? { status, cancelReason: reason ?? null }

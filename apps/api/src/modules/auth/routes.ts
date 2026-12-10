@@ -339,7 +339,6 @@ authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (
       await recordLoginFailure(throttleKey);
       throw invalidCredentials();
     }
-    await clearLoginFailures(throttleKey);
 
     // SEC-04: TOTP for the administrator tier. Demanded only AFTER the password
     // has proven possession — a wrong-password attempt never learns whether
@@ -366,6 +365,10 @@ authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (
         throw e;
       }
     }
+    // Only a complete login (password and, where enrolled, TOTP) resets the
+    // counter; clearing it on the password alone re-armed an unlimited TOTP
+    // guessing budget with every correct-password attempt (BE-02).
+    await clearLoginFailures(throttleKey);
 
     // Transparent cost upgrade (F-02 option c): a hash stored at a cheaper
     // factor than this environment uses is re-hashed at the current one, so an
@@ -670,10 +673,15 @@ authRouter.post("/otp/verify", requireAuth, otpVerifyLimiter, validate({ body: z
       throw unprocessable("Incorrect verification code");
     }
 
-    await prisma.$transaction([
-      prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } }),
-      prisma.user.update({ where: { id: getAuth(req).userId }, data: { phoneVerified: true } }),
-    ]);
+    // Single winner (BE-13): only the request that flips consumedAt applies.
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.otpChallenge.updateMany({
+        where: { id: challenge.id, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) throw unprocessable("No active verification code. Please request a new one.");
+      await tx.user.update({ where: { id: getAuth(req).userId }, data: { phoneVerified: true } });
+    });
     await audit({ actorId: getAuth(req).userId, action: "PHONE_VERIFIED", entityType: "User", entityId: getAuth(req).userId });
     ok(res, { phoneVerified: true });
   } catch (e) {
@@ -741,11 +749,17 @@ authRouter.post(
       }
 
       const passwordHash = await bcryptHash(newPassword);
-      await prisma.$transaction([
-        prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } }),
-        prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
-        prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
-      ]);
+      // Single winner (BE-13): two parallel resets with one code must not both
+      // set a password; the loser sees the code as spent.
+      await prisma.$transaction(async (tx) => {
+        const consumed = await tx.otpChallenge.updateMany({
+          where: { id: challenge.id, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+        if (consumed.count !== 1) throw otpExpired();
+        await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+        await tx.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      });
       await clearLoginFailures(phone);
       await audit({ actorId: user.id, action: "PASSWORD_RESET", entityType: "User", entityId: user.id, ip: req.ip });
       // The reset revoked every refresh token — the browser's session cookies
@@ -923,6 +937,18 @@ authRouter.delete(
         where: { userId, status: { in: ["PENDING", "CONFIRMED", "SHIPPED"] } },
       });
       if (inFlightOrder) throw unprocessable("Resolve or cancel your pending orders before deleting your account");
+
+      // The same rule for the other money-carrying lifecycles (BE-12): a live
+      // booking, or a procurement offer not yet paid out or closed, would
+      // otherwise settle onto an anonymised account that can never withdraw.
+      const liveBooking = await tx.booking.findFirst({
+        where: { userId, status: { in: ["REQUESTED", "ASSIGNED", "IN_PROGRESS"] } },
+      });
+      if (liveBooking) throw unprocessable("Complete or cancel your service bookings before deleting your account");
+      const liveProcurement = await tx.procurementOrder.findFirst({
+        where: { userId, status: { in: ["SUBMITTED", "QC", "PURCHASE_ORDER", "COLLECTED"] } },
+      });
+      if (liveProcurement) throw unprocessable("Wait for your crop sales to be paid out or closed before deleting your account");
 
       const pending = await tx.withdrawal.findFirst({
         where: { userId, status: { in: ["PENDING", "APPROVED"] } },

@@ -93,13 +93,38 @@ describe("SSLCommerz adapter key discipline", () => {
   it("verifyPayment falls back to the query API with orderNo = our refNo (never the val_id)", async () => {
     fetchMock
       .mockResolvedValueOnce(new Response("gateway down", { status: 502 })) // validator unreachable
-      .mockResolvedValueOnce(jsonResponse({ status: "VALID", amount: "99.50" }));
+      .mockResolvedValueOnce(jsonResponse({ status: "VALID", amount: "99.50", currency: "BDT", risk_level: "0" }));
     const provider = new SSLCommerzProvider();
     const verdict = await provider.verifyPayment("PAY-REF-3", { valId: "VAL-3" });
     expect(verdict).toEqual({ status: "SUCCEEDED", amountPaisa: 9950 });
     const sent = lastCallBody();
     expect(sent.get("orderNo")).toBe("PAY-REF-3");
     expect(String(fetchMock.mock.calls.at(-1)![0])).toContain("/lp/txn/query");
+  });
+
+  // BE-05: the poll and return paths used to settle what the webhook refuses.
+  it("a query-API success without a confirmed BDT currency, or risk-flagged, stays PENDING", async () => {
+    const provider = new SSLCommerzProvider();
+    fetchMock
+      .mockResolvedValueOnce(new Response("gateway down", { status: 502 }))
+      .mockResolvedValueOnce(jsonResponse({ status: "VALID", amount: "99.50" }));
+    expect(await provider.verifyPayment("PAY-REF-6", { valId: "VAL-6" })).toEqual({ status: "PENDING" });
+    fetchMock
+      .mockResolvedValueOnce(new Response("gateway down", { status: 502 }))
+      .mockResolvedValueOnce(jsonResponse({ status: "VALID", amount: "99.50", currency: "BDT", risk_level: "1" }));
+    expect(await provider.verifyPayment("PAY-REF-7", { valId: "VAL-7" })).toEqual({ status: "PENDING" });
+  });
+
+  it("a validator VALID that is risk-flagged, foreign-currency or for another tran_id is held, not settled", async () => {
+    const provider = new SSLCommerzProvider();
+    for (const body of [
+      { status: "VALID", amount: "10.00", tran_id: "PAY-REF-8", currency: "BDT", risk_level: 1 },
+      { status: "VALID", amount: "10.00", tran_id: "PAY-REF-8", currency: "USD", risk_level: 0 },
+      { status: "VALID", amount: "10.00", tran_id: "PAY-OTHER", currency: "BDT", risk_level: 0 },
+    ]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(body));
+      expect(await provider.verifyPayment("PAY-REF-8", { valId: "VAL-8" })).toEqual({ status: "PENDING" });
+    }
   });
 
   it("a success verdict without a usable amount stays PENDING instead of confirming 0 paisa", async () => {

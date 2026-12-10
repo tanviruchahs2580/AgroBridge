@@ -89,6 +89,14 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   if (errType === "entity.too.large") {
     return fail(res, 413, "PAYLOAD_TOO_LARGE", "Request payload exceeds the allowed limit", undefined, reference);
   }
+  // Other body-parser client faults (parameters.too.many 413, unsupported
+  // charset or encoding 415, request.aborted 400) are the caller's, not ours:
+  // answer with their own status and log at info rather than as a 500 (BE-16).
+  const httpErr = err as { status?: unknown; expose?: unknown };
+  if (typeof httpErr?.status === "number" && httpErr.status >= 400 && httpErr.status < 500 && httpErr.expose === true) {
+    logger.info({ requestId, method: req.method, path: req.path, reference, type: errType, status: httpErr.status }, "client request error");
+    return fail(res, httpErr.status, "BAD_REQUEST", "The request could not be processed", undefined, reference);
+  }
 
   logger.error(
     { requestId, method: req.method, path: req.path, reference, err: anyErr?.message, stack: anyErr instanceof Error ? anyErr.stack : undefined },

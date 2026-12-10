@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
-import { accountOrIpKey, credentialOrIpKey, userOrIpKey } from "../src/middleware/rateLimitKeys.js";
+import { accountOrIpKey, credentialOrIpKey, refreshKey, userOrIpKey } from "../src/middleware/rateLimitKeys.js";
+import { signAccessToken } from "../src/middleware/auth.js";
 
 /**
  * F-03 / F-04 from the 10k-concurrency audit.
@@ -33,15 +34,28 @@ describe("rate-limit keys", () => {
     expect(accountOrIpKey(asReq({ ip: "9.9.9.9" }))).toBe("ip:9.9.9.9");
   });
 
-  it("separates credentials, never stores one verbatim, and falls back to the address", () => {
-    const a = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${"a".repeat(40)}` }, ip: "5.5.5.5" }));
-    const b = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${"b".repeat(40)}` }, ip: "5.5.5.5" }));
-    expect(a).not.toBe(b);
-    expect(a.startsWith("t:")).toBe(true);
-    // The limiter store must never hold a usable token.
-    expect(a).not.toContain("aaaa");
+  it("gives a bucket only to a token the server signed; anything else is the address", () => {
+    const signed = signAccessToken("user_abc", "FARMER");
+    expect(credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${signed}` }, ip: "5.5.5.5" }))).toBe("u:user_abc");
+    // BE-01: random strings used to mint a fresh bucket each; now they share the address's.
+    const forgedA = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${"a".repeat(40)}` }, ip: "5.5.5.5" }));
+    const forgedB = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${"b".repeat(40)}` }, ip: "5.5.5.5" }));
+    expect(forgedA).toBe("ip:5.5.5.5");
+    expect(forgedB).toBe("ip:5.5.5.5");
+    // A token signed with another secret is forged, whatever its claims say.
+    const tampered = `${signed.slice(0, -4)}AAAA`;
+    expect(credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${tampered}` }, ip: "5.5.5.5" }))).toBe("ip:5.5.5.5");
     expect(credentialOrIpKey(asReq({ headers: {}, ip: "5.5.5.5" }))).toBe("ip:5.5.5.5");
-    expect(credentialOrIpKey(asReq({ headers: { authorization: "Bearer short" }, ip: "5.5.5.5" }))).toBe("ip:5.5.5.5");
+  });
+
+  it("keys refresh on the presented token from the body or the cookie, never verbatim", () => {
+    const token = "r".repeat(48);
+    const fromBody = refreshKey(asReq({ body: { refreshToken: token }, headers: {}, ip: "6.6.6.6" }));
+    const fromCookie = refreshKey(asReq({ body: {}, headers: { cookie: `ab_rt=${token}` }, ip: "6.6.6.6" }));
+    expect(fromBody.startsWith("rt:")).toBe(true);
+    expect(fromCookie).toBe(fromBody);
+    expect(fromBody).not.toContain("rrrr");
+    expect(refreshKey(asReq({ body: {}, headers: {}, ip: "6.6.6.6" }))).toBe("ip:6.6.6.6");
   });
 
   it("uses the authenticated principal when the request has one", () => {

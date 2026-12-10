@@ -56,7 +56,7 @@ describe("farm nested-list caps (ARC-15/API-05)", () => {
   }, 60_000);
 
   it("pins the cap values", () => {
-    expect(FARM_LIST_CAPS).toEqual({ plotsPerFarm: 50, cropCyclesPerPlot: 50, eventsPerRequest: 100 });
+    expect(FARM_LIST_CAPS).toEqual({ farmsPerRequest: 200, plotsPerFarm: 50, cropCyclesPerPlot: 50, eventsPerRequest: 100 });
   });
 
   it("GET /farms returns exactly plotsPerFarm plots and cropCyclesPerPlot cycles, not the farm's history", async () => {

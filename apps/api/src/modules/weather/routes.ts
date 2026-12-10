@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import rateLimit from "express-rate-limit";
 import { getWeatherProvider, deriveAgriRisks } from "../../providers/weather/index.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
@@ -7,9 +8,34 @@ import { ok } from "../../middleware/context.js";
 import { getOrLoadWeather } from "./cache.js";
 import { weatherProviderUnavailable, weatherProviderOverloaded } from "../../shared/errors/index.js";
 import { ResilienceError } from "../../providers/resilience.js";
+import { logger } from "../../lib/logger.js";
+import { env } from "../../config/env.js";
+import { createRedisStore } from "../../lib/rateLimitRedis.js";
+import { userOrIpKey } from "../../middleware/rateLimitKeys.js";
+import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 
 export const weatherRouter = Router();
 weatherRouter.use(requireAuth);
+
+/**
+ * Per-user budget on a paid upstream (BE-07). The cache absorbs repeat views;
+ * this bounds a caller who varies coordinates to force provider calls. 300 an
+ * hour is far above any farmer's real use (a few farms, a few visits a day).
+ */
+const WEATHER_LIMIT_PER_HOUR = 300;
+const weatherStore = env.REDIS_URL ? createRedisStore(env.REDIS_URL, 60 * 60 * 1000, "weather") : undefined;
+weatherRouter.use(
+  rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: WEATHER_LIMIT_PER_HOUR,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: userOrIpKey,
+    store: weatherStore,
+    message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many weather requests. Please try again later." } },
+    handler: rateLimitHandler,
+  }),
+);
 
 weatherRouter.get(
   "/",
@@ -62,7 +88,8 @@ weatherRouter.get(
       if (e instanceof ResilienceError) {
         next(weatherProviderOverloaded({ code: e.code }));
       } else {
-        next(weatherProviderUnavailable({ reason: (e as Error).message?.slice(0, 120) }));
+        logger.warn({ err: (e as Error).message?.slice(0, 200) }, "weather provider failed");
+        next(weatherProviderUnavailable());
       }
     }
   }

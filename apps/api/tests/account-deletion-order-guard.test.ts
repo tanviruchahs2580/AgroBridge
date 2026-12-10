@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
-import { app, registerFarmer, getAdmin, requestStepUpCode } from "./helpers.js";
+import { app, registerFarmer, getAdmin, requestStepUpCode, createFarmWithCrop } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
 
 /**
@@ -133,5 +133,36 @@ describe("CMP-01 — account deletion vs the order lifecycle", () => {
       .set("Authorization", `Bearer ${f.accessToken}`)
       .send({ otp: await requestStepUpCode(f.accessToken) });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("BE-12 — account deletion vs bookings and crop sales", () => {
+  it("blocks while a service booking is live, and allows it once the booking is closed", async () => {
+    const f = await registerFarmer();
+    const farm = await createFarmWithCrop(f.accessToken);
+    const services = await request(app).get("/api/v1/services").set("Authorization", `Bearer ${f.accessToken}`);
+    const created = await request(app)
+      .post("/api/v1/bookings")
+      .set("Authorization", `Bearer ${f.accessToken}`)
+      .send({ farmId: farm.farmId, serviceId: services.body.data[0].id, scheduledFor: new Date(Date.now() + 86_400_000).toISOString(), areaBigha: 1 });
+    expect(created.status).toBe(201);
+
+    const blocked = await request(app)
+      .delete("/api/v1/auth/me")
+      .set("Authorization", `Bearer ${f.accessToken}`)
+      .send({ otp: await requestStepUpCode(f.accessToken) });
+    expect(blocked.status).toBe(422);
+    expect(blocked.body.error.message).toMatch(/booking/i);
+
+    const cancel = await request(app)
+      .post(`/api/v1/bookings/${created.body.data.id}/status`)
+      .set("Authorization", `Bearer ${f.accessToken}`)
+      .send({ status: "CANCELLED" });
+    expect(cancel.status).toBe(200);
+    const allowed = await request(app)
+      .delete("/api/v1/auth/me")
+      .set("Authorization", `Bearer ${f.accessToken}`)
+      .send({ otp: await requestStepUpCode(f.accessToken) });
+    expect(allowed.status).toBe(200);
   });
 });

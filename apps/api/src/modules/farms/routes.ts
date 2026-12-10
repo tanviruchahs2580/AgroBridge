@@ -20,7 +20,7 @@ export const farmsRouter = Router();
  * unbounded, so a farm with thousands of plots (or a plot with years of
  * cycles) could return an arbitrarily large body from one request.
  */
-export const FARM_LIST_CAPS = { plotsPerFarm: 50, cropCyclesPerPlot: 50, eventsPerRequest: 100 } as const;
+export const FARM_LIST_CAPS = { farmsPerRequest: 200, plotsPerFarm: 50, cropCyclesPerPlot: 50, eventsPerRequest: 100 } as const;
 
 farmsRouter.use(requireAuth);
 
@@ -114,6 +114,9 @@ farmsRouter.get("/", async (req: import("express").Request, res: import("express
         organization: { select: { id: true, name: true, type: true } },
       },
       orderBy: { createdAt: "desc" },
+      // Top-level bound too (BE-09): an org-wide view can span thousands of
+      // farms, each carrying its nested plots and cycles.
+      take: FARM_LIST_CAPS.farmsPerRequest,
     });
     ok(res, farms);
   } catch (e) {
