@@ -31,3 +31,16 @@ export function dhakaMonthStart(now: Date = new Date()): Date {
 export function dhakaDateLabel(when: Date, locale: "bn-BD" | "en-GB" = "en-GB"): string {
   return new Intl.DateTimeFormat(locale, { timeZone: "Asia/Dhaka", dateStyle: "medium" }).format(when);
 }
+
+/**
+ * Start of the current calendar day in Asia/Dhaka, as a UTC instant. Same
+ * arithmetic as `dhakaMonthStart`: Dhaka is UTC+6 with no DST, so 00:00 Dhaka
+ * is 18:00Z on the previous UTC day.
+ */
+export function dhakaDayStart(now: Date = new Date()): Date {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+  const day = Number(parts.find((p) => p.type === "day")?.value);
+  return new Date(Date.UTC(year, month - 1, day) - 6 * 60 * 60 * 1000);
+}

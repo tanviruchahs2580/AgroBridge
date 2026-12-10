@@ -257,20 +257,29 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     // SERVICE_PROVIDER stays limited to the bookings assigned to it, and any
     // other caller stays limited to its own rows.
     const isAdmin = hasPermission(role, "bookings:manage:any");
+    const actorId = getAuth(req).userId;
     let scope: Record<string, unknown>;
+    let providerIds: string[] = [];
     if (isAdmin) {
       scope = {};
     } else if (hasPermission(role, "bookings:manage:own")) {
-      const provider = await prisma.serviceProvider.findFirst({ where: { userId: getAuth(req).userId }, select: { id: true } });
-      if (!provider) throw notFound("Provider profile");
-      scope = { providerId: provider.id };
+      // ServiceProvider is one row per service, so one account can hold several
+      // profiles; `findFirst` picked one in unspecified order and 404'd bookings
+      // assigned to the others (BE-10). A provider can also book a service as a
+      // customer, and that booking is theirs as the buyer.
+      const profiles = await prisma.serviceProvider.findMany({ where: { userId: actorId }, select: { id: true } });
+      providerIds = profiles.map((p) => p.id);
+      scope = { OR: [{ providerId: { in: providerIds } }, { userId: actorId }] };
     } else {
-      scope = { userId: getAuth(req).userId };
+      scope = { userId: actorId };
     }
     const booking = await prisma.booking.findFirst({
       where: { id: req.params.id, ...scope },
     });
     if (!booking) throw notFound("Booking");
+    // Provider rights apply only to a booking assigned to one of the caller's
+    // profiles, never to one the caller placed as a customer.
+    const actingAsProvider = booking.providerId !== null && providerIds.includes(booking.providerId);
 
     const { status, reason } = req.body as { status: string; reason?: string };
 
@@ -289,10 +298,10 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     if (!allowed[booking.status]?.includes(status)) {
       throw unprocessable(`Cannot transition booking from ${booking.status} to ${status}`);
     }
-    if (role !== "SERVICE_PROVIDER" && !isAdmin && status !== "CANCELLED") {
+    if (!actingAsProvider && !isAdmin && status !== "CANCELLED") {
       throw forbidden("Only the assigned provider can progress a booking");
     }
-    if (status === "CANCELLED" && booking.status === "IN_PROGRESS" && !isAdmin && role !== "SERVICE_PROVIDER") {
+    if (status === "CANCELLED" && booking.status === "IN_PROGRESS" && !isAdmin && !actingAsProvider) {
       throw forbidden("Work is in progress; only the provider or an admin can cancel now");
     }
     // There is no booking refund path yet, so a paid booking cancelled by its

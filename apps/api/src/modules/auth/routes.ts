@@ -535,7 +535,13 @@ authRouter.patch("/me", requireAuth, validate({ body: profileSchema }), async (r
       where: { id: getAuth(req).userId },
       data: {
         ...userFields,
-        farmerProfile: district || upazila || address ? { update: { district, upazila, address } } : undefined,
+        // Upsert, not update: staff accounts created without registration have no
+        // profile row, and a nested update on a missing row failed the whole
+        // save (same upsert the membership purchase already uses).
+        farmerProfile:
+          district || upazila || address
+            ? { upsert: { create: { district, upazila, address }, update: { district, upazila, address } } }
+            : undefined,
       },
       select: { id: true, fullName: true, email: true, langPref: true, role: true, farmerProfile: true },
     });

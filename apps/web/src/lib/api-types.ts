@@ -722,7 +722,10 @@ export type AdminAuditLogsData = Paged<AuditLogEntry>;
 export interface AdminAnalyticsSummary {
   windowDays: number;
   events: { name: string; count: number }[];
+  /** Days in the last seven (Asia/Dhaka calendar) with at least one signed-in event. */
   activeDaysSample: number;
+  /** Distinct signed-in users per Asia/Dhaka day, oldest first, seven entries. */
+  dailyActiveUsers: { day: string; users: number }[];
 }
 
 export interface AdminWithdrawalItem extends Withdrawal {

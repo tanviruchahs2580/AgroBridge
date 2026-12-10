@@ -11,6 +11,7 @@ import { notify } from "../../providers/notification/service.js";
 import { assertNotSelfDealing } from "../../lib/separationOfDuties.js";
 import { getAuth } from "../../shared/auth-context.js";
 import { ciContains } from "../../shared/utils/ciContains.js";
+import { dhakaDayStart } from "../../shared/utils/dhakaMonth.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -375,6 +376,10 @@ adminRouter.post(
 
 // ---- Analytics summary ----
 
+const DAY_MS = 86_400_000;
+const ACTIVE_USER_DAYS = 7;
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+
 adminRouter.get("/analytics/summary", requirePermission("admin:metrics"), async (req, res, next) => {
   try {
     // `|| 30` belongs there: without it a non-numeric ?days=abc made the clamp
@@ -384,24 +389,43 @@ adminRouter.get("/analytics/summary", requirePermission("admin:metrics"), async 
     const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
     const since = new Date(Date.now() - days * 86_400_000);
 
-    const [byName, dau] = await Promise.all([
+    // Daily active users: one GROUP BY userId per Asia/Dhaka day, so each query
+    // returns one row per distinct user (bounded by DAU), never one row per
+    // event (BE-08: grouping by the millisecond `createdAt` did exactly that).
+    const today = dhakaDayStart();
+    const dayStarts = Array.from(
+      { length: ACTIVE_USER_DAYS },
+      (_, i) => new Date(today.getTime() - (ACTIVE_USER_DAYS - 1 - i) * DAY_MS),
+    );
+
+    const [byName, perDay] = await Promise.all([
       prisma.analyticsEvent.groupBy({
         by: ["name"],
         where: { createdAt: { gte: since } },
         _count: { _all: true },
         orderBy: { _count: { name: "desc" } },
       }),
-      prisma.analyticsEvent.groupBy({
-        by: ["createdAt"],
-        where: { createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) }, userId: { not: null } },
-        _count: { _all: true },
-      }),
+      Promise.all(
+        dayStarts.map((start) =>
+          prisma.analyticsEvent.groupBy({
+            by: ["userId"],
+            where: { createdAt: { gte: start, lt: new Date(start.getTime() + DAY_MS) }, userId: { not: null } },
+          }),
+        ),
+      ),
     ]);
+    const dailyActiveUsers = dayStarts.map((start, i) => ({
+      // `start` is 00:00 Dhaka (18:00Z); shifting by +6 h reads the Dhaka date.
+      day: new Date(start.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 10),
+      users: perDay[i]?.length ?? 0,
+    }));
 
-ok(res, {
+    ok(res, {
       windowDays: days,
       events: byName.map((b: { name: string; _count: { _all: number } }) => ({ name: b.name, count: b._count._all })),
-      activeDaysSample: dau.length,
+      // Days in the last seven (Dhaka calendar) with at least one signed-in event.
+      activeDaysSample: dailyActiveUsers.filter((d) => d.users > 0).length,
+      dailyActiveUsers,
     });
   } catch (e) {
     next(e);

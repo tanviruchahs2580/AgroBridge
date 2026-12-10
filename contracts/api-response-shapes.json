@@ -1,6 +1,9 @@
 {
   "admin/analytics/summary": [
     "activeDaysSample: number",
+    "dailyActiveUsers[]: object",
+    "dailyActiveUsers[].day: string",
+    "dailyActiveUsers[].users: number",
     "events[]: object",
     "events[].count: number",
     "events[].name: string",
