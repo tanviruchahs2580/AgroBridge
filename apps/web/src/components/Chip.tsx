@@ -30,7 +30,7 @@ export function Chip({
     >
       {children}
       {count !== undefined && count !== null && (
-        <span className={`text-xs tabular-nums ${selected ? "text-white/85" : "text-stone-500"}`}>{count}</span>
+        <span className={`text-xs tabular-nums ${selected ? "text-white" : "text-stone-500"}`}>{count}</span>
       )}
     </button>
   );

@@ -194,8 +194,9 @@ describe("features/orders — an unpaid order has a way forward", () => {
     ];
     mount(<MyOrders />);
 
-    // PENDING is payable but not cancellable; another buyer's order is neither.
-    expect(buttons(dict.payNow.bn)).toHaveLength(2);
+    // Only CONFIRMED + UNPAID is payable: settlement refuses anything else, so
+    // a PENDING order offers neither; another buyer's order is neither too.
+    expect(buttons(dict.payNow.bn)).toHaveLength(1);
     expect(buttons(dict.cancelOrder.bn)).toHaveLength(1);
   });
 

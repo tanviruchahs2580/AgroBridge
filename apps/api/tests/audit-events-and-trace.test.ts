@@ -29,9 +29,22 @@ describe("audit events", () => {
   it("payment intent creation writes a PAYMENT_INTENT_CREATED audit row", async () => {
     const f = await registerFarmer();
     const auth = { Authorization: `Bearer ${f.accessToken}` };
-    const products = await request(app).get("/api/v1/products?pageSize=1").set(auth);
-    const productId = products.body.data.items[0].id as string;
-    await request(app).post("/api/v1/cart/items").set(auth).send({ productId, qty: 1 });
+    // Its own product: "the newest product in the catalogue" is whatever an
+    // earlier suite left behind (possibly out of stock), which made this test
+    // order-dependent.
+    const admin = await getAdmin();
+    const created = await request(app).post("/api/v1/products").set("Authorization", `Bearer ${admin.accessToken}`).send({
+      sku: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: "Audit trace item",
+      category: "EQUIPMENT",
+      unit: "PCS",
+      pricePaisa: 4_000,
+      stockQty: 5,
+    });
+    expect(created.status).toBe(201);
+    const productId = created.body.data.id as string;
+    const added = await request(app).post("/api/v1/cart/items").set(auth).send({ productId, qty: 1 });
+    expect(added.status).toBe(201);
     const checkout = await request(app).post("/api/v1/orders/checkout").set(auth).send({
       shippingName: f.user.fullName ?? "Buyer",
       shippingPhone: f.phone,

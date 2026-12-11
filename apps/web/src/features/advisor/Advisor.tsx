@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { uuid } from "../../lib/uuid";
 import { api, apiBlob } from "../../lib/api";
 import type { AdvisoryAnswer, AdvisoryFeedback, AdvisoryHistoryItem, DiseaseCase, KbSourceRef } from "../../lib/api-types";
@@ -7,7 +7,7 @@ import { invalidate, useResource } from "../../lib/useResource";
 import { useSession } from "../../lib/session";
 import { t } from "../../lib/i18n";
 import type { DictKey } from "../../lib/i18n";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatNumber } from "../../lib/format";
 import { mapError } from "../../lib/errors-ui";
 import { track } from "../../lib/analytics";
 import { Bot, Camera, CloudSun, Eye, FlaskConical, Info, SendHorizontal, Sprout, Stethoscope } from "lucide-react";
@@ -68,6 +68,14 @@ export default function Advisor() {
     const prompt = (location.state as { prompt?: unknown } | null)?.prompt;
     return typeof prompt === "string" ? prompt.slice(0, 1000) : "";
   });
+  // The hand-over is single-use: drop it from history once read, so a reload or
+  // Back does not refill a composer the farmer already sent or cleared.
+  const navigate = useNavigate();
+  useEffect(() => {
+    if ((location.state as { prompt?: unknown } | null)?.prompt !== undefined) {
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, location.search, location.hash, navigate]);
   const [chat, setChat] = useState<{
     /** Stable key: array-index keys break if the transcript ever reorders. */
     id: string;
@@ -457,7 +465,7 @@ export default function Advisor() {
             </ul>
             {cases.length > 5 && (
               <Button variant="ghost" size="sm" className="mt-1" onClick={() => setShowAllCases((v) => !v)}>
-                {showAllCases ? t("showLess", lang) : `${t("viewAll", lang)} (${cases.length})`}
+                {showAllCases ? t("showLess", lang) : `${t("viewAll", lang)} (${formatNumber(cases.length, lang)})`}
               </Button>
             )}
           </div>

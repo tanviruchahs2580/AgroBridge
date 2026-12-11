@@ -183,7 +183,15 @@ function AccountMenu({ lang, fullName, role, onLogout }: { lang: Lang; fullName:
               <li>
                 <button
                   type="button"
-                  onClick={onLogout}
+                  onClick={() => {
+                    // Close the panel and park focus on its trigger before the
+                    // confirm opens, so the dialog restores focus to a control
+                    // that still exists and the panel's outside-click and Escape
+                    // listeners are gone while the dialog owns the screen.
+                    setOpen(false);
+                    buttonRef.current?.focus();
+                    onLogout();
+                  }}
                   className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-danger-text hover:bg-danger-bg ${FOCUS_RING}`}
                 >
                   <LogOut className="h-[18px] w-[18px]" aria-hidden />

@@ -273,6 +273,18 @@ describe("Home — the স্মার্ট সতর্কতা (Smart Alerts
     expect(retry).toBeTruthy();
   });
 
+  it("a failed weather read never headlines the summary as 'no weather alerts today'", async () => {
+    // An unread forecast is not a clear one: a farmer must not read "no
+    // alerts" over a storm the app never fetched.
+    weatherFails = true;
+    const div = mount(<Home />);
+    await settle();
+    const heading = div.querySelector("#farm-summary-heading")?.textContent ?? "";
+    expect(heading).toBe(dict.aiFarmNoWeather.bn);
+    expect(div.textContent ?? "").not.toContain(dict.aiFarmHealthy.bn);
+    expect(div.textContent ?? "").toContain(dict.farmReadinessBasisNoWeather.bn);
+  });
+
   it("an actionable risk still drives the readiness heading, so the signal is not lost", async () => {
     // `hasRisk` is the one thing the panel shared with the panel above it. With
     // the weather payload carrying a real warning, the heading must say
@@ -337,11 +349,13 @@ describe("দ্রুত সেবা (Quick Services) — owner-approved redes
     const notifCard = [...quickSection(div).querySelectorAll("a")].find(
       (a) => a.getAttribute("href") === "/notifications",
     )!;
-    expect(notifCard.textContent).toContain("3");
+    // Bangla numerals in Bangla mode (FE-36), never a Latin "3".
+    expect(notifCard.textContent).toContain("৩");
+    expect(notifCard.textContent).not.toContain("3");
     // The sr-only text is what carries the state — colour alone never does.
     expect(notifCard.textContent).toContain(dict.notifUnread.bn);
     const srOnly = notifCard.querySelector(".sr-only");
-    expect(srOnly?.textContent).toContain("3");
+    expect(srOnly?.textContent).toContain("৩");
     // …and it must not sit inside an aria-hidden subtree, or assistive tech
     // never hears the state at all (the defect the browser check caught).
     let node: Element | null = srOnly;

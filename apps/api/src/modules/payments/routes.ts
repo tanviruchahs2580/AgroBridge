@@ -274,7 +274,9 @@ paymentsRouter.post(
 
       let amountPaisa: number;
       if (purposeType === "ORDER") {
-        const order = await prisma.order.findFirst({ where: { id: purposeId, userId, status: { in: ["CONFIRMED", "PENDING"] }, paymentStatus: "UNPAID" } });
+        // The same predicate settlement applies (CONFIRMED + UNPAID): an intent
+        // for anything settlement would refuse captures money it cannot apply.
+        const order = await prisma.order.findFirst({ where: { id: purposeId, userId, status: "CONFIRMED", paymentStatus: "UNPAID" } });
         if (!order) throw notFound("Payable order");
         amountPaisa = order.totalPaisa;
       } else if (purposeType === "BOOKING") {

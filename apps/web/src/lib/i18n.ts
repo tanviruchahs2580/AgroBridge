@@ -80,24 +80,38 @@ export const dict = {
   // ── Auth surfaces (v2 unified premium auth) ──
   showPassword: { bn: "পাসওয়ার্ড দেখান", en: "Show password" },
   hidePassword: { bn: "পাসওয়ার্ড লুকান", en: "Hide password" },
-  // ── Login welcome and the three statements of what the app does ──
-  // Each statement must stay checkable against the product: no price or
-  // "no middlemen" claims, and advice is AI-assisted, not an AI verdict.
+  // ── Login hero, welcome copy and features (owner mock, 2026-11-12) ──
+  // The owner's approved login mock reverses two earlier calls, recorded at
+  // AuthShell/Login: the h1 is the welcome and the sub-line names the task
+  // (previously the other way round), and the three value bullets return below
+  // the way to Register. The English side says the same thing in the same
+  // register — no superlative the Bangla does not carry.
+  // Kept verbatim through the 2026-12-10 redesign: owner-approved copy changes
+  // only with the owner's sign-off. The audit's question about the "fair
+  // prices, no middlemen" claim is an open owner decision in
+  // docs/audit/2026-12-10-enterprise-audit.md, not a silent rewrite.
   authWelcome: { bn: "স্বাগতম", en: "Welcome" },
   authLoginSub: { bn: "আপনার অ্যাকাউন্টে লগইন করুন", en: "Sign in to your account" },
-  authBrandLine: { bn: "কৃষকের জন্য বাজার, পরামর্শ ও সেবা", en: "Market, advice and services for farmers" },
-  authFeaturesHeading: { bn: "এই অ্যাপে যা করতে পারবেন", en: "What you can do here" },
+  authBrandLine: { bn: "AI কৃষকের হাতে", en: "AI in the farmer's hands" },
+  // Owner's correction, 2026-11-12: the mock's heading reads
+  // "বাংলাদেশের কৃষকের বিশিষ্ট ডিজিটাল সেবা" — no জন্য. The string had one; the
+  // English keeps "for", which says the same thing in the same register without
+  // the Bangla's tighter genitive.
+  authFeaturesHeading: {
+    bn: "বাংলাদেশের কৃষকের বিশিষ্ট ডিজিটাল সেবা",
+    en: "Distinctive digital services for Bangladesh's farmers",
+  },
   authFeatureDiseasePhoto: {
-    bn: "ফসলের প্রশ্নে AI-সহায়তায় পরামর্শ; রোগের ছবি দেখেন কৃষি বিশেষজ্ঞ",
-    en: "Get AI-assisted crop advice; disease photos are reviewed by an agronomist",
+    bn: "ফসলের রোগের ছবি — কৃষি বিশেষজ্ঞের পর্যালোচনায়",
+    en: "Crop disease photos — reviewed by an agriculture expert",
   },
   authFeatureDirectMarket: {
-    bn: "বীজ, সার ও কৃষি উপকরণ কিনুন, নিজের ফসল বিক্রির প্রস্তাব দিন",
-    en: "Buy seed, fertiliser and other inputs, and offer your crop for sale",
+    bn: "সরাসরি বাজার — ন্যায্য দাম, মধ্যস্বত্বভোগী নেই",
+    en: "Direct market — fair prices, no middlemen",
   },
   authFeatureServices: {
-    bn: "যন্ত্রপাতি ও কৃষি সেবা বুক করুন, জেলার আবহাওয়া দেখুন",
-    en: "Book machinery and farm services, and check your district's weather",
+    bn: "যন্ত্রপাতি ও কৃষি সেবা এক অ্যাপেই",
+    en: "Machinery and farm services in one app",
   },
   // The install control's own label. The browser shows the prompt; the copy
   // promises only what tapping it does.
@@ -179,9 +193,10 @@ export const dict = {
   saved: { bn: "সংরক্ষিত হয়েছে", en: "Saved" },
   sessionExpired: { bn: "সেশনের মেয়াদ শেষ — আবার লগইন করুন।", en: "Session expired — please log in again." },
   confirmTitle: { bn: "আপনি কি নিশ্চিত?", en: "Are you sure?" },
-  // Honest about what the queue actually covers (ADR-0009): only cart writes
-  // are queueable today — farm/sell/booking screens refuse while offline.
-  offlineBanner: { bn: "অফলাইন — কার্ট, অর্ডার ও খামারের রেকর্ডের পরিবর্তন জমা থাকবে, সংযোগ ফিরলে পাঠানো হবে", en: "Offline — cart, order and farm-record changes are kept and sent when you reconnect" },
+  // Honest about what the queue actually covers (ADR-0009, offlineQueueRules):
+  // cart writes and order cancel/remove replay; checkout never does, and farm,
+  // sell and booking writes are not queued — they fail with an error instead.
+  offlineBanner: { bn: "অফলাইন — কার্টের পরিবর্তন ও অর্ডার বাতিল জমা থাকবে, সংযোগ ফিরলে পাঠানো হবে", en: "Offline — cart changes and order cancellations are kept and sent when you reconnect" },
   // A queued write the server refuses permanently (4xx) is discarded — say so
   // instead of only console.warn. {item} is one of queuedItem*.
   queuedChangeDropped: { bn: "অফলাইনে করা {item} পরিবর্তনটি সংরক্ষণ করা যায়নি — বাদ দেওয়া হয়েছে।", en: "Your offline {item} change could not be saved — it was discarded." },
@@ -402,6 +417,11 @@ export const dict = {
   notifUnread: { bn: "না পড়া", en: "Unread" },
   viewDetails: { bn: "বিস্তারিত দেখুন", en: "View details" },
   aiFarmHealthy: { bn: "আজ আবহাওয়ার কোনো সতর্কতা নেই", en: "No weather alerts today" },
+  // Said instead of aiFarmHealthy while the forecast is loading or failed: an
+  // unread forecast must never read as a clear one.
+  aiFarmCheckingWeather: { bn: "আজকের আবহাওয়ার সতর্কতা দেখা হচ্ছে…", en: "Checking today's weather alerts…" },
+  aiFarmNoWeather: { bn: "আজকের আবহাওয়ার সতর্কতা জানা যায়নি", en: "Today's weather alerts are unknown" },
+  kmPerHour: { bn: "কিমি/ঘণ্টা", en: "km/h" },
   aiFarmHealthySub: { bn: "আপনার খামারের রেকর্ড ও আজকের আবহাওয়ার ভিত্তিতে", en: "Based on your farm records and today's weather" },
   farmReadiness: { bn: "খামারের সারসংক্ষেপ", en: "Farm summary" },
   weatherAlertsStat: { bn: "আবহাওয়া সতর্কতা", en: "Weather alerts" },
@@ -757,6 +777,8 @@ export const dict = {
   ordFilterLabel: { bn: "অর্ডার ফিল্টার", en: "Filter orders" },
   ordPayTitle: { bn: "এই অর্ডারের পেমেন্ট করবেন?", en: "Pay for this order?" },
   ordPayBody: { bn: "অর্ডার {no} · নীট পরিশোধযোগ্য {amount}", en: "Order {no} · Net payable {amount}" },
+  // Joins the pay prompt and the sandbox disclosure with each script's own full stop.
+  ordPayBodyWithNote: { bn: "{body}। {note}", en: "{body}. {note}" },
   ordPayNotNow: { bn: "এখন নয়", en: "Not now" },
   cancelOrder: { bn: "অর্ডার বাতিল করুন", en: "Cancel order" },
   keepOrder: { bn: "অর্ডার রাখুন", en: "Keep order" },

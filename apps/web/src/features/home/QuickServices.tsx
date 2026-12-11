@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Bell, Bot, ChevronRight, Tractor, Wheat } from "lucide-react";
+import { formatNumber } from "../../lib/format";
 import { t, type DictKey, type Lang } from "../../lib/i18n";
 
 /**
@@ -51,9 +52,9 @@ export function QuickServices({ lang, unread, unreadKnown }: { lang: Lang; unrea
               </span>
               {to === "/notifications" && unreadKnown && unread > 0 && (
                 <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-enterprise-critical-strong px-1 text-xs font-bold text-white ring-2 ring-surface-card">
-                  <span aria-hidden>{unread > 9 ? "9+" : unread}</span>
+                  <span aria-hidden>{unread > 9 ? `${formatNumber(9, lang)}+` : formatNumber(unread, lang)}</span>
                   <span className="sr-only">
-                    {t("notifUnread", lang)} {unread}
+                    {t("notifUnread", lang)} {formatNumber(unread, lang)}
                   </span>
                 </span>
               )}

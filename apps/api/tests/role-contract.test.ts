@@ -27,7 +27,9 @@ const apiRoot = path.resolve(here, ".."); // apps/api/
 const repoRoot = path.resolve(here, "..", "..", "..");
 const adminRoutes = readFileSync(path.resolve(here, "..", "src", "modules", "admin", "routes.ts"), "utf8");
 const schema = readFileSync(path.resolve(here, "..", "prisma", "schema.prisma"), "utf8");
-const webLabels = readFileSync(path.resolve(repoRoot, "apps", "web", "src", "lib", "labels.ts"), "utf8");
+// The role → dict-key map lives in role-label.ts (split from labels.ts so the
+// app shell can import it without pulling every label map into the entry chunk).
+const webLabels = readFileSync(path.resolve(repoRoot, "apps", "web", "src", "lib", "role-label.ts"), "utf8");
 
 const declared = [...contract.roles].sort();
 

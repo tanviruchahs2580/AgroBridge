@@ -246,6 +246,13 @@ body {
   animation: shimmer 1.5s infinite;
 }
 
+/* While a dialog is open (phones show it as a bottom sheet), toasts move to the
+   top edge so a 10 s error can never sit over the sheet's own buttons. */
+body:has([aria-modal="true"]) .toast-stack {
+  top: calc(env(safe-area-inset-top) + 0.75rem);
+  bottom: auto;
+}
+
 /* Respect reduced-motion preference (WCAG 2.3.3) */
 @media (prefers-reduced-motion: reduce) {
   *,

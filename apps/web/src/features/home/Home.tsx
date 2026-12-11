@@ -41,7 +41,8 @@ function SummaryFigure({ value, label, tone = "plain" }: { value: string; label:
   return (
     <div className="min-w-0">
       <div className={`text-2xl font-semibold tabular-nums leading-tight ${tone === "warn" ? "text-[color:var(--color-warning)]" : "text-white"}`}>{value}</div>
-      <div className="mt-0.5 truncate text-xs text-white/75">{label}</div>
+      {/* Wraps rather than truncates: "আবহাওয়া সতর্কতা" is cut to "সত…" at 390px. */}
+      <div className="mt-0.5 text-xs leading-snug text-white/75">{label}</div>
     </div>
   );
 }
@@ -113,7 +114,13 @@ export default function Home() {
       ? t("aiFarmEmptyTitle", lang)
       : hasRisk
         ? t("aiFarmAttention", lang)
-        : t("aiFarmHealthy", lang);
+        : // An unread forecast is not a clean one: "no alerts" needs a weather
+          // answer, so loading and failure each say what is actually known.
+          !weather
+          ? weatherRes.loading
+            ? t("aiFarmCheckingWeather", lang)
+            : t("aiFarmNoWeather", lang)
+          : t("aiFarmHealthy", lang);
 
   return (
     <div className="min-w-0 space-y-5">
@@ -146,7 +153,7 @@ export default function Home() {
             <h2 id="farm-summary-heading" className="mt-1 text-xl font-semibold leading-snug text-white sm:text-2xl">
               {summaryHeading}
             </h2>
-            {!farmsUnavailable && farms.length > 0 && !hasRisk && (
+            {!farmsUnavailable && farms.length > 0 && !hasRisk && (weather || !weatherRes.loading) && (
               <p className="mt-1.5 text-sm text-white/85">{weather ? t("aiFarmHealthySub", lang) : t("farmReadinessBasisNoWeather", lang)}</p>
             )}
             {!farmsUnavailable && farms.length === 0 && (
@@ -243,7 +250,7 @@ export default function Home() {
                     <Wind aria-hidden className="h-3.5 w-3.5 shrink-0 text-sky-600" />
                     {t("windLabel", lang)}
                   </dt>
-                  <dd className="mt-0.5 text-sm font-semibold tabular-nums text-stone-800">{formatNumber(weather.current.windKmh, lang)} km/h</dd>
+                  <dd className="mt-0.5 text-sm font-semibold tabular-nums text-stone-800">{formatNumber(weather.current.windKmh, lang)} {t("kmPerHour", lang)}</dd>
                 </div>
               </dl>
               {/* Provenance: the ORIGINAL fetch time and source, and "cached

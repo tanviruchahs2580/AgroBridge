@@ -655,8 +655,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* Not a live region itself: each toast owns exactly one role
           (alert = assertive for errors, status = polite otherwise). */}
-      {/* Above dialogs (z-65/70): a toast raised from inside a dialog must be seen. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--shell-nav-offset)+env(safe-area-inset-bottom))] z-[75] flex flex-col items-center gap-2 px-4 md:bottom-6">
+      {/* Above dialogs (z-65/70): a toast raised from inside a dialog must be
+          seen. `toast-stack` moves it to the top edge while a dialog is open
+          (index.css), so it never covers a bottom sheet's actions. */}
+      <div className="toast-stack pointer-events-none fixed inset-x-0 bottom-[calc(var(--shell-nav-offset)+env(safe-area-inset-bottom))] z-[75] flex flex-col items-center gap-2 px-4 md:bottom-6">
         <AnimatePresence>
           {items.map((tst) => (
             <m.div

@@ -68,9 +68,12 @@ function deletable(order: OrderWithItems): boolean {
   return ["CANCELLED", "REFUNDED"].includes(order.status);
 }
 
-/** POST /payments/intent accepts the owner's UNPAID order while it is PENDING or CONFIRMED. */
+/**
+ * Settlement marks an order paid only while it is CONFIRMED + UNPAID, and
+ * POST /payments/intent applies the same predicate, so nothing else offers Pay.
+ */
 function payable(order: OrderWithItems): boolean {
-  return order.paymentStatus === "UNPAID" && ["PENDING", "CONFIRMED"].includes(order.status);
+  return order.paymentStatus === "UNPAID" && order.status === "CONFIRMED";
 }
 
 /** POST /orders/:id/cancel accepts only the owner's UNPAID, CONFIRMED order. */
@@ -140,7 +143,7 @@ export default function MyOrders() {
       const body = t("ordPayBody", lang, { no: order.orderNo, amount: formatBDT(order.totalPaisa, lang) });
       const okToPay = await confirm({
         title: t("ordPayTitle", lang),
-        body: intent.providerMode === "sandbox" ? `${body}. ${t("sandboxPaymentNote", lang)}` : body,
+        body: intent.providerMode === "sandbox" ? t("ordPayBodyWithNote", lang, { body, note: t("sandboxPaymentNote", lang) }) : body,
         confirmLabel: t("payNow", lang),
         cancelLabel: t("ordPayNotNow", lang),
       });
