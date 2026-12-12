@@ -90,20 +90,13 @@ export async function assertFarmAccess(farmId: string, userId: string, role: str
 farmsRouter.get("/", async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
     const userId = getAuth(req).userId;
-    const role = getAuth(req).role;
-    // Corporate/cooperative see org farms; farmers see owned; admins see owned (but could see all via admin panel)
+    // The list is what the caller may `read` (DOM-14): owned farms plus the
+    // farms of every organisation they belong to, whatever their account role —
+    // the same rule GET /farms/:id and GET /farms/crops apply. Platform admins
+    // see their own farms here; the fleet view lives in the admin panel.
     const orgMemberships = await prisma.organizationMember.findMany({ where: { userId }, select: { organizationId: true } });
     const orgIds = orgMemberships.map((m: { organizationId: string }) => m.organizationId);
-    const where: Record<string, unknown> = {};
-    // authorization-exempt: a VIEW-narrowing predicate, not the gate — the route is requireAuth and this decides which farms are visible (owned + org membership), never whether the caller may act.
-    if (["CORPORATE", "COOPERATIVE"].includes(role) && orgIds.length > 0) { // authorization-exempt
-      where.OR = [{ ownerId: userId }, { organizationId: { in: orgIds } }];
-    } else if (isPlatformAdmin(role)) {
-      // admins via this endpoint still see own farms; full view via admin metrics
-      where.ownerId = userId;
-    } else {
-      where.ownerId = userId;
-    }
+    const where = orgIds.length > 0 ? { OR: [{ ownerId: userId }, { organizationId: { in: orgIds } }] } : { ownerId: userId };
     const farms = await prisma.farm.findMany({
       where,
       include: {
@@ -507,12 +500,11 @@ export function eventsRouter() {
   const postEventHandler = async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
     try {
       const body = req.body as z.infer<typeof eventBody>;
-      // The event author is the farm owner (the pre-F-06 predicate), but the
-      // access answer stays centralised in assertFarmAccess: an org VIEWER/MEMBER
-      // still learns nothing about a farm they are not a member of (same 404).
-      const accessible = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
-      const farm = accessible.ownerId === getAuth(req).userId ? accessible : null;
-      if (!farm) throw notFound("Farm");
+      // Event authorship follows the capability table (DOM-14): whoever holds
+      // `write` on the farm — owner, org MEMBER/ADMIN, platform admin — records
+      // events as themselves (`actorId`), exactly as crop-cycle create already
+      // wrote PLANTING events. A VIEWER or stranger gets the same 404.
+      const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
 
       // Same-farm binding: an event could previously reference any plot or
       // crop-cycle id, letting a caller attach (and later read back) another
