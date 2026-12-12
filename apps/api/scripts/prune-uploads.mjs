@@ -16,7 +16,8 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
-const dir = path.resolve("uploads/disease");
+// Same directory LocalStorageProvider writes to (AI-11): UPLOAD_BASE_DIR when set.
+const dir = path.join(path.resolve(process.env.UPLOAD_BASE_DIR ?? "uploads"), "disease");
 const MAX_AGE_MS = 7 * 24 * 3600_000;
 
 const referenced = new Set(
