@@ -220,7 +220,10 @@ paymentsRouter.post(
       let gatewayRef: string;
       let gatewayMeta: Record<string, unknown> = { mode: env.PAYMENT_PROVIDER };
 
-      if (provider.mode === "live") {
+      // PAY-11: any real gateway opens a session — SSLCommerz in sandbox mode
+      // too (sandbox.sslcommerz.com). Only the in-process simulator mints a
+      // local reference; it is settled by the simulated confirm endpoint.
+      if (provider.name !== "sandbox") {
         const returnBaseUrl = apiPublicBaseUrl(req);
         let intent: Awaited<ReturnType<typeof provider.createPayment>>;
         try {
@@ -375,7 +378,8 @@ paymentsRouter.get("/:id/status", validate({ params: idParams }), async (req, re
     }
 
     const provider = getPaymentProvider();
-    if (provider.mode !== "live") {
+    // PAY-11: the simulator has no gateway to ask; every real gateway does.
+    if (provider.name === "sandbox") {
       ok(res, { status: payment.status, reconciled: false, providerMode: env.PAYMENT_PROVIDER });
       return;
     }

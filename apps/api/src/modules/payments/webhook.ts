@@ -244,7 +244,7 @@ paymentWebhookRouter.all("/gateway/return/:outcome", async (req, res, next) => {
 
     if (payment && payment.status === "PENDING" && outcome === "success") {
       const provider = getPaymentProvider();
-      if (provider.mode === "live") {
+      if (provider.name !== "sandbox") {
         try {
           const verdict = await provider.verifyPayment(payment.providerRef ?? payment.refNo, paymentMetaOf(payment.metaStr));
           // Same amount cross-check the signed webhook enforces, via the

@@ -23,11 +23,15 @@ async function createOrderAndIntent(): Promise<{ paymentId: string; refNo: strin
   await request(app).post("/api/v1/cart/items").set("Authorization", `Bearer ${f.accessToken}`).send({ productId: product.id, qty: 1 });
   const checkout = await request(app).post("/api/v1/orders/checkout").set("Authorization", `Bearer ${f.accessToken}`);
   expect(checkout.status).toBe(201);
+  // PAY-11: SSLCommerz (sandbox host included) opens a gateway session at intent time.
+  fetchMock.mockResolvedValueOnce(jsonResponse({ GatewayPageURL: "https://sandbox.sslcommerz.com/pay/T", sessionkey: "SESS-T" }));
   const intent = await request(app)
     .post("/api/v1/payments/intent")
     .set("Authorization", `Bearer ${f.accessToken}`)
     .send({ purposeType: "ORDER", purposeId: checkout.body.data.id });
   expect(intent.status).toBe(201);
+  // The assertions below count the calls the WEBHOOK makes; forget the session request.
+  fetchMock.mockClear();
   return {
     paymentId: intent.body.data.paymentId as string,
     refNo: intent.body.data.refNo as string,
