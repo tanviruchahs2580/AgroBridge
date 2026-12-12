@@ -21,7 +21,7 @@ import { collectUserData } from "./dataExport.js";
 import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
 import { otpSmsText, sendSms } from "../../providers/notification/sms.js";
-import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, otpHash, totpOtpauthUrl, verifyTotp, OTP_MAX_ATTEMPTS } from "../../lib/otp.js";
+import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, otpHash, totpOtpauthUrl, verifyTotp } from "../../lib/otp.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
 import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
@@ -362,7 +362,6 @@ authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: 
       await recordLoginFailure(throttleKey);
       throw invalidCredentials();
     }
-    await clearLoginFailures(throttleKey);
 
     // SEC-04: TOTP for the administrator tier. Demanded only AFTER the password
     // has proven possession — a wrong-password attempt never learns whether
@@ -389,6 +388,10 @@ authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: 
         throw e;
       }
     }
+    // Cleared only once every factor has passed (AUTH-3): clearing on the
+    // password alone reset the counter before each TOTP guess, so someone
+    // holding the password could guess codes forever without locking.
+    await clearLoginFailures(throttleKey);
 
     // Transparent cost upgrade (F-02 option c): a hash stored at a cheaper
     // factor than this environment uses is re-hashed at the current one, so an
@@ -664,39 +667,15 @@ authRouter.post("/otp/request", requireAuth, otpLimiter, async (req, res, next) 
 
 authRouter.post("/otp/verify", requireAuth, otpVerifyLimiter, validate({ body: z.object({ code: z.string().regex(/^\d{6}$/) }) }), async (req, res, next) => {
   try {
-    const challenge = await prisma.otpChallenge.findFirst({
-      where: { userId: getAuth(req).userId, purpose: "PHONE_VERIFY", consumedAt: null, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: "desc" },
-    });
-    if (!challenge) throw unprocessable("No active verification code. Please request a new one.");
-    // Consume an attempt ATOMICALLY before comparing (SEC-03): the old
-    // check-then-increment let two parallel wrong guesses both pass the
-    // pre-read attempt check and exceed the cap. The conditional updateMany
-    // wins or loses on the stored attempts value itself, and the row write is
-    // serialized by both SQLite and PostgreSQL, so attempts can never pass the
-    // cap — including the success path, which counts as the final attempt.
-    const attempt = await prisma.otpChallenge.updateMany({
-      where: { id: challenge.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
-      data: { attempts: { increment: 1 } },
-    });
-    if (attempt.count === 0) {
-      // Lost the conditional update: either the cap is spent or the challenge
-      // was consumed/expired between the read and the write — tell those apart.
-      const now = await prisma.otpChallenge.findUnique({ where: { id: challenge.id } });
-      if (!now || now.consumedAt || now.expiresAt <= new Date()) {
-        throw unprocessable("No active verification code. Please request a new one.");
-      }
-      throw unprocessable("Too many attempts. Please request a new code.");
-    }
-
-    if (challenge.codeHash !== otpHash(challenge.phone, (req.body as { code: string }).code)) {
-      throw unprocessable("Incorrect verification code");
-    }
-
-    await prisma.$transaction([
-      prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } }),
-      prisma.user.update({ where: { id: getAuth(req).userId }, data: { phoneVerified: true } }),
-    ]);
+    const userId = getAuth(req).userId;
+    // Attempt cap and single use are enforced inside consumeOtpChallenge
+    // (SEC-03, AUTH-8); the phone is marked verified in the consuming write.
+    const outcome = await consumeOtpChallenge(userId, "PHONE_VERIFY", (req.body as { code: string }).code, (tx) =>
+      tx.user.update({ where: { id: userId }, data: { phoneVerified: true } }),
+    );
+    if (outcome === "no_active") throw unprocessable("No active verification code. Please request a new one.");
+    if (outcome === "too_many") throw unprocessable("Too many attempts. Please request a new code.");
+    if (outcome === "invalid") throw unprocessable("Incorrect verification code");
     await audit({ actorId: getAuth(req).userId, action: "PHONE_VERIFIED", entityType: "User", entityId: getAuth(req).userId });
     ok(res, { phoneVerified: true });
   } catch (e) {
@@ -744,32 +723,18 @@ authRouter.post(
     try {
       const { phone, otp, newPassword } = req.body as { phone: string; otp: string; newPassword: string };
       const user = await prisma.user.findUnique({ where: { phone } });
-      const challenge = user
-        ? await prisma.otpChallenge.findFirst({
-            where: { userId: user.id, purpose: "PASSWORD_RESET", consumedAt: null, expiresAt: { gt: new Date() } },
-            orderBy: { createdAt: "desc" },
-          })
-        : null;
-      if (!user || user.status !== "ACTIVE" || !challenge) throw otpExpired();
-      // Same atomic attempt consumption as /otp/verify (SEC-03): the cap is
-      // enforced by the conditional update itself, not by a pre-read that
-      // parallel guesses can race past.
-      const attempt = await prisma.otpChallenge.updateMany({
-        where: { id: challenge.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
-        data: { attempts: { increment: 1 } },
-      });
-      if (attempt.count === 0) throw otpExpired("Too many attempts. Request a new code.");
-
-      if (challenge.codeHash !== otpHash(challenge.phone, otp)) {
-        throw otpInvalid();
-      }
-
+      if (!user || user.status !== "ACTIVE") throw otpExpired();
+      // The hash is computed before the code is checked so a wrong guess and a
+      // right one cost the same; it is written only if this request spends the
+      // code (AUTH-8), together with revoking every session.
       const passwordHash = await bcryptHash(newPassword);
-      await prisma.$transaction([
-        prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } }),
-        prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
-        prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
-      ]);
+      const outcome = await consumeOtpChallenge(user.id, "PASSWORD_RESET", otp, async (tx) => {
+        await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+        await tx.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      });
+      if (outcome === "no_active") throw otpExpired();
+      if (outcome === "too_many") throw otpExpired("Too many attempts. Request a new code.");
+      if (outcome === "invalid") throw otpInvalid();
       await clearLoginFailures(phone);
       await audit({ actorId: user.id, action: "PASSWORD_RESET", entityType: "User", entityId: user.id, ip: req.ip });
       // The reset revoked every refresh token — the browser's session cookies

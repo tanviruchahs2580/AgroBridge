@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { deriveSubkey } from "../shared/utils/kdf.js";
 import { AppError } from "../shared/errors/index.js";
@@ -25,17 +26,27 @@ export function otpHash(phone: string, code: string): string {
   return createHash("sha256").update(`${phone}:${code}:${OTP_PEPPER}`).digest("hex");
 }
 
+export type OtpOutcome = "ok" | "no_active" | "too_many" | "invalid";
+
 /**
- * Consume one live challenge of `purpose` for `userId`: the atomic attempt
- * budget is spent BEFORE the code comparison (the SEC-03 race fix), and a
- * correct code marks the challenge consumed. Returns a discriminated outcome —
- * callers map it to their own error envelope.
+ * Consume one live challenge of `purpose` for `userId`. Two conditional writes
+ * make it safe under concurrency on either engine:
+ *  1. the attempt budget is spent BEFORE the code comparison (SEC-03), so
+ *     parallel guesses can never exceed the cap;
+ *  2. the consume itself only succeeds while `consumedAt` is still null
+ *     (AUTH-8), so two requests carrying the same correct code cannot both act
+ *     on it — the loser sees `no_active`.
+ * `onConsumed` runs in the same transaction as the consume: the effect a code
+ * authorises (a new password, a verified phone) lands only if the code was
+ * spent by this request. Returns a discriminated outcome — callers map it to
+ * their own error envelope.
  */
 export async function consumeOtpChallenge(
   userId: string,
   purpose: "PHONE_VERIFY" | "PASSWORD_RESET" | "STEP_UP",
   code: string,
-): Promise<"ok" | "no_active" | "too_many" | "invalid"> {
+  onConsumed?: (tx: Prisma.TransactionClient) => Promise<unknown>,
+): Promise<OtpOutcome> {
   const challenge = await prisma.otpChallenge.findFirst({
     where: { userId, purpose, consumedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
@@ -45,10 +56,20 @@ export async function consumeOtpChallenge(
     where: { id: challenge.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
     data: { attempts: { increment: 1 } },
   });
-  if (attempt.count === 0) return "too_many";
+  if (attempt.count === 0) {
+    // Lost the conditional update: the cap is spent, or the challenge was
+    // consumed or expired between the read and the write — tell those apart.
+    const now = await prisma.otpChallenge.findUnique({ where: { id: challenge.id } });
+    return !now || now.consumedAt || now.expiresAt <= new Date() ? "no_active" : "too_many";
+  }
   if (challenge.codeHash !== otpHash(challenge.phone, code)) return "invalid";
-  await prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } });
-  return "ok";
+  const consumed = await prisma.$transaction(async (tx) => {
+    const claim = await tx.otpChallenge.updateMany({ where: { id: challenge.id, consumedAt: null }, data: { consumedAt: new Date() } });
+    if (claim.count !== 1) return false;
+    await onConsumed?.(tx);
+    return true;
+  });
+  return consumed ? "ok" : "no_active";
 }
 
 // ── TOTP (RFC 6238): SHA-1, 6 digits, 30 s step, ±1 window ─────────────────
@@ -143,7 +164,7 @@ export function assertTotpLogin(secret: string, code: string): void {
  * (OTP_EXPIRED / OTP_INVALID) keep the web's bilingual mapping working; the
  * messages are deliberate about the remedy (request a new code).
  */
-export function assertStepUpOk(outcome: "ok" | "no_active" | "too_many" | "invalid"): void {
+export function assertStepUpOk(outcome: OtpOutcome): void {
   if (outcome === "ok") return;
   if (outcome === "no_active") {
     throw new AppError(422, "OTP_EXPIRED", "No active verification code — request a new one and try again");
