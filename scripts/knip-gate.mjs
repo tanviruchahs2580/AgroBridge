@@ -84,10 +84,6 @@ const KNOWN_EXPORTS = new Set([
   "apps/api/src/providers/ai/scoring.ts::matchQualityOf",
   "apps/api/src/providers/ai/scoring.ts::tokenizeForSupport",
   "apps/api/src/providers/ai/scoring.ts::answerSupportRatio",
-  // in-file used: sandbox confirm/status call it; exported for the webhook
-  // unification the money stream owns (F-02). Removal trigger: nothing imports
-  // it after that refactor lands.
-  "apps/api/src/modules/payments/routes.ts::claimAndApplyPayment",
   // in-file used: login throttling keys on it from the same module.
   "apps/api/src/middleware/rateLimitKeys.ts::accountRateKeyPhone",
   // NOTE: separationOfDuties::assertNotSelfDealing was removed from this baseline
