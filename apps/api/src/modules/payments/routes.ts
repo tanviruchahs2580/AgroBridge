@@ -10,7 +10,7 @@ import { notFound, unprocessable, forbidden, phoneNotVerified, conflict, payment
 import { ok, idempotencyKeyOf } from "../../middleware/context.js";
 import { acceptIdempotencyKeyHeader } from "../../middleware/idempotency.js";
 import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
-import { getActiveMembership } from "../../lib/membership.js";
+import { getActiveMembership } from "../membership/service.js";
 import { notify } from "../../providers/notification/service.js";
 import { audit } from "../../middleware/audit.js";
 import { paymentIntentsTotal } from "../../lib/metrics.js";

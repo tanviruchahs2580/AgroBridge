@@ -126,8 +126,10 @@ the generated client … stop `npm run dev --workspace apps/api` and run the sui
 ## Conventions the gates enforce
 
 Names and layout follow one convention per concern, and the quality jobs check them: API modules
-are `modules/<domain>/routes.ts` (a module's routes file is its public entry — importing another
-module's internals fails `tests/import-boundaries.test.ts`); web library files are kebab-case under
+are `modules/<domain>/routes.ts` plus, where a module has use cases worth calling without HTTP,
+`modules/<domain>/service.ts` (those two are a module's public entries — importing any other file
+of another module fails `tests/import-boundaries.test.ts`, and `tests/route-data-access-ratchet.test.ts`
+only lets the number of direct `prisma.` calls in a routes file fall); web library files are kebab-case under
 `src/lib/`, feature folders `src/features/<area>/` with the screen as the PascalCase file; money is
 always integer paisa via `shared/utils/money.ts`; phones always pass `normalizeBdPhone` before
 storage or comparison; timestamps are UTC in storage with Asia/Dhaka at the boundaries

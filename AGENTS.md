@@ -44,9 +44,12 @@ Production runs on Vercel (PostgreSQL). Local development and tests use SQLite.
 
 ## 4. Architecture boundaries — enforced, not advisory
 
-- **API modules are `apps/api/src/modules/<domain>/routes.ts`.** Cross-module internal imports are
-  forbidden and fail `tests/import-boundaries.test.ts`. Share through `src/lib/` or `src/shared/`, not by
-  reaching into another module's internals.
+- **API modules are `apps/api/src/modules/<domain>/`, with two public entry points: `routes.ts` (the
+  HTTP adapter) and `service.ts` (use cases, no Express types).** Importing any other file of another
+  module fails `tests/import-boundaries.test.ts`, and so does `lib/`, `shared/`, `infrastructure/` or
+  `config/` importing a module (a re-export there used to launder module internals). New data access
+  goes in the service: `tests/route-data-access-ratchet.test.ts` caps direct `prisma.` calls per
+  `routes.ts` and only lets the cap fall.
 - Current modules (`apps/api/src/modules/`, 15 directories): `auth`, `farms`, `weather`, `aiagent`,
   `disease`, `marketplace` (products/cart/orders), `services` (services/bookings), `procurement`,
   `payments` (+ wallet and webhook routes in the same module), `membership` (service only — no
