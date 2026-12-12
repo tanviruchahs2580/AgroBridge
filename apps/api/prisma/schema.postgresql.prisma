@@ -24,6 +24,7 @@ model User {
   phoneVerified Boolean @default(false)
   totpSecret    String? // base32 TOTP secret — set at enrolment, cleared on disable; demanded at login once totpEnabledAt is set (SEC-04)
   totpEnabledAt DateTime? // enrolment confirmation time — login demands a 6-digit TOTP code when set
+  totpLastStep  Int? // last accepted TOTP time step (30 s) — only a strictly later step is accepted, so a code works once (AUTH-4)
   notificationPrefs String? // JSON {critical:boolean,action:boolean,info:boolean}
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

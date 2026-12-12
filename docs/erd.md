@@ -60,6 +60,7 @@ erDiagram
     boolean phoneVerified
     string totpSecret "base32 TOTP secret — set at enrolment, cleared on disable; demanded at login once totpEnabledAt is set (SEC-04)"
     datetime totpEnabledAt "enrolment confirmation time — login demands a 6-digit TOTP code when set"
+    int totpLastStep "last accepted TOTP time step (30 s) — only a strictly later step is accepted, so a code works once (AUTH-4)"
     string notificationPrefs "JSON (critical:boolean,action:boolean,info:boolean)"
     datetime createdAt
     datetime updatedAt
@@ -439,7 +440,7 @@ erDiagram
 
 | Model | Fields | Edges |
 |---|---|---|
-| `User` | 33 | 20 |
+| `User` | 34 | 20 |
 | `RefreshToken` | 8 | 1 |
 | `FarmerProfile` | 10 | 1 |
 | `Farm` | 19 | 6 |

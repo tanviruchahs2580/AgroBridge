@@ -24,7 +24,7 @@ async function enrolledAdmin() {
   const auth = { Authorization: `Bearer ${admin.accessToken}` };
   const enroll = await request(app).post("/api/v1/auth/totp/enroll").set(auth).send({ otp: await requestStepUpCode(admin.accessToken) });
   const secret = (enroll.body.data as { secret: string }).secret;
-  const activate = await request(app).post("/api/v1/auth/totp/activate").set(auth).send({ code: totpAt(secret, nowStep()) });
+  const activate = await request(app).post("/api/v1/auth/totp/activate").set(auth).send({ code: totpAt(secret, nowStep() - 1) });
   expect(activate.status).toBe(200);
   return { ...admin, secret };
 }

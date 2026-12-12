@@ -32,7 +32,7 @@ async function enrollAndActivate(admin: { accessToken: string }) {
   const activate = await request(app)
     .post("/api/v1/auth/totp/activate")
     .set("Authorization", `Bearer ${admin.accessToken}`)
-    .send({ code: totpAt(secret, nowStep()) });
+    .send({ code: totpAt(secret, nowStep() - 1) });
   expect(activate.status).toBe(200);
   return secret;
 }

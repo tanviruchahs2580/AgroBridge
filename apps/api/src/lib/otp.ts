@@ -127,14 +127,19 @@ export function totpAt(secret: string, timeStep: number): string {
   return String(binary % 1_000_000).padStart(6, "0");
 }
 
-/** Constant-time verification with a ±1 step window (clock drift tolerance). */
-export function verifyTotp(secret: string, code: string, nowMs = Date.now()): boolean {
-  if (!/^\d{6}$/.test(code)) return false;
+/**
+ * The time step `code` belongs to, inside a ±1 step window (clock drift
+ * tolerance), compared in constant time; null when it matches none. Callers
+ * that accept a code must also refuse a step they already accepted (AUTH-4,
+ * `consumeTotp` in modules/auth/service.ts) — a match alone is replayable.
+ */
+export function matchTotpStep(secret: string, code: string, nowMs = Date.now()): number | null {
+  if (!/^\d{6}$/.test(code)) return null;
   const step = Math.floor(nowMs / 30_000);
   for (const drift of [0, -1, 1]) {
-    if (timingSafeEqual(Buffer.from(totpAt(secret, step + drift)), Buffer.from(code))) return true;
+    if (timingSafeEqual(Buffer.from(totpAt(secret, step + drift)), Buffer.from(code))) return step + drift;
   }
-  return false;
+  return null;
 }
 
 export function totpOtpauthUrl(phone: string, secret: string): string {
@@ -150,11 +155,11 @@ export function totpOtpauthUrl(phone: string, secret: string): string {
  * counters — nothing was guessed — while a present-but-wrong code fails as
  * TOTP_INVALID for the caller to audit and throttle.
  */
-export function assertTotpLogin(secret: string, code: string): void {
+export function assertTotpLogin(code: string, accepted: boolean): void {
   if (!/^\d{6}$/.test(code)) {
     throw new AppError(401, "TOTP_REQUIRED", "Enter the 6-digit code from your authenticator app");
   }
-  if (!verifyTotp(secret, code)) {
+  if (!accepted) {
     throw new AppError(401, "TOTP_INVALID", "That code is not valid — check your authenticator and try again");
   }
 }

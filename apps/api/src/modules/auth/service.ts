@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
-import { otpHash } from "../../lib/otp.js";
+import { matchTotpStep, otpHash } from "../../lib/otp.js";
 import { env } from "../../config/env.js";
 
 /**
@@ -137,4 +137,20 @@ export async function revokeOtherSessions(userId: string, keepToken: string | un
     data: { revokedAt: new Date() },
   });
   return count;
+}
+
+/**
+ * Accept a TOTP code at most once (AUTH-4, RFC 6238 §5.2). The code must match
+ * a step inside the drift window AND that step must be later than the last one
+ * this account accepted; the step is claimed with a conditional update, so two
+ * concurrent requests carrying the same code cannot both pass.
+ */
+export async function consumeTotp(userId: string, secret: string, code: string): Promise<boolean> {
+  const step = matchTotpStep(secret, code);
+  if (step === null) return false;
+  const { count } = await prisma.user.updateMany({
+    where: { id: userId, OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }] },
+    data: { totpLastStep: step },
+  });
+  return count === 1;
 }

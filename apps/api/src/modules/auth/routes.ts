@@ -22,8 +22,8 @@ import { collectUserData } from "./dataExport.js";
 import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
 import { otpSmsText, sendSms } from "../../providers/notification/sms.js";
-import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../../lib/otp.js";
-import { issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, revokeOtherSessions, rotateRefreshToken } from "./service.js";
+import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, totpOtpauthUrl } from "../../lib/otp.js";
+import { consumeTotp, issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, revokeOtherSessions, rotateRefreshToken } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
 import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
@@ -375,7 +375,7 @@ authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: 
     if (user.totpEnabledAt && user.totpSecret) {
       const code = (req.body as { totp?: string }).totp ?? "";
       try {
-        assertTotpLogin(user.totpSecret, code);
+        assertTotpLogin(code, await consumeTotp(user.id, user.totpSecret, code));
       } catch (e) {
         if (e instanceof AppError && e.code === "TOTP_INVALID") {
           await audit({
@@ -778,7 +778,8 @@ authRouter.post("/totp/enroll", requireAuth, otpLimiter, validate({ body: z.obje
     }
 
     const secret = generateTotpSecret();
-    await prisma.user.update({ where: { id: user.id }, data: { totpSecret: secret } });
+    // A new secret starts a new step history (AUTH-4).
+    await prisma.user.update({ where: { id: user.id }, data: { totpSecret: secret, totpLastStep: null } });
     await audit({ actorId: user.id, action: "TOTP_ENROLL_STARTED", entityType: "User", entityId: user.id });
     ok(res, { secret, otpauthUrl: totpOtpauthUrl(user.phone, secret) });
   } catch (e) {
@@ -799,7 +800,7 @@ authRouter.post(
       if (user.totpEnabledAt) throw conflict("TOTP is already enabled");
       if (!user.totpSecret) throw unprocessable("No pending enrolment — start enrolment first");
 
-      if (!verifyTotp(user.totpSecret, (req.body as { code: string }).code)) {
+      if (!(await consumeTotp(user.id, user.totpSecret, (req.body as { code: string }).code))) {
         throw new AppError(400, "TOTP_INVALID", "That code is not valid — check your authenticator and try again");
       }
       await prisma.user.update({ where: { id: user.id }, data: { totpEnabledAt: new Date() } });
@@ -824,10 +825,10 @@ authRouter.post(
       if (!user || !user.totpEnabledAt || !user.totpSecret) throw unprocessable("TOTP is not enabled for this account");
       // Disabling the second factor demands a valid code from it: possession
       // of the session alone must not be enough to shed the factor.
-      if (!verifyTotp(user.totpSecret, (req.body as { code: string }).code)) {
+      if (!(await consumeTotp(user.id, user.totpSecret, (req.body as { code: string }).code))) {
         throw new AppError(400, "TOTP_INVALID", "That code is not valid — check your authenticator and try again");
       }
-      await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null } });
+      await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null } });
       const revokedSessions = await revokeOtherSessions(user.id, presentedRefreshToken(req));
       await audit({ actorId: user.id, action: "TOTP_DISABLED", entityType: "User", entityId: user.id, meta: { revokedSessions } });
       ok(res, { enabled: false });
@@ -969,6 +970,7 @@ authRouter.delete(
           // AUTH-18: the TOTP shared secret is credential material.
           totpSecret: null,
           totpEnabledAt: null,
+          totpLastStep: null,
         },
       });
     }, { timeout: 15000, maxWait: 8000 });
