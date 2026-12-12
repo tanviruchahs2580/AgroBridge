@@ -13,9 +13,12 @@ export const MAX_SINGLE_AMOUNT_PAISA = 2_000_000_000;
 
 export const MAX_SINGLE_AMOUNT_MESSAGE = `exceeds the single-amount cap of ${MAX_SINGLE_AMOUNT_PAISA} paisa`;
 
+// en-CA formats as YYYY-MM-DD; the zone is fixed so the server's TZ never leaks in.
+const DHAKA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Reference number `<PREFIX>-<YYYYMMDD>-<8 hex>`; the date is the Asia/Dhaka calendar day (PAY-27). */
 export function refNo(prefix: string): string {
-  const t = new Date();
-  const ymd = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, "0")}${String(t.getDate()).padStart(2, "0")}`;
+  const ymd = DHAKA_DAY.format(new Date()).replaceAll("-", "");
   const rand = randomBytes(4).toString("hex").toUpperCase();
   return `${prefix}-${ymd}-${rand}`;
 }

@@ -209,9 +209,9 @@ export class SSLCommerzProvider implements PaymentProvider {
     } catch (e) {
       const err = e as Error;
       logger.warn({ err: err.message }, "SSLCommerz createPayment failed, caller must handle");
-      // DEF-09: When the gateway is unreachable, surface a clear error so the
-      // caller (payments.service / checkout flow) can fall back to sandbox or
-      // surface a user-friendly message instead of a hard 500.
+      // DEF-09: rethrow; the intent route maps any failure here to
+      // PAYMENT_GATEWAY_UNAVAILABLE (502) rather than a 500. There is no
+      // sandbox fallback: a live order must never be settled by the simulator.
       throw err;
     }
   }

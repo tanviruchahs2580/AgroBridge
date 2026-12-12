@@ -11,7 +11,7 @@
 | staging/production | PostgreSQL | schema provider switch + migrations below |
 
 ## 1. Prerequisites
-- Node 22+ (`engines` in package.json; CI uses 22), npm 10+
+- Node 22 (`engines.node` is `22.x`, matching `.nvmrc`; `scripts/check-versions.mjs` gates the pair), npm 11+ (`engines.npm`)
 - PostgreSQL 14+ for staging/production
 - Strong secrets: `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (64-char random)
 
