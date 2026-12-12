@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
 import { accountOrIpKey, credentialOrIpKey, userOrIpKey } from "../src/middleware/rateLimitKeys.js";
+import { signAccessToken } from "../src/middleware/auth.js";
 
 /**
  * F-03 / F-04 from the 10k-concurrency audit.
@@ -34,12 +35,16 @@ describe("rate-limit keys", () => {
   });
 
   it("separates credentials, never stores one verbatim, and falls back to the address", () => {
-    const a = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${"a".repeat(40)}` }, ip: "5.5.5.5" }));
-    const b = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${"b".repeat(40)}` }, ip: "5.5.5.5" }));
+    // Real signed tokens: an unsigned string is not a credential and is keyed by
+    // address (pinned in rate-limit-forged-credential.test.ts).
+    const tokenA = signAccessToken("user-a", "FARMER");
+    const tokenB = signAccessToken("user-b", "FARMER");
+    const a = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${tokenA}` }, ip: "5.5.5.5" }));
+    const b = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${tokenB}` }, ip: "5.5.5.5" }));
     expect(a).not.toBe(b);
     expect(a.startsWith("t:")).toBe(true);
     // The limiter store must never hold a usable token.
-    expect(a).not.toContain("aaaa");
+    expect(a).not.toContain(tokenA.slice(0, 16));
     expect(credentialOrIpKey(asReq({ headers: {}, ip: "5.5.5.5" }))).toBe("ip:5.5.5.5");
     expect(credentialOrIpKey(asReq({ headers: { authorization: "Bearer short" }, ip: "5.5.5.5" }))).toBe("ip:5.5.5.5");
   });
