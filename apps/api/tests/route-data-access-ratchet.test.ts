@@ -25,7 +25,7 @@ const BUDGET: Record<string, number> = {
   analytics: 2,
   auth: 23,
   disease: 0,
-  farms: 27,
+  farms: 25,
   marketplace: 20,
   notifications: 10,
   ops: 1,
