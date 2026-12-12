@@ -16,13 +16,14 @@ import { env, isProd } from "../config/env.js";
  *             is the proof, and the Android migration window plus the e2e
  *             request fixture both send that form.
  *
- * SameSite=None + Partitioned + Secure, unconditionally: the production web
+ * In production, SameSite=None + Partitioned + Secure: the production web
  * and API sit on different Vercel domains, so the cookie is third-party from
  * the page's perspective — a SameSite=Lax cookie would never ride a
  * credentials-included XHR, and Chrome stores third-party cookies only when
  * they carry Partitioned (CHIPS), which also scopes them to the site that
- * created them. localhost is a trustworthy context in Chromium/Firefox, so the
- * unconditional Secure attribute does not break local development; where a
+ * created them. Outside production the cookie is plain SameSite=Lax without
+ * Secure (see cookieOptions), because the vite proxy serves web and API from
+ * one origin over http. Where a
  * browser still refuses the cookie, the body transport keeps working and the
  * web client mirrors its refresh token in per-tab sessionStorage as the
  * documented fallback (never localStorage).
@@ -78,8 +79,8 @@ export function clearSessionCookies(res: Response): void {
 
 /**
  * Minimal cookie-header reader (no parser dependency): length-capped, one
- * decode, first match wins. Refresh tokens are base64url and CSRF tokens are
- * hex — neither contains `;` or `%`-surprises, so a strict decode-or-raw is
+ * decode, first match wins. Refresh tokens and CSRF tokens are both hex —
+ * neither contains `;` or `%`-surprises, so a strict decode-or-raw is
  * sufficient and a malformed header degrades to "cookie absent".
  */
 export function readCookie(req: Request, name: string): string | null {
