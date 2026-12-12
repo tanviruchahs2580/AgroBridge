@@ -116,8 +116,11 @@ describe("Payments integrity — intent lifecycle", () => {
 
     const order = await orderStatus(orderId);
     expect(order.status).not.toBe("PAID");
-    const notifs = await prisma.notification.count({ where: { type: "PAYMENT", refId: first.body.data.paymentId } });
-    expect(notifs).toBe(0);
+    // Never a success notice. Since PAY-12 the buyer gets exactly one
+    // refund-due notice for the captured-after-void money.
+    const notifs = await prisma.notification.findMany({ where: { type: "PAYMENT", refId: first.body.data.paymentId } });
+    expect(notifs).toHaveLength(1);
+    expect(notifs[0]?.title ?? "").not.toMatch(/success|সফল/i);
   });
 
   it("double confirm returns conflict and applies side effects exactly once", async () => {

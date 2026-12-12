@@ -604,7 +604,7 @@ export interface Payment {
   amountPaisa: number;
   method: string;
   providerRef: string | null;
-  /** PENDING | SUCCEEDED | FAILED | REFUNDED */
+  /** PENDING | SUCCEEDED | FAILED | REFUNDED | CAPTURED_UNAPPLIED (PAY-12) */
   status: string;
   refundedAt: IsoDateTime | null;
   refundRef: string | null;

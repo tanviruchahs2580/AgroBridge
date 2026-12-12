@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
-import { app, registerFarmer } from "./helpers.js";
+import { app, getAdmin, registerFarmer } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
 import { sslcommerzSignature } from "../src/modules/payments/settlement.js";
 import { env } from "../src/config/env.js";
@@ -122,12 +122,16 @@ describe("Webhook — a captured payment that cannot be claimed is escalated (F-
     expect(logged).not.toHaveProperty("verify_sign");
     expect(logged).not.toHaveProperty("store_passwd");
 
-    // Nothing was settled or notified: the stale intent stays terminal, the
-    // order stays unpaid, and no success notification exists for it.
-    expect((await prisma.payment.findUniqueOrThrow({ where: { id: stale.paymentId } })).status).toBe("FAILED");
+    // PAY-12: nothing was settled, but the capture is now represented: the
+    // voided row becomes CAPTURED_UNAPPLIED (refundable), the order stays
+    // unpaid, and the buyer is told a refund is due — never "successful".
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: stale.paymentId } })).status).toBe("CAPTURED_UNAPPLIED");
     const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
     expect(order.status).not.toBe("PAID");
-    expect(await prisma.notification.count({ where: { type: "PAYMENT", refId: stale.paymentId } })).toBe(0);
+    const notes = await prisma.notification.findMany({ where: { type: "PAYMENT", refId: stale.paymentId } });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.category).toBe("CRITICAL");
+    expect(notes[0]?.title ?? "").not.toMatch(/success|সফল/i);
     // The live (second) intent is untouched by the stale session's webhook.
     expect((await prisma.payment.findUniqueOrThrow({ where: { id: live.paymentId } })).status).toBe("PENDING");
   });
@@ -153,5 +157,34 @@ describe("Webhook — a captured payment that cannot be claimed is escalated (F-
     // Each delivery is a distinct escalation: the gateway retries until it gets
     // its ack, and an operator wants to see how often money was left unclaimed.
     expect(await prisma.auditLog.count({ where: { action: "PAYMENT_NOT_CLAIMABLE", entityId: stale.paymentId } })).toBe(2);
+    // ...but the buyer is told once.
+    expect(await prisma.notification.count({ where: { type: "PAYMENT", refId: stale.paymentId } })).toBe(1);
+  });
+
+  // PAY-12: /refund only claimed SUCCEEDED rows, so money captured against a
+  // voided intent answered 409 "Payment already FAILED" for good.
+  it("a CAPTURED_UNAPPLIED payment can be refunded without touching the order (PAY-12)", async () => {
+    const f = await registerFarmer();
+    const orderId = await orderIdFor(f.accessToken);
+    const stale = await intentFor(f.accessToken, orderId);
+    await intentFor(f.accessToken, orderId); // supersede
+    const hit = await request(app)
+      .post("/api/v1/payments/webhook/sslcommerz")
+      .type("form")
+      .send(signedWebhookParams({ tran_id: stale.refNo, val_id: "GW-PAY-12", status: "VALID", amount: (stale.amountPaisa / 100).toFixed(2), currency: "BDT" }));
+    expect(hit.status).toBe(200);
+
+    const admin = await getAdmin();
+    const refund = await request(app)
+      .post(`/api/v1/payments/${stale.paymentId}/refund`)
+      .set("Authorization", `Bearer ${admin.accessToken}`)
+      .send({ reason: "captured after the intent was superseded", gatewayRef: "GW-RFND-PAY-12" });
+    expect(refund.status).toBe(200);
+    const row = await prisma.payment.findUniqueOrThrow({ where: { id: stale.paymentId } });
+    expect(row.status).toBe("REFUNDED");
+    // The order was never paid by this payment: its state is not rewritten.
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+    expect(order.status).not.toBe("REFUNDED");
+    expect(order.paymentStatus).toBe("UNPAID");
   });
 });

@@ -7,6 +7,7 @@ import { paymentIntentsTotal } from "../../lib/metrics.js";
 import { logger } from "../../lib/logger.js";
 import { env } from "../../config/env.js";
 import { claimPendingPayment } from "./meta.js";
+import { mergePaymentMeta } from "../../lib/pendingIntents.js";
 
 /**
  * Settlement core of the payments module: what happens when money is
@@ -131,6 +132,38 @@ export async function reportNotPayable(payment: { id: string; userId: string; re
     refType: "PAYMENT",
     refId: payment.id,
   });
+}
+
+/**
+ * PAY-12: the gateway verified a capture for an intent that had already been
+ * voided (superseded by a newer intent, or its order/booking closed while the
+ * buyer was on the hosted page). The row moves FAILED -> CAPTURED_UNAPPLIED so
+ * the money is represented and /refund can record its return; the buyer is
+ * told once that a refund is due. Returns false when the row was not FAILED
+ * (already marked by an earlier delivery, or in another state).
+ */
+export async function recordCapturedAfterVoid(
+  payment: { id: string; userId: string; refNo: string; purposeType: string; metaStr: string | null },
+  valId: string | undefined,
+): Promise<boolean> {
+  const marked = await prisma.payment.updateMany({
+    where: { id: payment.id, status: "FAILED" },
+    data: { status: "CAPTURED_UNAPPLIED", metaStr: mergePaymentMeta(payment.metaStr, { capturedAfterVoid: true, valId }) },
+  });
+  if (marked.count !== 1) return false;
+  paymentIntentsTotal.inc({ purpose_type: payment.purposeType, status: "captured_unapplied" });
+  await notify({
+    userId: payment.userId,
+    type: "PAYMENT",
+    category: "CRITICAL",
+    titleBn: `বাতিল হওয়া চেকআউটে পেমেন্ট পাওয়া গেছে (${payment.refNo})`,
+    titleEn: `Payment received on a closed checkout (${payment.refNo})`,
+    bodyBn: "আপনার পেমেন্ট আসার আগেই এই চেকআউটটি বদলে বা বন্ধ হয়ে গিয়েছিল। টাকা ফেরত দেওয়া হবে; সহায়তা দল যোগাযোগ করবে।",
+    bodyEn: "This checkout was replaced or closed before your payment arrived. Your payment will be refunded; support will contact you.",
+    refType: "PAYMENT",
+    refId: payment.id,
+  });
+  return true;
 }
 
 /**

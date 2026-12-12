@@ -291,7 +291,7 @@ erDiagram
     int amountPaisa
     string method "MOBILE_WALLET|CARD|BANK|WALLET_CREDIT"
     string providerRef
-    string status "PENDING|SUCCEEDED|FAILED|REFUNDED"
+    string status "PENDING|SUCCEEDED|FAILED|REFUNDED|CAPTURED_UNAPPLIED (PAY-12: gateway-verified capture on a voided intent, refundable)"
     datetime refundedAt
     string refundRef
     string metaStr
@@ -363,7 +363,7 @@ erDiagram
   Notification {
     string id PK
     string userId FK
-    string type "SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP"
+    string type "SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP|DISEASE_REVIEW"
     string category "CRITICAL|ACTION|INFO"
     string title
     string body

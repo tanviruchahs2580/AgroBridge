@@ -395,7 +395,7 @@ model Payment {
   amountPaisa Int
   method      String   @default("MOBILE_WALLET") // MOBILE_WALLET|CARD|BANK|WALLET_CREDIT
   providerRef String?
-  status      String   @default("PENDING") // PENDING|SUCCEEDED|FAILED|REFUNDED
+  status      String   @default("PENDING") // PENDING|SUCCEEDED|FAILED|REFUNDED|CAPTURED_UNAPPLIED (PAY-12: gateway-verified capture on a voided intent, refundable)
   refundedAt  DateTime?
   refundRef   String?
   metaStr     String?
