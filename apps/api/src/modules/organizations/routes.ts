@@ -5,6 +5,7 @@ import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
 import { conflict, forbidden, notFound } from "../../shared/errors/index.js";
+import { leaveOrganization, removeMemberAndUnlinkFarms } from "./service.js";
 import { ok } from "../../middleware/context.js";
 import { audit } from "../../middleware/audit.js";
 import { getAuth } from "../../shared/auth-context.js";
@@ -163,9 +164,26 @@ organizationsRouter.delete("/:id/members/:userId", requirePermission("org:manage
     const target = org.members.find((m) => m.userId === req.params.userId);
     const admins = org.members.filter((m) => m.role === "ADMIN").length;
     if (target?.role === "ADMIN" && admins <= 1) throw conflict("An organisation must keep at least one admin; add another admin first");
-    await prisma.organizationMember.deleteMany({ where: { organizationId: orgId, userId: req.params.userId } });
-    await audit({ actorId: actor.userId, action: "ORG_MEMBER_REMOVED", entityType: "Organization", entityId: orgId, meta: { userId: req.params.userId } });
+    // DOM-3: the removed member's farms leave the organisation with them.
+    const { unlinkedFarms } = await removeMemberAndUnlinkFarms(orgId, req.params.userId);
+    await audit({ actorId: actor.userId, action: "ORG_MEMBER_REMOVED", entityType: "Organization", entityId: orgId, meta: { userId: req.params.userId, unlinkedFarms } });
     ok(res, { removed: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * DOM-3: any member may leave (FARMER members hold no org:manage, so the
+ * member-removal route was closed to them). Their farms are unlinked in the
+ * same transaction; the last ADMIN cannot leave.
+ */
+organizationsRouter.post("/:id/leave", validate({ params: z.object({ id: z.string().min(1).max(64) }) }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
+  try {
+    const actor = getAuth(req);
+    const { unlinkedFarms } = await leaveOrganization(req.params.id, actor.userId);
+    await audit({ actorId: actor.userId, action: "ORG_MEMBER_LEFT", entityType: "Organization", entityId: req.params.id, meta: { unlinkedFarms } });
+    ok(res, { left: true, unlinkedFarms });
   } catch (e) {
     next(e);
   }

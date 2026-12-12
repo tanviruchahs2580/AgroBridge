@@ -29,7 +29,7 @@ const BUDGET: Record<string, number> = {
   marketplace: 20,
   notifications: 10,
   ops: 1,
-  organizations: 11,
+  organizations: 10,
   payments: 28,
   procurement: 6,
   services: 20,
