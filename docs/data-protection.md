@@ -93,12 +93,18 @@ Added 2026-10-18 (AUD-130). Authenticated, rate-limited to **5 requests/hour per
 returns `Content-Disposition: attachment; filename="agrobridge-export-<userId>.json"` with
 **only the caller's data**:
 
-- profile (every `User` field **except `passwordHash`**), farmer profile;
+- profile (every `User` field **except `passwordHash` and `totpSecret`**; the 2FA state is
+  exported as `twoFactorEnabled`), farmer profile;
 - farms + plots + crop cycles + farm events;
 - orders + items, payments (status/amount/reference fields), wallet + wallet transactions;
 - bookings, procurement offers, disease-case metadata (storage key only — never file bytes);
 - notifications (latest 200), advisory history (latest 200, refs re-filtered against the
-  live knowledge base), organization memberships.
+  live knowledge base), organization memberships;
+- withdrawals (payout requests), the cart, sessions (device, created, expiry, revocation —
+  never the token hash; latest 200), AI usage (latest 500) and analytics events (latest 500)
+  — added 2026-12-12 (AUTH-17).
+
+Account deletion also clears the TOTP secret and enrolment time (AUTH-18).
 
 The response is generated on demand and **never persisted server-side**; each export writes
 a `USER_DATA_EXPORTED` audit row. Scoping (no cross-user rows) is covered by

@@ -998,6 +998,9 @@ authRouter.delete(
           status: "DISABLED",
           notificationPrefs: null,
           region: null,
+          // AUTH-18: the TOTP shared secret is credential material.
+          totpSecret: null,
+          totpEnabledAt: null,
         },
       });
     }, { timeout: 15000, maxWait: 8000 });
