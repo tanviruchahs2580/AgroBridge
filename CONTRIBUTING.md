@@ -152,7 +152,6 @@ silenced, because a rule that is quietly off is not a rule:
 |---|---|
 | `apps/api/src/modules/auth/routes.ts`, `farms/routes.ts`, `payments/routes.ts` | Route modules: the export is a sequence of endpoint definitions; splitting them would scatter one security contract (guards + claims) across files. Size is tracked by this table, and any NEW route module over the limit fails review against it. |
 | `apps/api/src/modules/payments/webhook.ts` (complexity 2 sites) | Signature/amount/claim verification branches are deliberately explicit, one branch per failure mode with a test each. |
-| `apps/api/src/modules/disease/routes.ts` (complexity + function size) | Multipart parsing, magic-byte checks, EXIF stripping and storage in one validated pipeline. |
 | `apps/api/src/app.ts` (function size) | The composition root: middleware order + route mounting read as one document; splitting hides ordering bugs. |
 | `apps/api/src/middleware/errorHandler.ts`, `shared/utils/jpeg.ts`, `providers/payment/sslcommerz.ts`, `providers/health.ts`, `modules/services/routes.ts`, `modules/aiagent/routes.ts`, `modules/admin/routes.ts`, `modules/auth/dataExport.ts`, `modules/marketplace/routes.ts`, `modules/farms/routes.ts` | Branch-per-provider-error / branch-per-field mapping; each branch is pinned by a test. |
 | `apps/web/src/lib/i18n.ts` (779 lines), `components/ui.tsx`, `lib/api-types.ts` | Dictionary and design-system/contract data: content, not logic. |
