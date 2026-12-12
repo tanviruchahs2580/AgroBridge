@@ -23,7 +23,7 @@ import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
 import { otpSmsText, sendSms } from "../../providers/notification/sms.js";
 import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../../lib/otp.js";
-import { issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft } from "./service.js";
+import { issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, rotateRefreshToken } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
 import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
@@ -455,22 +455,17 @@ authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshT
       throw unauthorized("Refresh token invalid or expired");
     }
 
-    // Rotation with reuse detection: the claim must win exactly once. If a
-    // REVOKED token is replayed, assume theft and kill the whole family.
-    const claimed = await prisma.refreshToken.updateMany({
-      where: { id: stored.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (claimed.count !== 1) {
-      await prisma.refreshToken.updateMany({
-        where: { userId: stored.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-      clearSessionCookies(res);
+    // Rotation with reuse detection (AUTH-6, see rotateRefreshToken): the
+    // claim and the successor commit together. A replay inside the grace
+    // window is a racing tab — 401, and the cookies the winner just received
+    // are left alone. Outside it, assume theft: every session is revoked.
+    const rotation = await rotateRefreshToken(stored);
+    if (rotation.kind !== "rotated") {
+      logger.warn({ event: rotation.kind === "raced" ? "auth.refresh_raced" : "auth.refresh_reused", userId: stored.userId }, "refresh token replayed");
+      if (rotation.kind === "reused") clearSessionCookies(res);
       throw unauthorized("Refresh token invalid or expired");
     }
-
-    const newRaw = await issueRefreshToken(stored.userId, stored.deviceInfo ?? undefined);
+    const newRaw = rotation.refreshToken;
     setSessionCookies(res, newRaw, newCsrfToken());
 
     ok(res, {

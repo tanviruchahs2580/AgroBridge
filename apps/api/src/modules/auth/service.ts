@@ -1,10 +1,11 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { otpHash } from "../../lib/otp.js";
+import { env } from "../../config/env.js";
 
 /**
- * Auth use cases with no Express types: OTP challenge issuance and the
- * per-account reset-code budget (AUTH-2).
+ * Auth use cases with no Express types: OTP challenge issuance, the
+ * per-account reset-code budget (AUTH-2) and refresh-token rotation (AUTH-6).
  */
 
 export const OTP_TTL_MINUTES = 5;
@@ -71,4 +72,54 @@ export async function issueOtpChallenge(
     }
   }
   return { code, challenge };
+}
+
+/**
+ * A replayed refresh token revoked less than this long ago is treated as two
+ * tabs racing, not theft (AUTH-6): the loser gets a 401 and nothing else
+ * changes. Older replays still revoke every session the user has.
+ *
+ * Trade-off, stated plainly: inside the window an attacker who rotated a stolen
+ * token first is not ejected by the legitimate client's replay. The window is
+ * kept short for that reason; token families (a schema change) would close it.
+ */
+const REFRESH_REUSE_GRACE_MS = 30_000;
+
+function sha256(raw: string): string {
+  return createHash("sha256").update(raw).digest("hex");
+}
+
+export type RotationOutcome =
+  | { kind: "rotated"; refreshToken: string }
+  | { kind: "raced" }
+  | { kind: "reused" };
+
+/**
+ * Rotates a refresh token: the claim (revoke the presented token) and the
+ * issue of its successor commit together, so a failure between them can no
+ * longer strand the user with a revoked token and no replacement (AUTH-6).
+ * A lost claim is "raced" inside the grace window and "reused" outside it; a
+ * reuse revokes every live token the user has.
+ */
+export async function rotateRefreshToken(stored: { id: string; userId: string; deviceInfo: string | null }): Promise<RotationOutcome> {
+  const outcome = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.refreshToken.updateMany({ where: { id: stored.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (claimed.count !== 1) return null;
+    const raw = randomBytes(48).toString("hex");
+    await tx.refreshToken.create({
+      data: {
+        userId: stored.userId,
+        tokenHash: sha256(raw),
+        expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 3600 * 1000),
+        deviceInfo: stored.deviceInfo ?? undefined,
+      },
+    });
+    return raw;
+  });
+  if (outcome) return { kind: "rotated", refreshToken: outcome };
+
+  const current = await prisma.refreshToken.findUnique({ where: { id: stored.id }, select: { revokedAt: true } });
+  if (current?.revokedAt && Date.now() - current.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS) return { kind: "raced" };
+  await prisma.refreshToken.updateMany({ where: { userId: stored.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+  return { kind: "reused" };
 }
