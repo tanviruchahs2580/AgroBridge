@@ -295,6 +295,14 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     if (status === "CANCELLED" && booking.status === "IN_PROGRESS" && !isAdmin && role !== "SERVICE_PROVIDER") {
       throw forbidden("Work is in progress; only the provider or an admin can cancel now");
     }
+    // A paid booking is cancelled by refunding its payment (PAY-08): the refund
+    // endpoint cancels the booking in the same transaction that claims the
+    // payment. Cancelling here would leave the money captured against a
+    // cancelled booking. The claim below repeats the predicate, so a payment
+    // that settles while this request is in flight also wins.
+    if (status === "CANCELLED" && booking.paymentStatus === "PAID") {
+      throw conflict("Booking cannot be cancelled — it is already paid; a paid booking is cancelled by refunding its payment");
+    }
 
     // Write only the fields belonging to the transition — never null out
     // history (completedAt / cancelReason) as a side effect of moving on.
@@ -314,7 +322,7 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
         });
       }
       const claimed = await tx.booking.updateMany({
-        where: { id: booking.id, status: booking.status },
+        where: { id: booking.id, status: booking.status, ...(status === "CANCELLED" ? { paymentStatus: { not: "PAID" } } : {}) },
         data:
           status === "CANCELLED"
             ? { status, cancelReason: reason ?? null }

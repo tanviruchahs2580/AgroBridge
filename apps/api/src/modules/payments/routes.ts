@@ -150,7 +150,7 @@ function apiPublicBaseUrl(req: import("express").Request): string {
  * When a side effect finds nothing payable the money is at the gateway while
  * the object is closed. That is not an error to swallow — it is the
  * reconciliation case, so it is audited with the payment reference and left for
- * support (the refund endpoint accepts a SUCCEEDED ORDER payment for exactly
+ * support (the refund endpoint accepts a SUCCEEDED ORDER or BOOKING payment for exactly
  * this shape).
  */
 export async function applyPaymentSideEffects(
@@ -599,6 +599,22 @@ paymentsRouter.get("/", async (req, res, next) => {
 // ---------------- Refunds (platform-initiated, orders only in v1) ----------------
 
 /**
+ * The booking side of a BOOKING refund (PAY-08), inside the payment claim's
+ * transaction. A refunded booking that has not been delivered cannot proceed,
+ * so it is cancelled with the refund reason; a completed one keeps its history
+ * and only its payment side changes. A booking that was cancelled before the
+ * money settled (the PAYMENT_NOT_PAYABLE case) is UNPAID and left as it is —
+ * the payment row alone records the refund.
+ */
+async function refundBooking(tx: Prisma.TransactionClient, bookingId: string, reason: string): Promise<void> {
+  await tx.booking.updateMany({
+    where: { id: bookingId, paymentStatus: "PAID", status: { in: ["REQUESTED", "ASSIGNED", "IN_PROGRESS"] } },
+    data: { status: "CANCELLED", paymentStatus: "REFUNDED", cancelReason: reason },
+  });
+  await tx.booking.updateMany({ where: { id: bookingId, paymentStatus: "PAID" }, data: { paymentStatus: "REFUNDED" } });
+}
+
+/**
  * `gatewayRef` is the reference the LIVE gateway returned when the operator
  * issued the refund in its dashboard. This endpoint never calls the gateway —
  * with a live provider it records the already-issued refund bookkeeping-style,
@@ -644,7 +660,7 @@ paymentsRouter.post(
       if (payment.purposeType === "MEMBERSHIP") {
         throw unprocessable("Membership purchases are non-refundable while active (see Terms)");
       }
-      if (payment.purposeType !== "ORDER") {
+      if (payment.purposeType !== "ORDER" && payment.purposeType !== "BOOKING") {
         throw unprocessable(`Refunds for ${payment.purposeType} are not supported yet`);
       }
 
@@ -662,10 +678,14 @@ paymentsRouter.post(
         });
         if (claimed.count !== 1) throw conflict(`Payment already ${payment.status}`);
 
-        await tx.order.updateMany({
-          where: { id: payment.purposeId, paymentStatus: "PAID" },
-          data: { status: "REFUNDED", paymentStatus: "REFUNDED" },
-        });
+        if (payment.purposeType === "ORDER") {
+          await tx.order.updateMany({
+            where: { id: payment.purposeId, paymentStatus: "PAID" },
+            data: { status: "REFUNDED", paymentStatus: "REFUNDED" },
+          });
+        } else {
+          await refundBooking(tx, payment.purposeId, reason);
+        }
 
         // Compensating ledger entry. Balance may go negative on deliberate
         // refunds exceeding wallet balance — documented ops behaviour.

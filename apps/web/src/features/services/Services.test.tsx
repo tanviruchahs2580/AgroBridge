@@ -48,12 +48,14 @@ const farm = {
   plots: [],
 };
 
+let bookings: unknown[] = [];
+
 const mockApi = vi.fn((...args: unknown[]) => {
   const method = args[0] as string;
   const path = args[1] as string;
   calls.push({ method, path, body: args[2] });
   if (method === "GET" && path === "/services") return Promise.resolve([service]);
-  if (method === "GET" && path === "/bookings") return Promise.resolve([]);
+  if (method === "GET" && path === "/bookings") return Promise.resolve(bookings);
   if (method === "GET" && path === "/farms") return Promise.resolve([farm]);
   if (method === "POST" && path === "/bookings") return Promise.resolve({ id: "b1", bookingNo: "BKG-1" });
   return Promise.resolve({});
@@ -127,6 +129,7 @@ async function setValue(el: HTMLInputElement | HTMLSelectElement, value: string)
 }
 
 beforeEach(() => {
+  bookings = [];
   calls.length = 0;
   document.body.innerHTML = "";
   mockApi.mockClear();
@@ -194,5 +197,41 @@ describe("features/services — catalogue and booking (F-29)", () => {
     // …and the catalogue was not: nothing about POST /bookings changes a service row.
     expect(countRequests("GET", "/services")).toBe(1);
     unmount();
+  });
+});
+
+describe("features/services — cancel is offered only where the API allows it (PAY-08)", () => {
+  const booking = (id: string, paymentStatus: string) => ({
+    id,
+    bookingNo: `BKG-${id}`,
+    userId: "u1",
+    farmId: "f1",
+    serviceId: "s1",
+    providerId: null,
+    scheduledFor: "2026-12-20T03:00:00.000Z",
+    areaBigha: 1,
+    estimatedPricePaisa: 150000,
+    status: "REQUESTED",
+    paymentStatus,
+    rating: null,
+    cancelReason: null,
+    completedAt: null,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    service,
+    farm,
+  });
+
+  it("an open unpaid booking shows Cancel; an open paid one does not (it is refunded instead)", async () => {
+    bookings = [booking("unpaid", "UNPAID"), booking("paid", "PAID")];
+    mount(
+      <MemoryRouter>
+        <Services />
+      </MemoryRouter>,
+    );
+    await flush(4);
+    const label = dict.cancelBooking.bn;
+    const cancelButtons = Array.from(document.querySelectorAll("button")).filter((b) => (b.textContent ?? "").includes(label));
+    expect(cancelButtons).toHaveLength(1);
   });
 });

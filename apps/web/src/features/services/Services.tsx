@@ -399,7 +399,8 @@ export default function Services() {
                     {formatDateTime(b.scheduledFor, lang)} · {b.farm?.name} · {t("estimatedPrice", lang)}: <span className="font-semibold text-success-text">{formatBDT(b.estimatedPricePaisa, lang)}</span>
                   </p>
                 </div>
-                {(b.status === "REQUESTED" || b.status === "ASSIGNED") && (
+                {/* A paid booking is cancelled by a refund, not here — the API refuses it. */}
+                {(b.status === "REQUESTED" || b.status === "ASSIGNED") && b.paymentStatus !== "PAID" && (
                   <Button variant="danger" size="sm" loading={cancellingId === b.id} onClick={() => void cancelBooking(b)} className="min-h-[44px]">
                     {t("cancelBooking", lang)}
                   </Button>
