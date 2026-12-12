@@ -495,6 +495,8 @@ export interface Booking {
   id: string;
   bookingNo: string;
   userId: string;
+  /** Client idempotency key the booking was created with, if any (PLT-12). */
+  clientRequestId: string | null;
   farmId: string;
   serviceId: string;
   providerId: string | null;
@@ -523,6 +525,8 @@ export interface ProcurementOrder {
   id: string;
   poNo: string;
   userId: string;
+  /** Client idempotency key the offer was created with, if any (PLT-12). */
+  clientRequestId: string | null;
   farmId: string;
   cropName: string;
   quantityKg: number;

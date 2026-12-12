@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { uuid } from "../../lib/uuid";
 import { api } from "../../lib/api";
 import type { FarmListItem, ProcurementListItem } from "../../lib/api-types";
 import { invalidate, useResource } from "../../lib/useResource";
@@ -37,6 +38,7 @@ export default function SellCrop() {
 
   const [formErrs, setFormErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const offerKey = useRef<string | null>(null);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -76,15 +78,20 @@ export default function SellCrop() {
     });
     if (!okToSubmit) return;
 
+    // PLT-12: one idempotency key per offer attempt; a retry after a lost
+    // response replays the offer already made, and a success spends the key.
+    offerKey.current ??= uuid();
     setBusy(true);
     try {
       await api("POST", "/procurement/offers", {
+        clientRequestId: offerKey.current,
         farmId: fd.get("farm"),
         cropName: cropValue,
         quantityKg: qty,
         moisturePct: moistureRaw ? Number(moistureRaw) : undefined,
         qualityGrade: fd.get("grade"),
       });
+      offerKey.current = null;
       track("offer_submitted", { crop: cropValue });
       toast.success(t("offerSubmittedToast", lang));
       form.reset();

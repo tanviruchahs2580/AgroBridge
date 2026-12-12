@@ -192,6 +192,8 @@ describe("features/services — catalogue and booking (F-29)", () => {
     const post = calls.find((c) => c.method === "POST" && c.path === "/bookings");
     expect(post).toBeTruthy();
     expect(post!.body).toMatchObject({ farmId: "f1", serviceId: "s1", areaBigha: 1.5 });
+    // PLT-12: the booking carries an idempotency key, so a retry cannot double-book.
+    expect((post!.body as { clientRequestId?: string }).clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
     // The bookings family was invalidated — the list refetched…
     expect(countRequests("GET", "/bookings")).toBe(2);
     // …and the catalogue was not: nothing about POST /bookings changes a service row.

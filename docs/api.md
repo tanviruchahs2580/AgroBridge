@@ -127,11 +127,13 @@ truncated. This applies to `GET /orders`, `GET /payments`, `GET /wallet` and `GE
 ## Services & bookings
 - `GET /services` (with active providers) · `POST /services` (`services:manage`)
   · `POST /services/providers` (`providers:manage`)
-- `POST /bookings` (future-dated, price = base × area) · `GET /bookings`
+- `POST /bookings` (future-dated, price = base × area; idempotent on `Idempotency-Key` / `clientRequestId` —
+  a repeat replays the first booking with 200, PLT-12) · `GET /bookings`
 - `POST /bookings/:id/assign` (`bookings:assign`) · `POST /bookings/:id/status` · `POST /bookings/:id/rating`
 
 ## Procurement (`/procurement`)
-- `POST /procurement/offers` — auditable calc: grade multiplier (A/B/C) + moisture deductions.
+- `POST /procurement/offers` — auditable calc: grade multiplier (A/B/C) + moisture deductions; idempotent on
+  `Idempotency-Key` / `clientRequestId` like bookings (PLT-12).
 - `GET /procurement`
 - `POST /procurement/:id/review` (`procurement:review`) — actions: `QC_PASS → ISSUE_PO → COLLECT` or `REJECT`.
 

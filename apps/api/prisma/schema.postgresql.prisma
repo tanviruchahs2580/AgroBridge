@@ -251,6 +251,7 @@ model CartItem {
   product   Product  @relation(fields: [productId], references: [id])
 
   @@unique([cartId, productId])
+  @@index([productId])
 }
 
 model Order {
@@ -334,6 +335,7 @@ model Booking {
   id                 String    @id @default(cuid())
   bookingNo          String    @unique
   userId             String
+  clientRequestId String? // client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)
   farmId             String
   serviceId          String
   providerId         String?
@@ -352,6 +354,7 @@ model Booking {
   service            Service       @relation(fields: [serviceId], references: [id])
   provider           ServiceProvider? @relation(fields: [providerId], references: [id])
 
+  @@unique([userId, clientRequestId])
   @@index([userId])
   @@index([status])
   // F-58: FK indexes — every `include:` that walks these relations (farm
@@ -365,6 +368,7 @@ model ProcurementOrder {
   id                   String   @id @default(cuid())
   poNo                 String   @unique
   userId               String
+  clientRequestId String? // client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)
   farmId               String
   cropName             String
   quantityKg           Float
@@ -381,6 +385,7 @@ model ProcurementOrder {
   user                 User @relation(fields: [userId], references: [id], onDelete: Restrict)
   farm                 Farm @relation(fields: [farmId], references: [id])
 
+  @@unique([userId, clientRequestId])
   @@index([userId])
   @@index([status])
   // F-58: FK index — farm-scoped procurement history walks this relation.

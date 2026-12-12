@@ -11,6 +11,8 @@ import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE, perBighaPric
 import { notify } from "../../providers/notification/service.js";
 import { actorRegionLimit, assertSubjectInRegion } from "../../lib/territory.js";
 import { getAuth } from "../../shared/auth-context.js";
+import { acceptIdempotencyKeyHeader } from "../../middleware/idempotency.js";
+import { createBookingOnce } from "./service.js";
 import { voidPendingIntents } from "../../lib/pendingIntents.js";
 import { dhakaDateLabel } from "../../shared/utils/dhakaMonth.js";
 
@@ -95,10 +97,13 @@ const bookingCreate = z.object({
   providerId: z.string().optional(),
   scheduledFor: z.coerce.date(),
   areaBigha: z.number().positive().max(10000),
+  // PLT-12: client idempotency key (the Idempotency-Key header lands here too).
+  clientRequestId: z.string().min(8).max(100).optional(),
 });
 
 bookingsRouter.post(
   "/",
+  acceptIdempotencyKeyHeader,
   validate({ body: bookingCreate }),
   async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
     try {
@@ -126,8 +131,8 @@ bookingsRouter.post(
         ? perBighaPricePaisa(service.basePricePaisa, b.areaBigha)
         : service.basePricePaisa;
 
-      const booking = await prisma.booking.create({
-        data: {
+      const { row: booking, replayed } = await createBookingOnce({
+          clientRequestId: b.clientRequestId,
           bookingNo: refNo("BKG"),
           userId: getAuth(req).userId,
           farmId: farm.id,
@@ -137,8 +142,11 @@ bookingsRouter.post(
           areaBigha: b.areaBigha,
           estimatedPricePaisa,
           status: providerId ? "ASSIGNED" : "REQUESTED",
-        },
       });
+      if (replayed) {
+        ok(res, booking);
+        return;
+      }
 
       await notify({
         userId: getAuth(req).userId,

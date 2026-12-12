@@ -195,6 +195,7 @@
     "[].areaBigha: number",
     "[].bookingNo: string",
     "[].cancelReason: null",
+    "[].clientRequestId: null",
     "[].completedAt: null",
     "[].createdAt: string",
     "[].estimatedPricePaisa: number",
@@ -505,6 +506,7 @@
   "procurement": [
     "[]: object",
     "[].basePricePerKgPaisa: number",
+    "[].clientRequestId: null",
     "[].createdAt: string",
     "[].cropName: string",
     "[].deductionsPaisa: number",
@@ -533,6 +535,7 @@
     "calculation.deductionsPaisa: number",
     "calculation.grossPaisa: number",
     "calculation.netPayablePaisa: number",
+    "clientRequestId: null",
     "createdAt: string",
     "cropName: string",
     "deductionsPaisa: number",

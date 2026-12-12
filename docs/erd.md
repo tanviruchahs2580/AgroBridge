@@ -251,6 +251,7 @@ erDiagram
     string id PK
     string bookingNo
     string userId FK
+    string clientRequestId "client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)"
     string farmId FK
     string serviceId FK
     string providerId FK
@@ -269,6 +270,7 @@ erDiagram
     string id PK
     string poNo
     string userId FK
+    string clientRequestId "client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)"
     string farmId FK
     string cropName
     float quantityKg
@@ -456,8 +458,8 @@ erDiagram
 | `OrderItem` | 9 | 2 |
 | `Service` | 10 | 2 |
 | `ServiceProvider` | 11 | 3 |
-| `Booking` | 20 | 4 |
-| `ProcurementOrder` | 18 | 2 |
+| `Booking` | 21 | 4 |
+| `ProcurementOrder` | 19 | 2 |
 | `Payment` | 17 | 1 |
 | `Wallet` | 6 | 1 |
 | `WalletTransaction` | 9 | 1 |

@@ -31,8 +31,8 @@ const BUDGET: Record<string, number> = {
   ops: 1,
   organizations: 10,
   payments: 28,
-  procurement: 6,
-  services: 20,
+  procurement: 5,
+  services: 19,
   weather: 0,
 };
 
