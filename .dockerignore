@@ -13,10 +13,18 @@ apps/api/uploads
 coverage
 **/coverage
 *.log
+**/*.log
 monitoring
+# Patterns are anchored at the context root; the **/ forms exclude the same
+# files in nested directories (PLT-4: apps/api/.env, apps/api/prisma/dev.db).
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
+# Tracked, public (the production API URL); the web image overrides it with ENV.
+!apps/web/.env.production
 
 # Local development/test databases. docker/api.Dockerfile copies
 # apps/api/prisma, so without these lines the shipped runtime image carried 23
@@ -28,6 +36,10 @@ monitoring
 *.db-journal
 *.sqlite
 *.sqlite3
+**/*.db
+**/*.db-journal
+**/*.sqlite
+**/*.sqlite3
 
 # Untracked local working artefacts. .gitignore already hides them from git, and
 # CI never has them (it builds from a fresh clone) — but a local `docker build`
@@ -35,6 +47,7 @@ monitoring
 # `COPY . .`, into the web builder layer: four debug APKs (32 MB), the audit and
 # evidence trees, QA screenshots and jscpd output (F-84).
 *.apk
+**/*.apk
 tmp_*.mjs
 api-full-validation.sh
 New folder/
