@@ -15,7 +15,7 @@ import { env } from "../config/env.js";
  * guesses can never exceed the cap on either engine.
  */
 
-export const OTP_MAX_ATTEMPTS = 5;
+const OTP_MAX_ATTEMPTS = 5;
 
 // Domain-separated OTP pepper (SEC-03): this used to be JWT_ACCESS_SECRET
 // itself, reusing the token-signing key as a hash pepper. One-time deploy

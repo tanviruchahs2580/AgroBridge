@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
-import { sslcommerzSignature } from "../src/modules/payments/routes.js";
+import { sslcommerzSignature } from "../src/modules/payments/settlement.js";
 import { env } from "../src/config/env.js";
 import { logger } from "../src/lib/logger.js";
 import { registry } from "../src/lib/metrics.js";

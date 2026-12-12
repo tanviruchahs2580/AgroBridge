@@ -13,7 +13,7 @@ import { env, primaryWebOrigin } from "../../config/env.js";
 import { createRedisStore } from "../../lib/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 import type { OrderValidation } from "../../providers/payment/types.js";
-import { sslcommerzSignature, applyPaymentSideEffects, reconcileLiveVerdict } from "./routes.js";
+import { sslcommerzSignature, applyPaymentSideEffects, reconcileLiveVerdict } from "./settlement.js";
 import { claimPendingPayment } from "./meta.js";
 import { paymentMetaOf } from "../../lib/pendingIntents.js";
 import { getPaymentProvider } from "../../providers/payment/index.js";

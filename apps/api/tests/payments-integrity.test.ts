@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
-import { sslcommerzSignature } from "../src/modules/payments/routes.js";
+import { sslcommerzSignature } from "../src/modules/payments/settlement.js";
 import { env } from "../src/config/env.js";
 
 /** Creates an UNPAID confirmed order for the farmer and returns its id + total. */
