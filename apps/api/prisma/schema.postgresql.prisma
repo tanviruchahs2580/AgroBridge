@@ -515,7 +515,7 @@ model MembershipPlan {
 model Notification {
   id       String    @id @default(cuid())
   userId   String
-  type     String // SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP
+  type     String // SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP|DISEASE_REVIEW
   category String    @default("INFO") // CRITICAL|ACTION|INFO
   title    String
   body     String

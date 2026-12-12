@@ -165,5 +165,13 @@ describe("Journey 5 — Disease detection workflow", () => {
 
     const notifs = await request(app).get("/api/v1/notifications").set("Authorization", `Bearer ${f.accessToken}`);
     expect(notifs.body.data.items.some((n: { refId?: string }) => n.refId === caseId)).toBe(true);
+    // AI-10: a human agronomist reviewed the photo. The notifications about it are typed as a
+    // review, not "AI" (which the app renders with a robot icon), and never call it a diagnosis.
+    const about = notifs.body.data.items.filter((n: { refId?: string }) => n.refId === caseId) as { type: string; title: string; body: string }[];
+    expect(about.length).toBeGreaterThanOrEqual(2);
+    for (const n of about) {
+      expect(n.type).toBe("DISEASE_REVIEW");
+      expect(`${n.title} ${n.body}`).not.toMatch(/diagnos|নির্ণয়/i);
+    }
   });
 });

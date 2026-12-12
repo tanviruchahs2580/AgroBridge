@@ -10,7 +10,7 @@ import type { DictKey } from "../../lib/i18n";
 import { formatDateTime } from "../../lib/format";
 import { mapError } from "../../lib/errors-ui";
 import { notifCategoryLabel } from "../../lib/labels";
-import { Award, Bell, BellOff, Bot, Check, CloudSun, CreditCard, Megaphone, Package, Settings, Sprout, Tractor } from "lucide-react";
+import { Award, Bell, BellOff, Bot, Check, CloudSun, CreditCard, Megaphone, Microscope, Package, Settings, Sprout, Tractor } from "lucide-react";
 import {
   Badge, BlockError, Button, Card, EmptyState, Label, PageHeader, Skeleton, useToast,
 } from "../../components/ui";
@@ -23,6 +23,8 @@ const TYPE_ICONS: Record<string, ReactNode> = {
   WEATHER: <CloudSun className="h-5 w-5" aria-hidden />,
   AI: <Bot className="h-5 w-5" aria-hidden />,
   MEMBERSHIP: <Award className="h-5 w-5" aria-hidden />,
+  // AI-10: a human agronomist's review — not the AI (robot) icon.
+  DISEASE_REVIEW: <Microscope className="h-5 w-5" aria-hidden />,
   SYSTEM: <Megaphone className="h-5 w-5" aria-hidden />,
 };
 
