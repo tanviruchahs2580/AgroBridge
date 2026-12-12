@@ -527,7 +527,11 @@ ordersRouter.post(
             data: { stockQty: { decrement: item.qty } },
           });
           if (claimed.count !== 1) {
-            throw unprocessable(`Insufficient stock for ${item.product.name}`, { available: item.product.stockQty });
+            // PAY-23: the claim also fails for a withdrawn product; say which
+            // it was, and report the stock as it is now, not the cart snapshot.
+            const current = await tx.product.findUnique({ where: { id: item.productId }, select: { isActive: true, stockQty: true } });
+            if (!current?.isActive) throw unprocessable(`${item.product.name} is no longer available`);
+            throw unprocessable(`Insufficient stock for ${item.product.name}`, { available: current.stockQty });
           }
           subtotalPaisa += item.product.pricePaisa * item.qty;
         }
