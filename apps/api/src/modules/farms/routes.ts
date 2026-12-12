@@ -9,15 +9,18 @@ import { ok } from "../../middleware/context.js";
 import { audit } from "../../middleware/audit.js";
 import { isPlatformAdmin } from "../../shared/authorization.js";
 import { getAuth } from "../../shared/auth-context.js";
+import { cursorQuery, NEXT_CURSOR_HEADER } from "../../shared/utils/cursor.js";
+import { listEventsPage, listPlotsPage } from "./service.js";
 
 export const farmsRouter = Router();
 
 /**
  * Nesting caps for farm-list responses (ARC-15/API-05). Pagination contract:
  * these bound ONE response — a farm's nested plots, a plot's crop cycles and
- * an events page — never the data itself; callers get more by using the
- * dedicated list endpoints (e.g. `GET /farms/:id/plots`) or, for events,
- * `?limit=` up to `eventsPerRequest`. Without the caps the nested includes were
+ * an events page — never the data itself. `GET /farms/:id/plots` and
+ * `GET /farms/:id/events` page past the cap with `?cursor=` (the next cursor is
+ * the `X-Next-Cursor` response header, DOM-13); events also take `?limit=` up
+ * to `eventsPerRequest`. Without the caps the nested includes were
  * unbounded, so a farm with thousands of plots (or a plot with years of
  * cycles) could return an arbitrarily large body from one request.
  */
@@ -238,14 +241,12 @@ export function plotsRouter() {
     })
     .get("/plots", async (req: import("express").Request<{ id: string }>, res, next) => {
       try {
+        const cursor = cursorQuery.safeParse(req.query.cursor);
+        if (!cursor.success) throw badRequest("Invalid cursor");
         const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role);
-        const plots = await prisma.plot.findMany({
-          where: { farmId: farm.id },
-          take: FARM_LIST_CAPS.plotsPerFarm,
-          include: { cropCycles: { orderBy: { plantedAt: "desc" }, take: FARM_LIST_CAPS.cropCyclesPerPlot } },
-          orderBy: { createdAt: "asc" },
-        });
-        ok(res, plots);
+        const page = await listPlotsPage(farm.id, FARM_LIST_CAPS.plotsPerFarm, FARM_LIST_CAPS.cropCyclesPerPlot, cursor.data);
+        if (page.nextCursor) res.setHeader(NEXT_CURSOR_HEADER, page.nextCursor);
+        ok(res, page.items);
       } catch (e) {
         next(e);
       }
@@ -470,6 +471,7 @@ const eventBody = z.object({
 
 const eventQuery = z.object({
   limit: z.coerce.number().int().min(1).max(FARM_LIST_CAPS.eventsPerRequest).optional(),
+  cursor: cursorQuery,
 });
 
 export function eventsRouter() {
@@ -485,12 +487,9 @@ export function eventsRouter() {
       const limitQ = eventQuery.safeParse(req.query);
       if (!limitQ.success) throw badRequest("Invalid query");
       const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role);
-      const events = await prisma.farmEvent.findMany({
-        where: { farmId: farm.id },
-        include: { plot: { select: { name: true } }, cropCycle: { select: { cropName: true } } },
-        orderBy: { occurredAt: "desc" },
-        take: limitQ.data.limit ?? 50,
-      });
+      const page = await listEventsPage(farm.id, limitQ.data.limit ?? 50, limitQ.data.cursor);
+      if (page.nextCursor) res.setHeader(NEXT_CURSOR_HEADER, page.nextCursor);
+      const events = page.items;
       ok(res, events);
     } catch (e) {
       next(e);

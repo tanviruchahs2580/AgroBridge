@@ -8,11 +8,11 @@
     "requirePermission:users:read": 1,
     "requirePermission:finance:withdrawals": 2,
     "requireAuth (file-level use on aiRouter)": 3,
-    "requireAuth": 13,
+    "requireAuth": 12,
     "PUBLIC": 9,
     "requireAuth (file-level use on diseaseRouter)": 4,
     "requirePermission:disease:review": 1,
-    "requireAuth (file-level use on farmsRouter)": 3,
+    "requireAuth (file-level use on farmsRouter)": 4,
     "requireAuth (file-level use on cropsRouter)": 3,
     "requireAuth (file-level use on eventsRouter)": 2,
     "requireAuth (file-level use on plotsRouter)": 3,
@@ -451,7 +451,7 @@
       "method": "GET",
       "path": "/",
       "router": "farmsRouter",
-      "auth": "requireAuth"
+      "auth": "requireAuth (file-level use on farmsRouter)"
     },
     {
       "module": "farms",

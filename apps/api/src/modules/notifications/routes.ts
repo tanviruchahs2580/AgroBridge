@@ -5,6 +5,10 @@ import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { ok } from "../../middleware/context.js";
 import { getAuth } from "../../shared/auth-context.js";
+import { cursorQuery, NEXT_CURSOR_HEADER } from "../../shared/utils/cursor.js";
+import { listNotificationsPage } from "./service.js";
+
+const NOTIFICATIONS_PER_PAGE = 100;
 
 export const notificationsRouter = Router();
 notificationsRouter.use(requireAuth);
@@ -17,20 +21,25 @@ const listQuery = z.object({
     .transform((s) => s.toUpperCase())
     .pipe(z.enum(["CRITICAL", "ACTION", "INFO"]))
     .optional(),
+  // DOM-13: the list pages past its 100-row cap; the next cursor is the
+  // X-Next-Cursor response header, so the body keeps its shape.
+  cursor: cursorQuery,
 });
 notificationsRouter.get("/", validate({ query: listQuery }), async (req, res, next) => {
   try {
-    const { category } = req.query as unknown as z.infer<typeof listQuery>;
+    const { category, cursor } = req.query as unknown as z.infer<typeof listQuery>;
     const where = {
       userId: getAuth(req).userId,
       ...(category ? { category } : {}),
     };
-    const [notifications, unreadCritical, unreadAction, unreadInfo] = await Promise.all([
-      prisma.notification.findMany({ where, orderBy: { createdAt: "desc" }, take: 100 }),
+    const [page, unreadCritical, unreadAction, unreadInfo] = await Promise.all([
+      listNotificationsPage(where, NOTIFICATIONS_PER_PAGE, cursor),
       prisma.notification.count({ where: { userId: getAuth(req).userId, readAt: null, category: "CRITICAL" } }),
       prisma.notification.count({ where: { userId: getAuth(req).userId, readAt: null, category: "ACTION" } }),
       prisma.notification.count({ where: { userId: getAuth(req).userId, readAt: null, category: "INFO" } }),
     ]);
+    if (page.nextCursor) res.setHeader(NEXT_CURSOR_HEADER, page.nextCursor);
+    const notifications = page.items;
     ok(res, {
       items: notifications,
       unread: notifications.filter((n: { readAt: Date | null }) => !n.readAt).length,

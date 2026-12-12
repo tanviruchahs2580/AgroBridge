@@ -92,7 +92,7 @@ export function createApp() {  const app = express();
       // Custom response headers the web client reads: the correlation ids
       // (request id + W3C trace context) and the list totals that make
       // truncation visible. Without this, cross-origin callers see neither.
-      exposedHeaders: ["X-Request-Id", "traceparent", "X-Total-Count"],
+      exposedHeaders: ["X-Request-Id", "traceparent", "X-Total-Count", "X-Next-Cursor"],
     })
   );
   // Correlation FIRST, before any parser that can fail (F-73). `express.json()`
