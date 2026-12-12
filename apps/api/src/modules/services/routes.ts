@@ -261,9 +261,11 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     if (isAdmin) {
       scope = {};
     } else if (hasPermission(role, "bookings:manage:own")) {
-      const provider = await prisma.serviceProvider.findFirst({ where: { userId: getAuth(req).userId }, select: { id: true } });
-      if (!provider) throw notFound("Provider profile");
-      scope = { providerId: provider.id };
+      // PAY-26: one account may hold a ServiceProvider row per service, so the
+      // scope is every row it owns, not whichever findFirst returned.
+      const providers = await prisma.serviceProvider.findMany({ where: { userId: getAuth(req).userId }, select: { id: true } });
+      if (providers.length === 0) throw notFound("Provider profile");
+      scope = { providerId: { in: providers.map((p) => p.id) } };
     } else {
       scope = { userId: getAuth(req).userId };
     }

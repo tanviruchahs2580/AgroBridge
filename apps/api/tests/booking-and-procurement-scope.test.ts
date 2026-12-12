@@ -191,4 +191,30 @@ describe("procurement review race safety & region scoping", () => {
     const stored = await prisma.user.findUniqueOrThrow({ where: { id: f.user.id } });
     expect(stored.region).toBe("SYLHET");
   });
+
+  // PAY-26: the provider scope used findFirst on the non-unique userId, so a
+  // provider account linked to two ServiceProvider rows (one per service)
+  // could only act on the bookings of whichever row came back first.
+  it("a provider account with one row per service can progress bookings on every row (PAY-26)", async () => {
+    const f = await registerFarmer();
+    const sp = await createUserWithRole("SERVICE_PROVIDER");
+    const services = await request(app).get("/api/v1/services").set("Authorization", `Bearer ${f.accessToken}`);
+    const [s1, s2] = services.body.data as { id: string }[];
+    expect(s1 && s2).toBeTruthy();
+    const farmId = (await createFarmWithCrop(f.accessToken)).farmId;
+    for (const svc of [s1, s2]) {
+      const row = await prisma.serviceProvider.create({ data: { serviceId: svc.id, userId: sp.userId, name: `Multi ${svc.id}` } });
+      const booking = await request(app)
+        .post("/api/v1/bookings")
+        .set("Authorization", `Bearer ${f.accessToken}`)
+        .send({ farmId, serviceId: svc.id, providerId: row.id, scheduledFor: new Date(Date.now() + 2 * 86_400_000).toISOString(), areaBigha: 1 });
+      expect(booking.status).toBe(201);
+      const progressed = await request(app)
+        .post(`/api/v1/bookings/${booking.body.data.id}/status`)
+        .set("Authorization", `Bearer ${sp.accessToken}`)
+        .send({ status: "IN_PROGRESS" });
+      expect(progressed.status).toBe(200);
+    }
+  });
 });
+
