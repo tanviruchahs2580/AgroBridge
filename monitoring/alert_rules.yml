@@ -48,6 +48,17 @@ groups:
           description: "Check SSLCommerz gateway status and PAYMENT_PROVIDER sandbox/live labelling before user complaints arrive."
           runbook: docs/runbooks/failed-transaction-recovery.md
 
+      # PAY-14: money was captured for an order or booking that had already
+      # closed. The buyer has been told a refund is due; someone has to issue it.
+      - alert: PaymentNotPayable
+        expr: increase(agrobridge_payment_intents_total{status="not_payable"}[1h]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "A payment was captured for a closed order or booking"
+          description: "Search the API logs for event payment.not_payable and the PAYMENT_NOT_PAYABLE audit rows, then refund each payment through the refund endpoint."
+          runbook: docs/runbooks/failed-transaction-recovery.md
+
       - alert: AiFallbackSpike
         expr: increase(agrobridge_ai_requests_total{status="fallback_success"}[15m]) > 10
         labels:

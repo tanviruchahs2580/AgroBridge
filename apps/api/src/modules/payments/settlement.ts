@@ -30,11 +30,14 @@ import { claimPendingPayment } from "./meta.js";
  * reconciliation case, so it is audited with the payment reference and left for
  * support (the refund endpoint accepts a SUCCEEDED ORDER or BOOKING payment for exactly
  * this shape).
+ *
+ * Returns whether the purchase was applied. `false` is that reconciliation case:
+ * the caller must not report it to the buyer as a success (PAY-14).
  */
 export async function applyPaymentSideEffects(
   tx: Prisma.TransactionClient,
   payment: { purposeType: string; purposeId: string; userId: string; id?: string; refNo?: string },
-) {
+): Promise<boolean> {
   if (payment.purposeType === "ORDER") {
     // CONFIRMED is part of the predicate, not decoration: cancellation sets
     // CANCELLED and returns the stock to the pool, so flipping a cancelled
@@ -57,7 +60,9 @@ export async function applyPaymentSideEffects(
           reason: "order no longer CONFIRMED+UNPAID when the payment settled — captured money needs a refund decision",
         },
       });
+      return false;
     }
+    return true;
   } else if (payment.purposeType === "BOOKING") {
     const applied = await tx.booking.updateMany({
       where: { id: payment.purposeId, status: { in: ["REQUESTED", "ASSIGNED"] }, paymentStatus: "UNPAID" },
@@ -76,7 +81,9 @@ export async function applyPaymentSideEffects(
           reason: "booking was cancelled or already settled when the payment settled — captured money needs a refund decision",
         },
       });
+      return false;
     }
+    return true;
   } else if (payment.purposeType === "MEMBERSHIP") {
     // Both reads go through the TRANSACTION client (AUD-V3): the outer
     // client read a different snapshot, so an expiry extension racing this
@@ -96,7 +103,34 @@ export async function applyPaymentSideEffects(
       update: { membershipTier: payment.purposeId, membershipExpiresAt: expiresAt },
       create: { userId: payment.userId, membershipTier: payment.purposeId, membershipExpiresAt: expiresAt },
     });
+    return true;
   }
+  return false;
+}
+
+/**
+ * PAY-14: money was captured for an order or booking that had already closed.
+ * The buyer is told a refund is due (never "payment successful"), the case gets
+ * its own metric status (the PaymentNotPayable alert watches it), and a
+ * structured warning carries tender references only.
+ */
+export async function reportNotPayable(payment: { id: string; userId: string; refNo: string; purposeType: string }): Promise<void> {
+  paymentIntentsTotal.inc({ purpose_type: payment.purposeType, status: "not_payable" });
+  logger.warn(
+    { event: "payment.not_payable", paymentId: payment.id, refNo: payment.refNo, purposeType: payment.purposeType },
+    "payment settled against a closed purchase — refund decision needed",
+  );
+  await notify({
+    userId: payment.userId,
+    type: "PAYMENT",
+    category: "CRITICAL",
+    titleBn: `পেমেন্ট পাওয়া গেছে, কিন্তু অর্ডারটি বন্ধ (${payment.refNo})`,
+    titleEn: `Payment received for a closed order (${payment.refNo})`,
+    bodyBn: "আপনার পেমেন্টের সময় অর্ডার বা বুকিংটি বাতিল হয়ে গিয়েছিল। টাকা ফেরত দেওয়া হবে; সহায়তা দল যোগাযোগ করবে।",
+    bodyEn: "The order or booking was closed while you were paying. Your payment will be refunded; support will contact you.",
+    refType: "PAYMENT",
+    refId: payment.id,
+  });
 }
 
 /**
@@ -110,6 +144,7 @@ export async function claimAndApplyPayment(
   meta: Record<string, unknown>
 ): Promise<boolean> {
   let claimed = false;
+  let applied = false;
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     // The claim itself (claimPendingPayment) merges the row's current meta, so
     // a client idempotency key survives settlement — a client retrying intent
@@ -117,10 +152,13 @@ export async function claimAndApplyPayment(
     // no longer PENDING (F-02; the webhook calls the same helper).
     claimed = await claimPendingPayment(tx, payment.id, meta);
     if (!claimed) return;
-    await applyPaymentSideEffects(tx, payment);
+    applied = await applyPaymentSideEffects(tx, payment);
   }, { timeout: 15000, maxWait: 8000 });
 
-  if (claimed) {
+  if (claimed && !applied) {
+    await audit({ actorId: payment.userId, action: "PAYMENT_SUCCEEDED", entityType: "Payment", entityId: payment.id, meta });
+    await reportNotPayable(payment);
+  } else if (claimed) {
     await audit({ actorId: payment.userId, action: "PAYMENT_SUCCEEDED", entityType: "Payment", entityId: payment.id, meta });
     await notify({
       userId: payment.userId,
