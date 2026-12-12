@@ -68,6 +68,29 @@ function scanEnd(input: Buffer, i: number): number {
   throw new JpegMetadataStripError("scan runs past the end of the buffer (missing EOI)");
 }
 
+/** Reads the marker at `i`, skipping fill bytes (FF FF … FF <marker>). */
+function readMarker(input: Buffer, i: number): { code: number; next: number } {
+  if (input[i] !== 0xff) throw new JpegMetadataStripError(`expected marker at offset ${i}`);
+  while (i < input.length && input[i] === 0xff) i++;
+  if (i >= input.length) throw new JpegMetadataStripError("truncated after fill byte");
+  return { code: input[i], next: i + 1 };
+}
+
+/** TEM and RSTn carry no length field. */
+function isStandalone(code: number): boolean {
+  return code === 0x01 || (code >= 0xd0 && code <= 0xd7);
+}
+
+/** End offset of the length-carrying segment whose length field is at `i`. */
+function readSegmentEnd(input: Buffer, i: number): number {
+  if (i + 2 > input.length) throw new JpegMetadataStripError("truncated segment length");
+  const segmentLength = input.readUInt16BE(i);
+  if (segmentLength < 2) throw new JpegMetadataStripError("invalid segment length");
+  const segmentEnd = i + segmentLength;
+  if (segmentEnd > input.length) throw new JpegMetadataStripError("truncated segment body");
+  return segmentEnd;
+}
+
 /**
  * Returns a copy of a JPEG buffer with metadata segments and trailing bytes
  * removed. Does not mutate the input; returns the input buffer itself when
@@ -84,33 +107,23 @@ export function stripJpegMetadata(input: Buffer): Buffer {
 
   for (;;) {
     if (i >= input.length) throw new JpegMetadataStripError("unterminated JPEG (missing EOI)");
-    if (input[i] !== 0xff) throw new JpegMetadataStripError(`expected marker at offset ${i}`);
-
-    // Markers may be preceded by fill bytes (FF FF … FF <marker>).
     const markerStart = i;
-    while (i < input.length && input[i] === 0xff) i++;
-    if (i >= input.length) throw new JpegMetadataStripError("truncated after fill byte");
-    const marker = input[i];
-    i++;
+    const marker = readMarker(input, i);
+    i = marker.next;
 
-    if (marker === 0xd9) {
+    if (marker.code === 0xd9) {
       kept.push(input.subarray(markerStart, i));
       if (i < input.length) dropped = true; // trailer after EOI
       break;
     }
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      // Standalone markers (TEM / RSTn) carry no length field.
+    if (isStandalone(marker.code)) {
       kept.push(input.subarray(markerStart, i));
       continue;
     }
 
-    if (i + 2 > input.length) throw new JpegMetadataStripError("truncated segment length");
-    const segmentLength = input.readUInt16BE(i);
-    if (segmentLength < 2) throw new JpegMetadataStripError("invalid segment length");
-    const segmentEnd = i + segmentLength;
-    if (segmentEnd > input.length) throw new JpegMetadataStripError("truncated segment body");
+    const segmentEnd = readSegmentEnd(input, i);
 
-    if (marker === 0xda) {
+    if (marker.code === 0xda) {
       // SOS: the header, then the entropy-coded scan up to the next marker.
       const end = scanEnd(input, segmentEnd);
       kept.push(input.subarray(markerStart, end));
@@ -118,7 +131,7 @@ export function stripJpegMetadata(input: Buffer): Buffer {
       continue;
     }
 
-    if (keepSegment(marker, input.subarray(i + 2, segmentEnd))) kept.push(input.subarray(markerStart, segmentEnd));
+    if (keepSegment(marker.code, input.subarray(i + 2, segmentEnd))) kept.push(input.subarray(markerStart, segmentEnd));
     else dropped = true;
 
     i = segmentEnd;
