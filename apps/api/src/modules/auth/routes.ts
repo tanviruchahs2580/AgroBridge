@@ -23,6 +23,7 @@ import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
 import { otpSmsText, sendSms } from "../../providers/notification/sms.js";
 import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, totpOtpauthUrl } from "../../lib/otp.js";
+import { sealSecret } from "../../lib/secretBox.js";
 import { consumeTotp, issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, revokeOtherSessions, rotateRefreshToken } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
 import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
@@ -779,7 +780,7 @@ authRouter.post("/totp/enroll", requireAuth, otpLimiter, validate({ body: z.obje
 
     const secret = generateTotpSecret();
     // A new secret starts a new step history (AUTH-4).
-    await prisma.user.update({ where: { id: user.id }, data: { totpSecret: secret, totpLastStep: null } });
+    await prisma.user.update({ where: { id: user.id }, data: { totpSecret: sealSecret(secret), totpLastStep: null } });
     await audit({ actorId: user.id, action: "TOTP_ENROLL_STARTED", entityType: "User", entityId: user.id });
     ok(res, { secret, otpauthUrl: totpOtpauthUrl(user.phone, secret) });
   } catch (e) {

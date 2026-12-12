@@ -140,6 +140,13 @@ const schema = z.object({
   METRICS_TOKEN: z.string().optional(), // when set, /metrics requires Authorization: Bearer <token> in production
   /** When set, Vercel cron jobs send it as `Authorization: Bearer <token>`; the ops endpoints fail closed without it. */
   CRON_SECRET: z.string().optional(),
+  /**
+   * 32-byte key (64 hex chars) that seals TOTP secrets at rest with AES-256-GCM
+   * (AUTH-18). Unset = secrets are stored as plaintext base32, as before; set it
+   * in production. Legacy plaintext rows keep working and are sealed on their
+   * next accepted code. Rotating it strands sealed secrets (re-enrolment needed).
+   */
+  TOTP_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "TOTP_ENCRYPTION_KEY must be 64 hex characters (32 bytes)").optional(),
   /** pino level (debug|info|warn|error|silent); unset = info, silent in tests. */
   LOG_LEVEL: z.string().optional(),
   REDIS_URL: z.string().optional(), // when set, rate limiting uses Redis (multi-instance safe)
@@ -356,6 +363,11 @@ if (parsed.data.NODE_ENV === "production") {
       );
     }
     console.warn(`[env] Placeholder provider(s) EXPLICITLY ACCEPTED via ALLOW_PLACEHOLDER_PROVIDERS=1: ${placeholders.join("; ")}`);
+  }
+  // AUTH-18: a warning, not a boot failure — failing closed would take the
+  // deployment down until the secret is provisioned, which is an operator step.
+  if (!parsed.data.TOTP_ENCRYPTION_KEY) {
+    console.warn("[env] TOTP_ENCRYPTION_KEY is not set — administrator TOTP secrets are stored unencrypted (AUTH-18)");
   }
   if (parsed.data.WEATHER_PROVIDER === "openweather" && !parsed.data.OPENWEATHER_API_KEY) {
     throw new Error("OPENWEATHER_API_KEY missing for WEATHER_PROVIDER=openweather in production — startup aborted");

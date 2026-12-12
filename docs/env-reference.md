@@ -35,6 +35,7 @@ The first table is the API's contract: every variable is parsed and validated by
 | `TRUST_PROXY` | number | `1` | no | Number of trusted proxy hops in front of the API (nginx=1; "false" disables). | `1` |
 | `METRICS_TOKEN` | string | — (optional) | no | Prometheus metrics exposed at /metrics (METRICS_TOKEN is REQUIRED in production — a private address proves nothing behind the platform's load balancer) | `change-me-metrics-token` (commented) |
 | `CRON_SECRET` | string | — (optional) | no | When set, Vercel cron jobs send it as `Authorization: Bearer <token>`; the ops endpoints fail closed without it. | `change-me-cron-secret` (commented) |
+| `TOTP_ENCRYPTION_KEY` | string | — (optional) | no | 32-byte key (64 hex chars) that seals TOTP secrets at rest with AES-256-GCM (AUTH-18). Unset = secrets are stored as plaintext base32, as before; set it in production. Legacy plaintext rows keep working and are sealed on their next accepted code. Rotating it strands sealed secrets (re-enrolment needed). | `` (commented) |
 | `LOG_LEVEL` | string | — (optional) | no | pino level (debug\|info\|warn\|error\|silent); unset = info, silent in tests. | `info` |
 | `REDIS_URL` | string | — (optional) | no | Shared rate-limit windows across pods. Leave empty for single instance. | `` |
 | `WEATHER_PROVIDER` | enum(mock \| openweather) | `"mock"` | no | mock \| openweather | `mock` |

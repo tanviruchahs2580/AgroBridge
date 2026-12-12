@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { matchTotpStep, otpHash } from "../../lib/otp.js";
+import { needsSealing, openSecret, sealSecret } from "../../lib/secretBox.js";
 import { env } from "../../config/env.js";
 
 /**
@@ -145,12 +146,14 @@ export async function revokeOtherSessions(userId: string, keepToken: string | un
  * this account accepted; the step is claimed with a conditional update, so two
  * concurrent requests carrying the same code cannot both pass.
  */
-export async function consumeTotp(userId: string, secret: string, code: string): Promise<boolean> {
+export async function consumeTotp(userId: string, storedSecret: string, code: string): Promise<boolean> {
+  const secret = openSecret(storedSecret);
   const step = matchTotpStep(secret, code);
   if (step === null) return false;
   const { count } = await prisma.user.updateMany({
     where: { id: userId, OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }] },
-    data: { totpLastStep: step },
+    // A legacy plaintext secret is sealed on its first accepted code (AUTH-18).
+    data: { totpLastStep: step, ...(needsSealing(storedSecret) ? { totpSecret: sealSecret(secret) } : {}) },
   });
   return count === 1;
 }
