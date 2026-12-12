@@ -189,6 +189,37 @@ describe("SSLCommerz sandbox mode opens a real sandbox session (PAY-11)", () => 
     expect(row.providerRef).not.toMatch(/^SBX-/);
   });
 
+  // PAY-12: a keyed replay handed back the stored checkout URL with no status,
+  // so a client could send the buyer to pay a session whose intent had been
+  // voided. The envelope now carries the status, and a checkout URL only
+  // while the intent is still PENDING.
+  it("a keyed replay of a voided intent carries its status and no checkout URL (PAY-12)", async () => {
+    const f = await registerFarmer();
+    const orderId = await orderIdFor(f.accessToken);
+    const keyA = `pay12-a-${Date.now()}`;
+    const open = (key: string, url: string) =>
+      withSandboxGateway(async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ GatewayPageURL: url, sessionkey: url.slice(-2) }));
+        return request(app)
+          .post("/api/v1/payments/intent")
+          .set("Authorization", `Bearer ${f.accessToken}`)
+          .set("Idempotency-Key", key)
+          .send({ purposeType: "ORDER", purposeId: orderId });
+      });
+    const first = await open(keyA, "https://sandbox.sslcommerz.com/pay/A1");
+    expect(first.status).toBe(201);
+    expect(first.body.data.status).toBe("PENDING");
+    expect(first.body.data.redirectUrl).toBe("https://sandbox.sslcommerz.com/pay/A1");
+    const second = await open(`pay12-b-${Date.now()}`, "https://sandbox.sslcommerz.com/pay/B1");
+    expect(second.status).toBe(201);
+
+    const replay = await open(keyA, "https://sandbox.sslcommerz.com/pay/unused");
+    expect(replay.status).toBe(200);
+    expect(replay.body.data.paymentId).toBe(first.body.data.paymentId);
+    expect(replay.body.data.status).toBe("FAILED");
+    expect(replay.body.data.redirectUrl).toBeUndefined();
+  });
+
   it("the status poll asks the sandbox gateway instead of returning unreconciled", async () => {
     const f = await registerFarmer();
     const orderId = await orderIdFor(f.accessToken);

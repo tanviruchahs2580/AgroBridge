@@ -629,11 +629,16 @@ export interface MembershipPlan {
   isActive: boolean;
 }
 
-/** POST /payments/intent — `data`. `redirectUrl` appears only with a live gateway. */
+/**
+ * POST /payments/intent — `data`. `redirectUrl` appears only with a real
+ * gateway session and only while `status` is PENDING (a keyed replay of a
+ * voided or settled intent carries its status and no checkout URL, PAY-12).
+ */
 export interface PaymentIntent {
   paymentId: string;
   refNo: string;
   amountPaisa: number;
+  status: string;
   providerMode: string;
   redirectUrl?: string;
   messageBn?: string;

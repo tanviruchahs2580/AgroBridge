@@ -499,7 +499,8 @@
     "messageEn: string",
     "paymentId: string",
     "providerMode: string",
-    "refNo: string"
+    "refNo: string",
+    "status: string"
   ],
   "procurement": [
     "[]: object",
