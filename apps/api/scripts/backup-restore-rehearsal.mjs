@@ -30,6 +30,7 @@
 import { execSync } from "node:child_process";
 import { writeFileSync, readFileSync, unlinkSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
+import { databaseNameOf, scratchAdminUrl } from "./scratch-db-lib.mjs";
 
 const srcUrl = process.env.DATABASE_URL;
 const scratchUrl = process.env.SCRATCH_URL;
@@ -94,9 +95,13 @@ console.log(`    -> ${dumpFile} (${TABLES.reduce((s, t) => s + dump.tables[t].le
 
 // Simulate disaster: drop & recreate scratch DB from scratch
 console.log("[2/4] Destroying & recreating scratch database ...");
-const admin = new PrismaClient({ datasources: { db: { url: srcUrl.replace(/\/[^/]+$/, "/postgres") } } });
-await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${scratchUrl.split("/").pop()}";`);
-await admin.$executeRawUnsafe(`CREATE DATABASE "${scratchUrl.split("/").pop()}";`);
+// The maintenance connection is on the SCRATCH server — the one the guard
+// above vetted (PLT-2: it used to be built from the source url, so a drill run
+// against production dropped a same-named database on the production server).
+const admin = new PrismaClient({ datasources: { db: { url: scratchAdminUrl(scratchUrl) } } });
+const scratchDb = databaseNameOf(scratchUrl);
+await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${scratchDb}";`);
+await admin.$executeRawUnsafe(`CREATE DATABASE "${scratchDb}";`);
 await admin.$disconnect();
 
 execSync("npx prisma db push --skip-generate --schema prisma/schema.postgresql.prisma", {
