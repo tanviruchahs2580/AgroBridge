@@ -160,15 +160,23 @@ paymentsRouter.post(
       // made the validation contract lie (AUD-V3 L-7).
       purposeType: z.enum(["ORDER", "BOOKING", "MEMBERSHIP"]),
       purposeId: z.string().min(5),
+      // PAY-18: the body half of the key contract. Without it in the schema
+      // the parsed body dropped the key (and the header's mapped copy), so a
+      // body-key retry superseded the first intent instead of replaying it.
+      clientRequestId: z.string().min(8).max(100).optional(),
     }),
   }),
   async (req, res, next) => {
     try {
       // The body is validated by zod above; the cast narrows it to the same
       // union the schema enforces (voidPendingIntents is typed against it).
-      const { purposeType, purposeId } = req.body as { purposeType: "ORDER" | "BOOKING" | "MEMBERSHIP"; purposeId: string };
+      const { purposeType, purposeId, clientRequestId: bodyKey } = req.body as {
+        purposeType: "ORDER" | "BOOKING" | "MEMBERSHIP";
+        purposeId: string;
+        clientRequestId?: string;
+      };
       const userId = getAuth(req).userId;
-      const clientKey = idempotencyKeyOf(req);
+      const clientKey = idempotencyKeyOf(req) ?? bodyKey;
 
       // Keyed replay fast path: this key already produced a payment (retry
       // after a lost response, duplicate submit) — return the ORIGINAL intent
