@@ -140,8 +140,10 @@ Code facts only — status statements, not claims of coverage:
   CycloneDX SBOM generation (`ci.yml:415-434`, `:487-541`), secret scanning, the security-baseline
   test suites, and the deploy gate's live-header assertions. A baseline scan is a smoke-level pass
   over the classes it covers — not a penetration test, and not a coverage claim.
-- **Build attestation:** `ci.yml`'s `docker-build` job calls `actions/attest-build-provenance` for
-  the built API image, so provenance attestation IS produced for that artefact. Release integrity
+- **Build attestation:** `ci.yml`'s `docker-build` job calls `actions/attest-build-provenance` (on pushes
+  to `main` only — pull-request builds are not attested, PLT-8) for the API image's CycloneDX SBOM file.
+  The images are built with `push: false` and never reach a registry, so there is no image digest to
+  attest; the SBOM is the artefact that leaves the job and carries the provenance. Release integrity
   otherwise rests on SHA-pinned actions, the SBOM artifact, the apksigner/jarsigner signature checks
   (`android-release.yml:115-144`), and the deploy gate that compares the running commit and applied
   schema with the repository (ADR-0007).
