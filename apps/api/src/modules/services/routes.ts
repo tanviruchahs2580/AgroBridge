@@ -311,18 +311,18 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     // Claim-atomic: the expected current status is part of the WHERE clause, so
     // two racing transitions cannot both apply — the loser updates 0 rows.
     const updated = await prisma.$transaction(async (tx) => {
-      // Cancelling voids a live payment intent for this booking first: the buyer
-      // may still be on the gateway's checkout page, and the void and the
-      // gateway's PENDING->SUCCEEDED claim are mutually exclusive on the same
-      // row, so a payment that already settled keeps the cancel from applying.
-      if (status === "CANCELLED") {
-        await voidPendingIntents(tx, {
-          purposeType: "BOOKING",
-          purposeId: booking.id,
-          userId: booking.userId,
-          reason: "booking_cancelled",
-        });
-      }
+      // Every transition leaves the payable states (REQUESTED/ASSIGNED — the
+      // only ones settlement applies a BOOKING payment to), so every
+      // transition voids a live intent first (PAY-13): the buyer may still be
+      // on the gateway's checkout page, and the void and the gateway's
+      // PENDING->SUCCEEDED claim are mutually exclusive on the same row. For a
+      // cancel, a payment that already settled keeps the cancel from applying.
+      await voidPendingIntents(tx, {
+        purposeType: "BOOKING",
+        purposeId: booking.id,
+        userId: booking.userId,
+        reason: `booking_${status.toLowerCase()}`,
+      });
       const claimed = await tx.booking.updateMany({
         where: { id: booking.id, status: booking.status, ...(status === "CANCELLED" ? { paymentStatus: { not: "PAID" } } : {}) },
         data:

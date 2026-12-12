@@ -138,6 +138,35 @@ function apiPublicBaseUrl(req: import("express").Request): string {
 }
 
 /**
+ * Re-asserts, inside the intent transaction, that an ORDER or BOOKING is still
+ * payable (PAY-13): the same predicate as the up-front read, applied as an
+ * update so the check and the row lock are one statement. Membership plans
+ * have no lifecycle and always pass.
+ */
+async function reclaimPayablePurpose(
+  tx: Prisma.TransactionClient,
+  purposeType: "ORDER" | "BOOKING" | "MEMBERSHIP",
+  purposeId: string,
+  userId: string,
+): Promise<boolean> {
+  if (purposeType === "ORDER") {
+    const r = await tx.order.updateMany({
+      where: { id: purposeId, userId, status: { in: ["CONFIRMED", "PENDING"] }, paymentStatus: "UNPAID" },
+      data: { paymentStatus: "UNPAID" },
+    });
+    return r.count === 1;
+  }
+  if (purposeType === "BOOKING") {
+    const r = await tx.booking.updateMany({
+      where: { id: purposeId, userId, paymentStatus: "UNPAID", status: { in: ["REQUESTED", "ASSIGNED"] } },
+      data: { paymentStatus: "UNPAID" },
+    });
+    return r.count === 1;
+  }
+  return true;
+}
+
+/**
  * Payment intent creation. With SSLCommerz configured the provider session is
  * created for real and the caller receives the hosted-checkout URL; with the
  * sandbox provider (development, or a production pilot that opted in via
@@ -278,6 +307,14 @@ paymentsRouter.post(
           // membership tier), so an unscoped supersede would cancel other users'
           // in-flight checkouts. The void merges rather than replaces metaStr so
           // a superseded keyed intent still answers a keyed retry (F-23).
+          // PAY-13: the purpose was read before the gateway call; re-claim it
+          // here with the same predicate. The no-op write takes the row lock,
+          // so a cancel that committed in the meantime refuses the intent, and
+          // one still in flight waits and then voids the row inserted below.
+          if (!(await reclaimPayablePurpose(tx, purposeType, purposeId, userId))) {
+            throw notFound(purposeType === "ORDER" ? "Payable order" : "Payable booking");
+          }
+
           await voidPendingIntents(tx, { purposeType, purposeId, userId, reason: "superseded_by_new_intent" });
 
           const created = await tx.payment.create({
