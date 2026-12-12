@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { randomBytes, randomInt, createHash } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
@@ -480,19 +481,38 @@ authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshT
   }
 });
 
-authRouter.post("/logout", requireAuth, validate({ body: z.object({ refreshToken: z.string().min(20).max(500).optional() }) }), async (req, res, next) => {
+/**
+ * AUTH-9: logout authenticates with EITHER the access token OR the cookie pair
+ * plus the CSRF double-submit. The web client keeps its access token in
+ * memory, so after a reload or an expiry the cookies are all it holds; behind
+ * requireAuth alone that logout answered 401 and left the refresh token live.
+ * The CSRF check proves for logout what it proves for refresh: the request
+ * came from the page that holds the cookies.
+ */
+function requireAuthOrCsrfCookie(req: Request, res: Response, next: NextFunction): void {
+  const viaCookie = readCookie(req, REFRESH_COOKIE) && csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE));
+  if (viaCookie) {
+    next();
+    return;
+  }
+  void requireAuth(req, res, next);
+}
+
+authRouter.post("/logout", requireAuthOrCsrfCookie, validate({ body: z.object({ refreshToken: z.string().min(20).max(500).optional() }) }), async (req, res, next) => {
   try {
     // SEC-02: revoke whichever transport carried the token — the body value, or
     // the HttpOnly cookie when the client no longer stores tokens. The cookies
-    // are cleared on every logout regardless (requireAuth's Bearer gate already
-    // proves the caller is the session owner, so no CSRF header is needed
-    // here: a cross-site forger cannot produce the Authorization header).
+    // are cleared on every logout regardless. The gate above admits either a
+    // valid access token (a cross-site forger cannot produce the Authorization
+    // header) or the cookie pair with a matching CSRF header (AUTH-9).
     const bodyToken = (req.body as { refreshToken?: string }).refreshToken;
     const cookieToken = readCookie(req, REFRESH_COOKIE);
     const target = bodyToken ?? cookieToken;
     if (target) {
+      // With an access token the revocation is scoped to its owner. On the
+      // cookie path the token itself is the proof of ownership, as on /refresh.
       await prisma.refreshToken.updateMany({
-        where: { tokenHash: sha256(target), userId: getAuth(req).userId },
+        where: { tokenHash: sha256(target), ...(req.auth ? { userId: req.auth.userId } : {}) },
         data: { revokedAt: new Date() },
       });
     }

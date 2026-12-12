@@ -21,6 +21,7 @@ Roles are derived from `src/middleware/rbac.ts`: a `requirePermission` route lis
 | `GET /ops/reconcile-wallet` | scheduled-operations trigger for the platform cron (`0 4 * * *` in apps/api/vercel.json, F-20); no session auth by design — guarded by the CRON_SECRET bearer (constant-time) and fail-closed when unset, exactly like /ops/retention |
 | `GET /ops/retention` | scheduled-operations trigger for the platform cron; no session auth by design — guarded by the CRON_SECRET bearer (constant-time) and fail-closed when unset (AUD-V3) |
 | `POST /auth/login` | credential exchange itself; login limiter plus per-account throttle, uniform error and timing profile |
+| `POST /auth/logout` | authenticated by EITHER the access token OR the refresh cookie with the CSRF double-submit (AUTH-9: the web client's in-memory access token is gone after a reload); with neither it answers 401 |
 | `POST /auth/password/forgot` | self-service recovery for a caller who cannot log in; always-200 response hides account existence |
 | `POST /auth/password/reset` | completes recovery with the OTP issued by /auth/password/forgot; success revokes every refresh token |
 | `POST /auth/refresh` | the refresh token is the credential; rotation with reuse detection revokes the family |
@@ -32,7 +33,7 @@ Roles are derived from `src/middleware/rbac.ts`: a `requirePermission` route lis
 | Mount | Router | Module guard | Routes | Public |
 |---|---|---|---|---|
 | `/payments` | `paymentWebhookRouter` | no | 2 | 2 |
-| `/auth` | `authRouter` | no | 16 | 5 |
+| `/auth` | `authRouter` | no | 16 | 6 |
 | `/farms` | `farmsRouter` | yes | 12 | 0 |
 | `/weather` | `weatherRouter` | yes | 1 | 0 |
 | `/ai` | `aiRouter` | yes | 3 | 0 |
@@ -74,7 +75,7 @@ Source: `src/modules/auth/routes.ts`
 | POST | `/auth/register` | public | — | — | account creation happens before any session exists; protected by the register limiter and schema validation, and duplicate phones get a neutral response (no enumeration oracle) |
 | POST | `/auth/login` | public | — | — | credential exchange itself; login limiter plus per-account throttle, uniform error and timing profile |
 | POST | `/auth/refresh` | public | — | — | the refresh token is the credential; rotation with reuse detection revokes the family |
-| POST | `/auth/logout` | guard: route | — | any authenticated role | — |
+| POST | `/auth/logout` | public | — | — | authenticated by EITHER the access token OR the refresh cookie with the CSRF double-submit (AUTH-9: the web client's in-memory access token is gone after a reload); with neither it answers 401 |
 | GET | `/auth/me` | guard: route | — | any authenticated role | — |
 | GET | `/auth/me/export` | guard: route | — | any authenticated role | — |
 | PATCH | `/auth/me` | guard: route | — | any authenticated role | — |

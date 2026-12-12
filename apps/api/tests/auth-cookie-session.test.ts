@@ -150,4 +150,46 @@ describe("SEC-02 — session cookies", () => {
     const replay = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: rt });
     expect(replay.status).toBe(401);
   });
+
+  // AUTH-9: the web client keeps the access token in memory only, so after a
+  // reload or an expired access token the cookie pair is all it holds. Logout
+  // used to sit behind requireAuth and answered 401, leaving the refresh token
+  // live. The CSRF double-submit proves the same thing for logout that it
+  // proves for refresh: the request came from the page that holds the cookies.
+  it("cookie-only logout (no or expired access token) revokes the token with the CSRF pair (AUTH-9)", async () => {
+    for (const authHeader of [undefined, "Bearer not-a-valid-access-token"]) {
+      const f = await registerFarmer();
+      const login = await request(app).post("/api/v1/auth/login").send({ phone: f.phone, password: f.plainPassword });
+      const rt = login.body.data.refreshToken as string;
+      const csrf = cookieValue(login.headers["set-cookie"] as unknown as string[], "ab_csrf");
+
+      let req = request(app).post("/api/v1/auth/logout").set("Cookie", `ab_rt=${rt}; ab_csrf=${csrf}`).set("X-CSRF-Token", csrf ?? "");
+      if (authHeader) req = req.set("Authorization", authHeader);
+      const out = await req.send({});
+      expect(out.status).toBe(200);
+      expect((out.headers["set-cookie"] as unknown as string[]).join("\n")).toMatch(/ab_rt=;/);
+
+      const replay = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: rt });
+      expect(replay.status).toBe(401);
+    }
+  });
+
+  it("cookie-only logout without the CSRF header is refused and revokes nothing (AUTH-9)", async () => {
+    const f = await registerFarmer();
+    const login = await request(app).post("/api/v1/auth/login").send({ phone: f.phone, password: f.plainPassword });
+    const rt = login.body.data.refreshToken as string;
+    const csrf = cookieValue(login.headers["set-cookie"] as unknown as string[], "ab_csrf");
+
+    const out = await request(app).post("/api/v1/auth/logout").set("Cookie", `ab_rt=${rt}; ab_csrf=${csrf}`).send({});
+    expect(out.status).toBe(401);
+    const wrong = await request(app)
+      .post("/api/v1/auth/logout")
+      .set("Cookie", `ab_rt=${rt}; ab_csrf=${csrf}`)
+      .set("X-CSRF-Token", "0".repeat(32))
+      .send({});
+    expect(wrong.status).toBe(401);
+
+    const still = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: rt });
+    expect(still.status).toBe(200);
+  });
 });
