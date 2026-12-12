@@ -1,4 +1,5 @@
 import { env, isProd } from "../../config/env.js";
+import { markDown, markRecovered } from "../health.js";
 import { dhakaMonthStart } from "../../shared/utils/dhakaMonth.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
@@ -317,6 +318,7 @@ export async function askAgroAgent(
   try {
     const answer = await provider.ask(question, ctx);
     aiRequestsTotal.inc({ provider: answer.provider, status: "success" });
+    if (provider.name === "openai-compatible") markRecovered("ai");
     await recordUsage(reservation, {
       answer,
       latencyMs: Date.now() - started,
@@ -336,7 +338,6 @@ export async function askAgroAgent(
       "primary AI provider failed",
     );
     if (isProd) {
-      const { markDown } = await import("../health.js");
       markDown("ai", (err as Error).message);
       const { AppError } = await import("../../shared/errors/index.js");
       throw new AppError(502, "AI_PROVIDER_UNAVAILABLE", "AI provider unavailable");
