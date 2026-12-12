@@ -37,6 +37,7 @@ records only what was run and what came out.
 | Claims | `node scripts/qa/claims-check.mjs` | clean | clean |
 | Route matrix | `node apps/api/scripts/route-matrix.mjs --check` | up to date | up to date (92 routes) |
 | ERD | `node apps/api/scripts/gen-erd.mjs --check` | up to date | up to date (33 models) |
+| commitlint | `npx commitlint --from fe8ba7e --to HEAD` (the range CI checks on a pull request) | — | **fails: 2 headers over 100 characters** (`3e5f529` 104, `4700393` 103; see deviation 6) |
 
 Not run here: web e2e (Playwright), the Android APK, gitleaks, `npm audit`, Trivy, CodeQL, ZAP,
 compose smoke, and deploy verification. These are CI jobs; their run IDs are the evidence for them.
@@ -63,3 +64,8 @@ compose smoke, and deploy verification. These are CI jobs; their run IDs are the
    any of the 4 files, and the errors point at the storage `save` signature, the `KbEntry` shape, a
    `fetch` mock type and an RBAC helper, none of which this branch changes. No test file added on
    this branch reports an error.
+6. **Commitlint fails on two pushed commits.** The headers of `3e5f529` and `4700393` are over the
+   100-character limit, and `4700393` also has a footer-spacing warning. CI's `quality-gates` job
+   runs commitlint over the whole pull-request range, so a pull request from this branch would fail
+   that step. Fixing it means rewording the two commits and force-pushing the branch. AGENTS.md §11
+   requires asking before a force-push, so the branch was left as pushed and the owner decides.
