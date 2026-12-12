@@ -15,7 +15,7 @@ function entryWith(overrides: Partial<KbEntry>): KbEntry {
     id: "synthetic",
     crop: "rice",
     keywords: [],
-    keywordsBn: [],
+    titleEn: "synthetic",
     answerEn: "synthetic",
     answerBn: "সিনথেটিক",
     confidence: 0.5,
