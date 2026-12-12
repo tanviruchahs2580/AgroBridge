@@ -45,6 +45,8 @@ export async function collectUserData(userId: string): Promise<Record<string, un
         notificationPrefs: true,
         createdAt: true,
         updatedAt: true,
+        // AUTH-17: whether 2FA is on — never the shared secret itself.
+        totpEnabledAt: true,
         farmerProfile: true,
       },
     }),
@@ -106,9 +108,12 @@ export async function collectUserData(userId: string): Promise<Record<string, un
     }),
   ]);
 
+  const more = await collectAccountActivity(userId);
+  const { totpEnabledAt, ...user } = profile ?? { totpEnabledAt: null };
+
   return {
     exportedAt: new Date().toISOString(),
-    user: profile,
+    user: profile ? { ...user, twoFactorEnabled: totpEnabledAt !== null } : null,
     farms,
     orders,
     payments,
@@ -123,5 +128,50 @@ export async function collectUserData(userId: string): Promise<Record<string, un
       groundedRefs: liveGroundedRefs(groundedRefs),
     })),
     organizationMemberships,
+    ...more,
   };
+}
+
+/**
+ * AUTH-17: the rest of what the account holds — payout requests, the cart,
+ * sessions, AI usage and analytics events. Selects are explicit so a new
+ * secret column (a token hash, a credential) never rides along by default.
+ */
+async function collectAccountActivity(userId: string): Promise<Record<string, unknown>> {
+  const [withdrawals, cart, sessions, aiUsage, analyticsEvents] = await Promise.all([
+    prisma.withdrawal.findMany({
+      where: { userId },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true, refNo: true, amountPaisa: true, status: true, channel: true,
+        destination: true, note: true, decidedAt: true, createdAt: true, updatedAt: true,
+      },
+    }),
+    prisma.cart.findUnique({
+      where: { userId },
+      select: { id: true, createdAt: true, updatedAt: true, items: { select: { productId: true, qty: true } } },
+    }),
+    prisma.refreshToken.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: { id: true, deviceInfo: true, createdAt: true, expiresAt: true, revokedAt: true },
+    }),
+    prisma.aiUsageLog.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+      select: {
+        id: true, provider: true, model: true, tokensIn: true, tokensOut: true,
+        costEstimatePaisa: true, success: true, createdAt: true,
+      },
+    }),
+    prisma.analyticsEvent.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+      select: { id: true, name: true, propsStr: true, createdAt: true },
+    }),
+  ]);
+  return { withdrawals, cart, sessions, aiUsage, analyticsEvents };
 }
