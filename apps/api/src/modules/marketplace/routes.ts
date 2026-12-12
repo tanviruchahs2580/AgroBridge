@@ -95,7 +95,6 @@ productsRouter.get("/", validate({ query: listQuery }), async (req, res, next) =
 
 productsRouter.post(
   "/",
-  requireAuth,
   requirePermission("products:manage"),
   validate({ body: productBody }),
   async (req, res, next) => {

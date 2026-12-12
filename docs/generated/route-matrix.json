@@ -8,7 +8,7 @@
     "requirePermission:users:read": 1,
     "requirePermission:finance:withdrawals": 2,
     "requireAuth (file-level use on aiRouter)": 3,
-    "requireAuth": 14,
+    "requireAuth": 13,
     "PUBLIC": 9,
     "requireAuth (file-level use on diseaseRouter)": 4,
     "requirePermission:disease:review": 1,
@@ -17,7 +17,7 @@
     "requireAuth (file-level use on eventsRouter)": 2,
     "requireAuth (file-level use on plotsRouter)": 3,
     "requireAuth (file-level use on ordersRouter)": 5,
-    "requirePermission:products:manage": 1,
+    "requirePermission:products:manage": 2,
     "requireAuth (file-level use on cartRouter)": 3,
     "requireAuth (file-level use on productsRouter)": 1,
     "requireAuth (file-level use on notificationsRouter)": 4,
@@ -559,7 +559,7 @@
       "method": "POST",
       "path": "/",
       "router": "productsRouter",
-      "auth": "requireAuth,requirePermission:products:manage",
+      "auth": "requirePermission:products:manage",
       "schemas": {
         "body": "productBody"
       }

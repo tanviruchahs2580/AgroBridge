@@ -2648,7 +2648,7 @@
         "tags": [
           "marketplace"
         ],
-        "description": "requireAuth,requirePermission:products:manage. Source: src/modules/marketplace/routes.ts (productsRouter).",
+        "description": "requirePermission:products:manage. Source: src/modules/marketplace/routes.ts (productsRouter).",
         "responses": {
           "default": {
             "description": "Every response uses the shared ok/fail envelope (ADR-0022): `{ok:true, data, requestId}` on success — `data` is specific to this operation — and `{ok:false, error:{code, message, details?, reference}, requestId}` on failure.",

@@ -154,7 +154,7 @@ Source: `src/modules/marketplace/routes.ts`
 | Method | Path | Auth | Permission | Roles | Notes |
 |---|---|---|---|---|---|
 | GET | `/products` | guard: module | — | any authenticated role | — |
-| POST | `/products` | guard: route | `products:manage` | SUPER_ADMIN, ADMIN, DEALER | — |
+| POST | `/products` | guard: module | `products:manage` | SUPER_ADMIN, ADMIN, DEALER | — |
 | PATCH | `/products/:id` | guard: module | `products:manage` | SUPER_ADMIN, ADMIN, DEALER | — |
 
 ### `/cart` → `cartRouter`

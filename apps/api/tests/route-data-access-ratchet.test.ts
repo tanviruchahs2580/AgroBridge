@@ -56,3 +56,23 @@ describe("route data-access ratchet", () => {
     expect(Object.keys(BUDGET).filter((m) => !modules.includes(m))).toEqual([]);
   });
 });
+
+describe("authentication runs once per request", () => {
+  // requireAuth re-reads the user's status and role from the database on every
+  // call (immediate revocation), so a route that repeats it on a router which
+  // already applies it file-wide pays two user reads per request for nothing.
+  const files = readdirSync(modulesDir)
+    .map((m) => join(modulesDir, m, "routes.ts"))
+    .filter((f) => existsSync(f));
+
+  it.each(files)("%s does not repeat requireAuth under a router-wide requireAuth", (file) => {
+    const source = readFileSync(file, "utf8");
+    const routersWithAuth = [...source.matchAll(/(\w+)\.use\(\s*requireAuth\s*\)/g)].map((m) => m[1]);
+    const repeats = routersWithAuth.flatMap((router) =>
+      [...source.matchAll(new RegExp(`${router}\\.(get|post|put|patch|delete)\\(\\s*["'\`][^"'\`]*["'\`]\\s*,\\s*requireAuth\\b`, "g"))].map(
+        (m) => `${router}.${m[1]}`,
+      ),
+    );
+    expect(repeats).toEqual([]);
+  });
+});
