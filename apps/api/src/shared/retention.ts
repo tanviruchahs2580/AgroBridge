@@ -16,7 +16,10 @@ import { drainPendingPurges } from "../providers/storage/purgeQueue.js";
  *   - AuditLog rows older than 180 days (security-trail retention window);
  *   - PendingUploadPurge rows older than 30 days — but only AFTER one final
  *     drain attempt, so the last failure reason is retried before the row is
- *     dropped (otherwise a permanently failing key would pin the row forever);
+ *     dropped (otherwise a permanently failing key would pin the row forever).
+ *     A dropped row is the last record of a blob that was never deleted, so
+ *     the run returns those keys (`abandonedPurgeKeys`, DOM-4) and the caller
+ *     logs and counts them — the drop is policy, the leak must be visible;
  *   - AnalyticsEvent / Notification / AiUsageLog / AdvisoryQuery rows older
  *     than 180 days — these four previously sat outside every retention
  *     window and grew without bound (AUD-V3).
@@ -72,6 +75,7 @@ export async function runRetention(
   aiUsageLogs: number;
   advisoryQueries: number;
   drained: boolean;
+  abandonedPurgeKeys: string[];
 }> {
   const cutoff = (ms: number) => new Date(now.getTime() - ms);
 
@@ -99,9 +103,11 @@ export async function runRetention(
 
   // Drain before the purge-row delete: the attempt must see the old rows.
   const drained = (await drain(log)) === true;
-  const pendingPurges = await client.pendingUploadPurge.deleteMany({
-    where: { createdAt: { lt: cutoff(RETENTION_POLICY.pendingPurgesDays * DAY_MS) } },
-  });
+  // Whatever is still queued past the window after the drain failed to purge:
+  // its blob stays in storage once the row goes (DOM-4).
+  const purgeWindow = { createdAt: { lt: cutoff(RETENTION_POLICY.pendingPurgesDays * DAY_MS) } };
+  const abandoned = await client.pendingUploadPurge.findMany({ where: purgeWindow, select: { key: true } });
+  const pendingPurges = await client.pendingUploadPurge.deleteMany({ where: purgeWindow });
 
   const analyticsEvents = await client.analyticsEvent.deleteMany({
     where: { createdAt: { lt: cutoff(RETENTION_POLICY.analyticsEventsDays * DAY_MS) } },
@@ -126,5 +132,6 @@ export async function runRetention(
     aiUsageLogs: aiUsageLogs.count,
     advisoryQueries: advisoryQueries.count,
     drained,
+    abandonedPurgeKeys: abandoned.map((row) => row.key),
   };
 }

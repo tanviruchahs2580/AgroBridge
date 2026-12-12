@@ -157,7 +157,12 @@ covered by `apps/api/tests/retention-job.test.ts` (old rows go, window rows surv
 | `PendingUploadPurge` rows | **30 days, after one final drain attempt** | the queue is retried through the existing purge job before the row is dropped, so the last failure reason is not discarded without trying |
 
 The job runs an idempotent purge-queue drain first, then deletes the aged queue rows; a failed
-drain is logged and exits non-zero (the deletion still proceeds by policy).
+drain is logged and exits non-zero (the deletion still proceeds by policy). A dropped row is the
+last record of an object that was never deleted, so the scheduled run (`GET /api/v1/ops/retention`)
+returns those keys as `abandonedPurgeKeys`, logs them at error level under event
+`retention.purge_abandoned`, and counts them in `agrobridge_retention_abandoned_purges_total`.
+The `RetentionAbandonedPurges` alert fires on any increase; the operator deletes the listed
+objects by hand (DOM-4).
 
 ## Consent capture at registration (2026-10-19, PRD-05 / AUD-150)
 

@@ -201,3 +201,22 @@ tests:
       - eval_time: 10m
         alertname: ProductionMemoryLimiter
         exp_alerts: []
+
+  # DOM-4: any abandoned upload purge fires RetentionAbandonedPurges; none stays quiet.
+  - interval: 1h
+    input_series:
+      - series: 'agrobridge_retention_abandoned_purges_total'
+        values: '0 0 2 2 2'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: RetentionAbandonedPurges
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: RetentionAbandonedPurges
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Retention dropped upload-purge rows whose objects were never deleted"
+              description: "Search the API logs for event retention.purge_abandoned, delete the listed storage keys by hand, and check why the purge queue could not reach storage."
+              runbook: docs/data-protection.md

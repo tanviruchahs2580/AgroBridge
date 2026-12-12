@@ -91,6 +91,18 @@ groups:
           description: "{{ $labels.instance }} booted without REDIS_URL — the effective quota is instances × configured max (documented fail-open). Provision the shared store (docs/runbooks/redis-limiter.md) and restart."
           runbook: docs/runbooks/redis-limiter.md
 
+      # DOM-4: the daily retention run dropped an upload-purge row whose object
+      # was never deleted. Each one is a stored farmer photo nothing will clean
+      # up; the run's error log (event "retention.purge_abandoned") lists the keys.
+      - alert: RetentionAbandonedPurges
+        expr: increase(agrobridge_retention_abandoned_purges_total[1d]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Retention dropped upload-purge rows whose objects were never deleted"
+          description: "Search the API logs for event retention.purge_abandoned, delete the listed storage keys by hand, and check why the purge queue could not reach storage."
+          runbook: docs/data-protection.md
+
       # AGENTS.md §12 expects authorisation failures to be alertable, and the HTTP
       # series cannot carry them: metricsMiddleware labels a request that is
       # refused before the route layer runs as route="unmatched" (F-26), so a

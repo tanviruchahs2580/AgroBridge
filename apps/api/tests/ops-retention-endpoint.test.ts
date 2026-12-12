@@ -37,6 +37,10 @@ describe("GET /api/v1/ops/retention — cron-guarded data retention", () => {
     expect(res.body.data).toHaveProperty("notifications");
     expect(res.body.data).toHaveProperty("aiUsageLogs");
     expect(res.body.data).toHaveProperty("advisoryQueries");
+    // DOM-4: an abandoned purge is part of the run's answer and of the metrics an alert can read.
+    expect(Array.isArray(res.body.data.abandonedPurgeKeys)).toBe(true);
+    const metrics = await (await request(app).get("/metrics")).text;
+    expect(metrics).toMatch(/agrobridge_retention_abandoned_purges_total/);
     const after = await prisma.auditLog.count({ where: { action: "RETENTION_JOB_RUN" } });
     expect(after).toBe(before + 1);
   });

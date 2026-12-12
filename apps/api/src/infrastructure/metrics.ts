@@ -70,6 +70,17 @@ export const limiterStoreErrorsTotal = new Counter({
   registers: [registry],
 });
 
+/**
+ * DOM-4: upload-purge rows the retention job dropped while their blob was still
+ * undeleted. Each one is a stored object nothing will clean up; alert on any
+ * increase.
+ */
+export const retentionAbandonedPurgesTotal = new Counter({
+  name: "agrobridge_retention_abandoned_purges_total",
+  help: "Upload-purge rows dropped by retention while their object was still undeleted",
+  registers: [registry],
+});
+
 export const limiterStoreInfo = new Gauge({
   name: "agrobridge_limiter_store_info",
   help: "Which rate-limiter store this process uses (1 for the active store)",
