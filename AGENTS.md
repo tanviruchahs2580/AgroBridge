@@ -167,8 +167,10 @@ to make a change pass.
 
 CI runs the above plus: API suite on **both SQLite and PostgreSQL**, the migration-drift job
 (`api-migration-drift`), web e2e (Playwright), Android debug APK, gitleaks, `npm audit` (moderate+ on
-production deps), Trivy, CodeQL, the IaC config scan, commitlint, Lighthouse CI (a11y ≥ 0.9; LCP 5 s,
-TBT 500 ms, CLS 0.1), ZAP baseline DAST, compose smoke, and the deploy-verification job. Generated-doc
+production deps), Trivy, CodeQL, the IaC config scan, commitlint, ZAP baseline DAST, compose smoke, and
+the deploy-verification job. Lighthouse CI is **not** a CI step (F-33, `ci.yml` comment): byte budgets
+are gated by `apps/web/scripts/preflight.mjs`, and LCP/TBT/CLS and axe accessibility by the required
+Playwright job (`e2e/perf-throttled.spec.ts`, `e2e/a11y.spec.ts`). Generated-doc
 freshness is two gates: `node apps/api/scripts/route-matrix.mjs --check` and
 `node apps/api/scripts/gen-erd.mjs --check` run in the `quality-gates` job, and
 `apps/api/tests/generated-docs-freshness.test.ts` byte-compares `docs/erd.md` and
@@ -190,8 +192,8 @@ There is **no `.pre-commit-config.yaml`** and **no semgrep** in this project as 
 ## 10. Android
 
 Capacitor 8, `appId com.agrobridge.app`, native project committed at `apps/web/android/`.
-`versionCode` comes from root `version.json` (currently `1.4.1` / `14001`) and is gated by `qa:versioncode`
-and a CI preflight.
+`versionCode` comes from root `version.json` (the single source; read it rather than trusting a copy
+here) and is gated by `qa:versioncode` and a CI preflight.
 
 **Builds are CI-only.** This machine has **no `java`, no `gradle`, and no `adb`** — you cannot build or
 install an APK locally. Workflows: `android-debug-apk.yml`, `android-release.yml`, `play-upload.yml`.

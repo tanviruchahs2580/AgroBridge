@@ -27,14 +27,14 @@ Status vocabulary: `TODO` · `IN-PROGRESS` · `PR-OPEN` · `BLOCKED-DECISION (DR
 | WP-14 | Admin MFA + step-up | **DONE** (2026-11-22, PR #108 + #110), with follow-ups | TOTP (admin tier) + SMS step-up on withdrawals/account deletion; #110 waives the step-up gates while SMS is a placeholder (un-waive = the OA-02 activation). Follow-ups recorded in plan doc §4.2: recovery codes, maker-checker threshold |
 | WP-15a | Shared vocabularies, status-scan test, PG CHECK constraints, orphan report, migration playbook | **PARTIAL** | DAT-01 slice done (PR #108: `REFUNDED` in schema comments + vocabulary); the rest TODO |
 | WP-15b | PostgreSQL-only | **BLOCKED-DECISION (DR-01)** | ADR-0004 binds until the owner approves a superseding ADR |
-| WP-16 | Service-layer refactor | TODO | |
+| WP-16 | Service-layer refactor | **IN-PROGRESS** (2026-12-12, branch `claude/sweet-bardeen-8pfvgl`) | `modules/disease/service.ts`, `modules/payments/settlement.ts`; `service.ts` is a sanctioned public entry and shared layers may not import modules (`tests/import-boundaries.test.ts`); `tests/route-data-access-ratchet.test.ts` caps direct `prisma.` calls per `routes.ts` and only lets the caps fall. Extraction order: `docs/audit/2026-12-12-backend-audit.md` §6.2 |
 | WP-17 | Double-entry ledger | **BLOCKED-DECISION (DR-06)** | design memo only until finance sign-off (OA-14) |
 | WP-18 | Outbox + workers | **BLOCKED-DECISION (DR-07)** | design memo only until approved |
 | WP-19 | OpenAPI from route inventory + Zod | **DONE** (2026-11-23, PR #120) | generator shares the route-matrix parser (92 ops, 9 PUBLIC cross-checked); x-request-schema on 58 ops; --check + freshness test + CI gate; ADR-0026 supersedes ADR-0021; lifecycle policy. Follow-ups: per-route body schemas (Zod 4), Spectral dep (own ci(deps) PR per R4) | |
 | WP-20 | Fulfilment module | **BLOCKED-DECISION (DR-08)** | design memo only |
 | WP-21 | Offline read cache | **BLOCKED-DECISION (DR-04)** | memo only; no service worker (ADR-0008/0009 bind) |
 | WP-22 | Auth hot-path cache | **N/A (evidence)** | precondition (load-test evidence of a bottleneck) unmet; DB is co-located, per-request read ≈1.2 ms measured |
-| WP-23 | Image intake pipeline | **DONE** (2026-11-23, PR #121), PNG/WebP half | PNG + WebP metadata strippers (dependency-free, strict-bounds chunk walkers) wired into the disease upload; fast-check fuzz properties; route-level strip tests; data-protection residual claim updated. The busboy multipart swap needs its own ci(deps) PR (R4) and follows | |
+| WP-23 | Image intake pipeline | **DONE** (PNG/WebP half 2026-11-23, PR #121; busboy half 2026-12-12, branch `claude/sweet-bardeen-8pfvgl`) | Metadata strippers as before; multipart now streams through busboy (`middleware/multipart.ts`) with first-failure-wins, decoy-part tolerance and drain-then-reject; `tests/disease-multipart-conformance.test.ts` |
 | WP-24 | Tracing + SLO adoption | **BLOCKED-OWNER (OA-05)** | SLO sign-off + vendor sink; spans need an approved dep |
 | WP-25 | One deployment path, IaC, secrets | TODO (memo) | |
 | WP-26 | Governance / bus factor | **BLOCKED-OWNER (OA-11)** | docs deliverable this session; ruleset changes are the owner's |
@@ -47,6 +47,14 @@ Status vocabulary: `TODO` · `IN-PROGRESS` · `PR-OPEN` · `BLOCKED-DECISION (DR
 | QW-06 | No hand-written counts in docs | **IN-PROGRESS** (2026-11-23) | |
 | QW-07 | Android FileProvider/minify | **BLOCKED-OWNER (UJ-09)** | CI-only build; the card forbids merging without owner device verification |
 | QW-08 | Audit-narrative comments → why+ADR | **N/A (policy)** | ongoing discipline, applied when touching a file |
+
+## 2026-12-12 backend audit
+
+Findings, fixes and the open list with owners: `docs/audit/2026-12-12-backend-audit.md` (IDs AUTH-*,
+PAY-*, DOM-*, AI-*, PLT-*, LEAD-*; they are new IDs, not entries in the 2026-11-21 register above).
+Fixed on branch `claude/sweet-bardeen-8pfvgl`, each test-first: LEAD-1/AUTH-1, AUTH-3, AUTH-8/PAY-19,
+AUTH-10, AUTH-11, PAY-08, PAY-09, PLT-2, DOM-12, DOM-18, AI-3, LEAD-2…5. Owner decisions waiting: PLT-6,
+PAY-10, PLT-1, DOM-1, DOM-11, AUTH-7, PAY-15…17.
 
 Merging policy: every PR treats **every** CI job as required (§5 of the master prompt), including the
 non-required-status-check jobs. PRs are squash-merged per repo convention once the full matrix is
