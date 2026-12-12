@@ -4,9 +4,9 @@
 |---|---|
 | Scope | `apps/api` end to end (HTTP surface, auth, money path, domain authorisation, AI/disease/storage, data layer, scripts, CI/deploy), plus the web code paths the fixes touch |
 | Baseline | `fe8ba7e` (main at audit start) |
-| Branch | `claude/sweet-bardeen-8pfvgl`; every fix commit test-first |
+| Branch | `claude/sweet-bardeen-8pfvgl`; every fix commit test-first. Wave 1 `fe8ba7e` → `185c87d`; waves 2–3 → `e114817` |
 | Method | Full gate baseline; five parallel read-only audits (auth, money, domain, AI/storage, platform); lead re-verification at file:line before any fix; red-then-green tests for every fix |
-| Verdict | Sound core with **real money-path and auth defects**, now fixed where the fix is code. The remaining High items are **owner or deploy decisions**, not code the auditor should make alone |
+| Verdict | Sound core with **real money-path and auth defects**, now fixed where the fix is code: 75 finding IDs addressed across three waves (68 in full, 7 in part). The three High items still open (PAY-10, PLT-1, DOM-1) are **owner or deploy decisions**, not code the auditor should make alone |
 
 ---
 
@@ -22,15 +22,15 @@ It still had defects that matter, and the riskiest ones were on the paths the ex
 - **Stranded money.** A paid booking could be cancelled, and refunds refused every BOOKING payment.
 - **A disaster-recovery drill that could drop production.** It vetted the scratch host, then ran `DROP DATABASE` on the source server.
 
-Fifteen findings were fixed on this branch, each with a test written first and seen to fail. One of them (AI-3) was latent; it was fixed because it guards the AI honesty contract. Two architectural seams landed, each behind a gate that only lets the codebase improve. Every remaining finding is listed with evidence, a recommended fix, and the owner who must decide it.
+Wave 1 fixed fifteen findings; waves 2 and 3 closed the rest of the code-owned list: **75 finding IDs in all, 68 in full and 7 in part** (AUTH-6, AUTH-12/PLT-3, AUTH-20, DOM-16, PAY-27, PLT-14; the rest of each is in §5). Each has a test written first and seen to fail, except four rows whose proof §4.2 names instead: a gate run (PLT-6), review of a comment-only change (AUTH-20), a YAML parse (PLT-8/9), an install simulation (PLT-11) and review of comment and doc corrections (AI-14, PLT-15). One (AI-3) was latent; it was fixed because it guards the AI honesty contract. The architectural seams landed behind gates that only let the codebase improve, and the direct-Prisma ratchet has since fallen from 182 calls in `routes.ts` files to 170. Every remaining finding is listed in §5 with evidence, a recommendation, and the owner who must decide it.
 
 **What the owner must decide next (in order):**
 
-1. **PLT-6 (Node runtime).** Pin `engines.node` to `22.x`. With `>=22`, Vercel builds on its newest Node, not the Node 22 that CI tests.
-2. **PAY-10 (product ownership).** Any DEALER can edit any product. The fix needs a schema column on three schema files and two migration chains.
-3. **PLT-1 (deploy order).** Migrations run after the code that needs them is already serving.
-4. **DOM-1 (territory scoping).** Territory scoping cannot work for farmers until the region mapping is decided (ODL-007).
-5. **DOM-11 (critical notifications).** Should CRITICAL notifications be mutable at all? The web currently offers the toggle.
+1. **PAY-10 (product ownership).** Any DEALER can edit any product. The fix needs a schema column on three schema files and two migration chains, plus a decision on who owns existing rows.
+2. **PLT-1 (deploy order).** Migrations run after the code that needs them is already serving. PLT-13 made the migration step fail loudly; ordering it before promotion is a deploy-workflow change (§11).
+3. **DOM-1 → DOM-2 (territory scoping).** Territory scoping cannot work for farmers until the region mapping is decided (ODL-007); the unified fail-closed scope follows.
+4. **DOM-11 (critical notifications).** Should CRITICAL notifications be mutable at all? The web currently offers the toggle.
+5. **`TOTP_ENCRYPTION_KEY` (AUTH-18).** Set it in Vercel. Until then, TOTP secrets stay plaintext and production logs a startup warning. Setting a secret is an owner action (§11).
 
 ---
 
@@ -72,6 +72,8 @@ Neither label is promoted without that work.
 
 ## 4. Fixed on this branch
 
+### 4.1 Wave 1
+
 Every row's test was written before its fix and seen to fail, then pass. For two rows the proof was repeated the other way, by reverting the fix and watching the test fail again: the AUTH-1 address ceiling and the PAY-08 web guard.
 
 | ID | Sev | Defect (verified) | Fix | Commit | Test |
@@ -92,6 +94,64 @@ Every row's test was written before its fix and seen to fail, then pass. For two
 | LEAD-5 | Low | `POST /products` ran `requireAuth` twice (two user reads) | Rely on the router guard; a structural gate forbids the repeat everywhere | `c7ac2c0` | `route-data-access-ratchet.test.ts` |
 | LEAD-4 | Low | `lib/membership.ts` re-exported a module's internals, laundering a cross-module import past the boundary gate (and inverting lib → modules) | Shim deleted; new rule: shared layers never import modules | `fa31485` | `import-boundaries.test.ts` |
 
+### 4.2 Waves 2 and 3
+
+Same rule: test first, seen red, then green. **RED** means the new or changed test failed on the unfixed code; where the proof was something other than a test, the row says so.
+
+| ID | Sev | Defect | Fix | Commit | Proof |
+|---|---|---|---|---|---|
+| PLT-10 | Low | Tests were never typechecked (8 errors in 4 files) | Errors fixed; `npm run typecheck` covers `tests/` | `4619688` | typecheck gate |
+| PLT-6 | High | `engines.node` `>=22` let Vercel pick its newest major | `22.x`, and `check-versions.mjs` fails if `.nvmrc` disagrees | `e7d1d84` | gate run |
+| AI-4 | Med | Redaction missed phone/NID numbers typed with separators | Separator-tolerant patterns | `50b3c77` | `ai-pii-redaction.test.ts` |
+| AI-9 | Low | Bengali negators spelled with a hasanta never matched | Normalised before matching | `568c982` | `ai-retrieval-regression.test.ts` |
+| AI-8 | Low | Provider health never returned to HEALTHY | Success after degradation records recovery | `0338a82` | `provider-health-recovery.test.ts` |
+| PAY-21 | Low | A zero-paisa payment intent was accepted | 400 | `e75aa37` | `payment-intent-zero-amount.test.ts` |
+| DOM-4 | Med | Retention deleted failed purge rows and answered 200 | Abandoned objects are named in the result, metered and alerted | `d60094d` | `retention-job.test.ts`, promtool |
+| PLT-4 | Med | `.dockerignore` patterns matched the root only | `**/` patterns | `077876f` | `dockerignore-depth.test.ts` |
+| PLT-5 | Med | `provision-postgres.mjs` would seed demo admins into any database | Non-local target refused unless named | `28e9bb9` | `provision-postgres-target.test.ts` |
+| PAY-11 | Med | SSLCommerz in sandbox mode never opened a session | Branch on provider, not mode | `78b4da8` | `payments-gateway-session.test.ts` |
+| DOM-7 | Med | Unbounded weather cache | Bounded; expired first, then LRU | `fa8aa83` | `weather-cache-bound.test.ts` |
+| AI-11 / AI-12 | Low | Prune ignored `UPLOAD_BASE_DIR`; local storage accepted keys escaping its base | Containment check; prune reads the configured base | `76b6d01` | `storage-local-containment.test.ts`, `prune-uploads-base-dir.test.ts` |
+| PAY-20 | Low | Order totals past int32 overflowed into a 500 | Refused at the single-payment cap | `eb5a1b2` | `checkout-total-cap.test.ts` |
+| PAY-23 | Low | A withdrawn product reported "insufficient stock" | "unavailable" | `09b6454` | `checkout-inactive-product.test.ts` |
+| DOM-19 | Low | OpenWeather daily humidity/wind came from the first 3-hour slot | Mean humidity, peak wind | `4655d83` | `weather-adapter-fixtures.test.ts` |
+| AI-10 | Low | An agronomist review was notified as AI/INFO | Typed as a human review, never an AI diagnosis | `faee22c` | `journey-weather-ai-disease.test.ts` |
+| PAY-14 | Med | `PAYMENT_NOT_PAYABLE` still told the payer "payment successful" | Distinct notification, metric and alert; audit in the transaction | `43592db` | `payment-not-payable-signal.test.ts` |
+| AI-2 | Med | Every failure kept its full budget reservation | Provider HTTP refusals (unbilled) release it; timeouts and refused 200s keep it | `28e5e65` | `ai-budget-release-unbilled.test.ts` |
+| AI-1 / AI-6 | Med | JPEG trailers, IPTC, COM and MPF survived stripping; WebP RIFF size and VP8X flags were stale | Stripped; RIFF/VP8X rewritten | `56d8999`, `a8f8ea5` | `image-metadata-trailers.test.ts` |
+| AUTH-20 (part) | Info | Session-cookie comments claimed base64url tokens and Secure everywhere | Comments match the code | `46247e5` | review |
+| AUTH-9 | Low | A cookie-only logout answered 401 | Revokes the session with the CSRF pair | `ea5bfe3` | `auth-cookie-session.test.ts` |
+| AUTH-17 | Low | Data export omitted withdrawals, sessions, cart, AI usage, analytics; deletion kept `totpSecret` | Export complete; deletion clears TOTP | `07acaac` | `auth-export.test.ts`, `auth-deletion-completion.test.ts` |
+| DOM-6 / DOM-8 / DOM-9 | Med | Unbounded analytics props, admin `groupBy`, org lists | Bounds and caps | `828f306`, `3ef2b26` | `unbounded-reads.test.ts`, `org-list-caps.test.ts` |
+| PAY-18 | Low | A body `clientRequestId` on a payment intent was stripped, so retries superseded | Replays | `955fb6f` | `idempotency-key.test.ts` |
+| PAY-22 | Low | Float arithmetic on procurement and per-bigha prices | Exact integer paisa | `817ff6e` | `procurement-exact-money.test.ts` |
+| PAY-26 | Low | `findFirst` on a non-unique provider `userId` | Scoped to all of the account's provider rows | `981d447` | `booking-and-procurement-scope.test.ts` |
+| PAY-13 | Med | Booking transitions left live intents; an intent did not re-claim its purpose in the transaction | Every transition voids; re-claim inside the tx | `44bb4a0` | `order-cancel-payment-race.test.ts` |
+| PAY-12 | Med | Money captured on a voided intent was unrepresentable | `CAPTURED_UNAPPLIED`, refundable; envelopes carry status | `d36f3ca`, `9c7ee69` | `payments-integrity.test.ts`, `payments-webhook-not-claimable.test.ts` |
+| AUTH-2 | Med | Reset codes reissued per ip+phone reset the cap | Per-account hourly cap whatever the address | `5d3a3d8` | `password-reset.test.ts` |
+| DOM-16 (part) | Low | Last org ADMIN removable; non-members could probe org ids (403 vs 404) | 409; uniform 404. Consent to being added stays a product decision | `39e2e1b` | `org-membership-guards.test.ts` |
+| DOM-3 | Med | Farm ↔ org link irreversible; members could not leave | Unlink and leave, audited; removal unlinks the member's farms. No web UI yet | `befea73` | `org-unlink-and-leave.test.ts` |
+| AUTH-6 (part) | Med | Claim and successor issue not one transaction; a racing tab revoked every session | One transaction; a replay within 30 s answers 401 without revoking the family. Full token families need a schema change | `4cd8015` | `auth-session-integrity.test.ts` |
+| AI-5 | Med | No per-account share of the monthly AI budget | Per-account share | `8aeb8ff` | `ai-user-budget-share.test.ts` |
+| DOM-15 | Low | Plot area check and write raced; stages could move backwards; a farm could shrink below its plots | Locked transaction; forward-only stages; shrink refused | `bb26135` | `farm-area-and-stage-rules.test.ts` (PG: red 2/3 runs before, green 3/3 after) |
+| DOM-14 | Low | Farm events and farm lists disagreed with the capability table | Both follow `assertFarmAccess` / membership | `4367a2b` | `farm-capability-consistency.test.ts` |
+| AUTH-13 | Low | One Redis connection per limiter | One per URL | `e437081` | `rate-limit-redis.test.ts` |
+| DOM-13 | Low | Capped lists with no way past the cap | Keyset cursor in `X-Next-Cursor` (plots, farm events, notifications) | `070a127` | `cursor-paging.test.ts` |
+| AUTH-5 | Med | TOTP enrol needed only an access token; factor changes kept other sessions | Enrol needs SMS step-up; activate/disable revoke other sessions. Web updated | `8caa3c7` | `totp-enrol-step-up.test.ts`, `Settings.test.tsx` |
+| AUTH-4 | Med | A TOTP code was accepted twice within its window | `totpLastStep` claimed with a conditional update (schema + both chains) | `d62a1fe` | `totp-replay.test.ts` |
+| PLT-12 | Low | No idempotency on bookings and crop offers | `clientRequestId` + `@@unique([userId, clientRequestId])`; replay 200 without a second notification. Web sends a per-attempt key | `eac116e` | `booking-procurement-idempotency.test.ts`, `Services.test.tsx` |
+| PLT-7 | Low | Retention scanned unindexed columns in one unbounded delete; wallet reconciliation was N+1 | Indexes; batched deletes; three grouped queries | `f720394` | `retention-batching.test.ts` |
+| DOM-5 | Med | MARK_PAID overwrote the approver; money audit purged at 180 days | `paidBy`/`paidAt`; audit written in the tx; money-path audit exempt from retention | `693b617` | `withdrawal-approver-record.test.ts` |
+| PLT-13 | Low | `deploy-migrations.mjs` treated any probe error as "nothing recorded" | Only `42P01` on `_prisma_migrations` counts; everything else aborts with exit 1 | `61616b5` | `deploy-migrations-errors.test.ts`; run against PG 16 |
+| PLT-8 / PLT-9 | Low | CI attested on PRs with an unused `packages: write`; compose smoke and ZAP ran against an unmigrated DB | Attest on `main` pushes only; a `migrate` compose service gates `api`; smoke asserts `/ready` reports the newest migration | `815d810` | YAML parse only — **not run under Docker** |
+| AUTH-18 | Low | TOTP secrets stored in plaintext | AES-256-GCM sealing when `TOTP_ENCRYPTION_KEY` is set; legacy rows re-sealed on next accepted code. Production warns, does not fail, without the key | `6c78726` | `totp-secret-at-rest.test.ts` |
+| AUTH-12 / PLT-3 (part) | Med | An unset `NODE_ENV` waived limiters and exposed raw errors | Both waivers need `NODE_ENV=development` set explicitly. Secure cookies and production boot guards still key on `production`, which Vercel, the image and both compose files set | `7936c61` | `node-env-explicit-waivers.test.ts` |
+| PLT-11 | Low | `dotenv` (a devDependency) imported at runtime; runtime image installed the web tree | `process.loadEnvFile()`; image installs the API workspace only (172 → 157 packages, 285 → 219 MB) | `200a0b9` | install simulated; image not built (no Docker) |
+| PAY-27 (part) | Low | `refNo()` stamped the server's local date; on a UTC host a Dhaka order before 06:00 carried the previous day | Asia/Dhaka calendar day, explicitly | `e114817` | `ref-no-and-shim-headers.test.ts` |
+| PLT-14 (part) | Info | Two `lib/` shim headers cited a `../../` path that does not exist | Headers fixed; a test pins each header to its export target | `e114817` | same |
+| AI-14 | Info | DEF-09 comment promised a sandbox fallback the caller never had; the SEC-11 citations and the `local.ts` MIME comment were already accurate on re-check | Comment states the real 502 mapping | `e114817` | review |
+| PLT-15 | Info | AGENTS.md listed Lighthouse CI and version 1.4.1; `deployment.md` said Node 22+ / npm 10+ | Corrected (`185c87d`, `e114817`) | `185c87d`, `e114817` | `claims-check`, review |
+
 ---
 
 ## 5. Open findings
@@ -102,50 +162,31 @@ Ordered by severity, then by how cheaply the fix lands. **Owner** names who has 
 
 | ID | Status | Evidence | Why it matters | Recommendation | Owner |
 |---|---|---|---|---|---|
-| PAY-10 | verified | `prisma/schema.prisma` `model Product` has no owner; `marketplace/routes.ts:157-171` updates by id under `products:manage`, which DEALER holds | Any dealer can reprice or zero the stock of any other dealer's product | Add `Product.ownerId` (nullable for platform stock) to all three schema files and both migration chains; scope DEALER writes to own rows; admins unscoped | DB engineer + Security reviewer (schema change, §6) |
-| PLT-6 | verified (pin) / reported (Vercel effect) | `engines.node` is `>=22` | Vercel resolves a range to its newest Node major. CI proves Node 22 only, so production can run an untested runtime | Pin `22.x` (and `.nvmrc` stays `22`); confirm the build log's Node version | DevOps (touches Vercel runtime selection, §11) |
-| PLT-1 | reported | Deploy workflow builds and promotes before `deploy-migrations.mjs` runs | A release that needs a new column serves errors until someone migrates | Expand/contract migrations, applied before promotion, as a gated step | DevOps |
+| PAY-10 | verified | `prisma/schema.prisma` `model Product` has no owner; `marketplace/routes.ts` updates by id under `products:manage`, which DEALER holds | Any dealer can reprice or zero the stock of any other dealer's product | Add `Product.ownerId` (nullable for platform stock) to all three schema files and both migration chains; scope DEALER writes to own rows; admins unscoped | DB engineer + Security reviewer (schema change and backfill decision) |
+| PLT-1 | reported | Deploy workflow builds and promotes before `deploy-migrations.mjs` runs | A release that needs a new column serves errors until someone migrates | Expand/contract migrations, applied before promotion, as a gated step. PLT-13 already makes the step fail closed | DevOps (deploy workflow, §11) |
 | DOM-1 | reported | Territory scoping reads `User.region`; farmers never get one | Regional managers see nothing (fail-closed paths) or everything (fail-open paths, DOM-2) | Decide the district → region mapping (ODL-007), then derive region at write time | Product owner |
 
 ### 5.2 Medium
 
 | ID | Status | Evidence | Recommendation | Owner |
 |---|---|---|---|---|
-| AUTH-2 | reported | Reset OTP budget is keyed ip+phone; reissued codes reset the per-challenge cap | Phone-only issuance limiter plus a per-account wrong-code counter across challenges | code |
-| AUTH-4 | reported | TOTP accepts the same code twice within its window (`lib/otp.ts` `verifyTotp`) | Persist last accepted step (`totpLastStep`) — schema change | code + DB |
-| AUTH-5 | reported | TOTP enroll/activate needs only an access token | Require step-up OTP or password; revoke other sessions on change | code + web |
-| AUTH-6 | reported | Refresh reuse revokes *all* of the user's tokens with no grace window; claim and issue are not one transaction | Token families with a short grace window for the racing-tab case | code |
 | AUTH-7 | reported | Cross-site production: `ab_csrf` is unreadable to the web origin, and `/refresh` still returns the token in the body | Decide one transport (same-site API domain or body tokens) and remove the other | Architect |
-| AUTH-12 / PLT-3 | reported | `NODE_ENV` defaults to `development`, which skips limiters, prod guards and Secure cookies | Default to `production`; make development opt-in | code (ops note) |
-| PAY-11 | reported | SSLCommerz in sandbox mode never opens a session (branches on `mode`, not provider) | Branch on provider; sandbox SSLCommerz is a real gateway | code |
-| PAY-12 / PAY-13 | reported | Money captured against a voided intent is unrepresentable; booking progress leaves live intents | Model "captured after void" explicitly; void on every terminal transition | code |
-| PAY-14 | reported | `PAYMENT_NOT_PAYABLE` still sends "payment successful"; no metric or alert; audit outside the tx | Distinct notification, metric and alert rule | code + SRE |
+| AUTH-6 (rest) | reported | Reuse beyond the 30 s grace window still revokes every session, not one family | `RefreshToken.familyId`; revoke the family only — schema change | code + DB |
 | PAY-15 | reported | Refunds never restock | Policy: offline fulfilment may have shipped — decide per state | Product owner |
-| PAY-16 | reported | Membership purchases overwrite or stack tiers; BRONZE costs 0 and is purchasable | Define upgrade/renewal rules; refuse 0-paisa intents (PAY-21) | Product owner |
+| PAY-16 | reported | Membership purchases overwrite or stack tiers; BRONZE is purchasable (zero-paisa intents are now refused, PAY-21) | Define upgrade/renewal rules | Product owner |
 | PAY-17 | reported | Procurement payout amounts are self-declared; QC never measures | QC records measured weight/grade; payout derives from it | Product owner |
 | DOM-2 | reported | Three hand-rolled territory scopes disagree for a region-less manager | One `lib/territory.ts` scope, fail-closed, used everywhere | code (after DOM-1) |
-| DOM-3 | reported | Farm ↔ org link is irreversible; members cannot leave | Unlink and leave endpoints with audit | code |
-| DOM-4 | reported | Retention deletes failed purge rows and still answers 200 | Keep failures, report them, alert | code |
-| DOM-5 | reported | Withdrawal approver overwritten at MARK_PAID; audit purged at 180 days | Separate approver and payer columns; exempt money audit from purge | code + DB |
-| DOM-6 / DOM-7 / DOM-8 / DOM-9 | reported | Unbounded analytics props; unbounded weather cache with provider burn on miss; unbounded groupBy; uncapped org lists | Bounds and caps; bounded LRU cache; paginate | code |
 | DOM-11 | verified | CRITICAL notifications can be muted; `bypassPrefs` has no caller | Either always deliver CRITICAL (and drop the toggle) or keep the in-app record and mute only the alert | Product owner |
-| AI-1 / AI-6 | reported | JPEG stripper keeps bytes after EOI (MPF/motion-photo trailers), APP13, COM; WebP RIFF size and VP8X flags not rewritten | Strip trailers and those segments; rewrite RIFF/VP8X | code |
-| AI-2 / AI-5 | reported | Budget reservation kept on failures never billed; no per-user share of the monthly budget | Release on provably unbilled failures; per-user cap | code |
-| AI-4 | reported | PII redaction misses phone/NID numbers with separators | Normalise separators before matching | code |
-| PLT-4 / PLT-5 | reported | `.dockerignore` patterns match the root only; `provision-postgres.mjs` has no disposable-target guard and seeds demo admins | `**/` patterns; reuse the drill's host guard | code |
+| DOM-5 (rest) | verified | Approver and payer are now recorded apart, but one person may still do both | Enforce payer ≠ approver if finance wants it | Finance owner |
+| AUTH-18 (rest) | verified | Sealing is inert until `TOTP_ENCRYPTION_KEY` is set; rotating the key strands sealed secrets (documented) | Set the key in Vercel; key rotation with dual-key read if ever needed | Owner (secret, §11) |
 
-### 5.3 Low and Info (condensed)
+### 5.3 Low and Info
 
-- **Money correctness:** PAY-18 (body `clientRequestId` stripped), PAY-20 (int32 overflow on derived totals → 500), PAY-21 (zero-paisa intents), PAY-22 (float arithmetic in procurement/booking price), PAY-23 (inactive product reported as "insufficient stock"), PAY-24 (BANK destination stored as masked phone), PAY-26 (`findFirst` on non-unique provider userId).
-- **Auth hygiene:** AUTH-9 (cookie-only logout 401s), AUTH-13 (one Redis connection per limiter), AUTH-17/18 (export incomplete; `totpSecret` kept on deletion, stored in plaintext).
-- **Domain:** DOM-13 (capped lists without paging), DOM-14/15/16/17, DOM-19 (OpenWeather daily humidity/wind from the first slot).
-- **AI/storage:** AI-8 (health never returns to HEALTHY), AI-9 (Bangla negators with hasanta never match), AI-10 (review notification typed AI/INFO), AI-11/12 (prune ignores `UPLOAD_BASE_DIR`; local storage accepts unprefixed keys).
-- **Platform:** PLT-7 (missing retention indexes), PLT-8 (CI attests on PRs; unused `packages: write`), PLT-9 (compose smoke and ZAP against an unmigrated DB), PLT-10 (tests are never typechecked: 8 errors today in 4 files), PLT-11 (runtime image carries web deps; `dotenv` imported at runtime but a devDependency), PLT-12 (no idempotency unique on Booking/Procurement), PLT-13 (deploy-migrations swallows probe errors).
-- **Info / slop:** AUTH-20, AI-14, PAY-27, PLT-14, PLT-15.
-  - Comments describing behaviour the code does not have: "unconditionally", "base64url" for hex tokens, SEC-11 citations to the wrong file.
-  - `lib/*` re-export shims whose header comments claim a "canonical path" that is the shim's own target.
-  - AGENTS.md still lists Lighthouse CI and version 1.4.1 (actual 1.4.3).
-  - Upload limit mismatch (LEAD-8): Vercel's default 4.5 MB request-body limit sits under the API's documented 8 MB image limit.
+- **Money:** PAY-24 (BANK destination stored as a masked phone; needs a bank-details schema), PAY-25 (deletion vs withdrawal race on PG; plausible only, no reproduction).
+- **Domain:** DOM-16 (rest: adding a user to an org without their consent), web UI for DOM-3's unlink/leave endpoints.
+- **Structure:** remaining service extractions (§6.2): every `routes.ts` with a non-zero ratchet budget.
+- **Info / slop still open:** PAY-27 (rest: `PENDING` orders accepted as payable though checkout creates `CONFIRMED`; dead sandbox-provider methods; harmless, kept to avoid churn on the money path). PLT-14 (rest: the `lib/*` shims themselves, 159 importers, and the duplicate route-matrix and ERD generators; retiring them is a mechanical PR). LEAD-8: Vercel's default 4.5 MB request-body limit sits under the API's documented 8 MB image limit; either raise it on Vercel (beta, §11) or lower the documented limit.
+- **Process:** four branch commit headers exceed commitlint's 100-character limit (`76b6d01`, `44bb4a0`, `d36f3ca`, `4cd8015`). The fix is a history rewrite with a force-push, which needs owner approval (§11); a squash merge replaces them.
 
 ---
 
@@ -164,7 +205,7 @@ The boundaries were enforced in one direction only (module → module through `r
 
 The structural weakness is that **`routes.ts` files are the application layer as well as the HTTP adapter.**
 - `payments/routes.ts` was 1,094 lines and exported the settlement core that the webhook imported.
-- `auth/routes.ts` still carries 27 direct Prisma calls.
+- `auth/routes.ts` carried 27 direct Prisma calls at baseline (23 now).
 - Business rules therefore can only be exercised through supertest. Several of the concurrency defects above lived in exactly that shape: the claim, the check and the effect sat in a handler, and nobody could call them twice in parallel without HTTP.
 
 ### 6.2 Target
@@ -239,9 +280,9 @@ A rewrite would have reproduced most of them, discarded the decisions already en
 
 | Wave | Content | Gate to exit |
 |---|---|---|
-| **0 — this branch** | §4 fixes, settlement/disease services, boundary rules, ratchets, repo skill | All gates green on SQLite and PostgreSQL |
-| **1 — owner decisions (days)** | PLT-6 pin, PAY-10 schema, PLT-1 deploy order, DOM-11 policy, AUTH-7 transport | Decision recorded in `docs/decisions/`; PR per item |
-| **2 — code, no decision needed** | AUTH-2, AUTH-5, AUTH-6, AUTH-12, PAY-11…14, PAY-18…24, DOM-2…9, AI-1, AI-2, AI-4, AI-6, PLT-4, PLT-5, PLT-10 | Test per finding; ratchet caps lowered |
+| **0 — this branch** | §4.1 fixes, settlement/disease services, boundary rules, ratchets, repo skill | **Done** |
+| **1 — owner decisions (days)** | PAY-10 schema, PLT-1 deploy order, DOM-11 policy, AUTH-7 transport, `TOTP_ENCRYPTION_KEY`; PLT-6 is done | Decision recorded in `docs/decisions/`; PR per item |
+| **2 — code, no decision needed** | Every code-owned item in §4.2 | **Done** on this branch; DOM-2 waits on DOM-1, AUTH-6 families and PAY-24 on schema decisions |
 | **3 — structure** | Service extraction in the §6.2 order; Express 5 PR; Prisma 7 PR | Each PR lowers its module's cap; no behaviour change in the contract fixture |
 | **4 — gated platform work** | Ledger (DR-06), outbox (DR-07), PG-only (DR-01) | Owner/finance sign-off |
 
@@ -251,7 +292,10 @@ The repo-local skill `.claude/skills/backend-module-change/SKILL.md` encodes the
 
 ## 9. Verification receipt
 
-See [`qa-evidence/receipts/2026-12-12-backend-audit.md`](../../qa-evidence/receipts/2026-12-12-backend-audit.md) for the commands, environments and outcomes of the final run on SQLite and PostgreSQL.
+- Wave 1: [`qa-evidence/receipts/2026-12-12-backend-audit.md`](../../qa-evidence/receipts/2026-12-12-backend-audit.md).
+- Waves 2–3: [`qa-evidence/receipts/2026-12-12-backend-audit-wave2.md`](../../qa-evidence/receipts/2026-12-12-backend-audit-wave2.md).
+
+Each records the commands, environments and outcomes of its final run on SQLite and PostgreSQL.
 
 ---
 
@@ -261,4 +305,4 @@ See [`qa-evidence/receipts/2026-12-12-backend-audit.md`](../../qa-evidence/recei
 - **AUTH-16 (`JWT_REFRESH_SECRET` unused):** Info, not a defect. It is documented as reserved, and refresh tokens are opaque by design.
 - **AUTH-19 (forgot-password timing):** accepted risk already recorded under SEC-08. Not re-raised.
 - **DOM-17 (regional managers see fleet-wide metrics):** plausible by design. Needs a product statement, not a fix.
-- **PAY-25 (deletion vs withdrawal race on PG):** plausible only. No reproduction. Left open at Low.
+- **PAY-25 (deletion vs withdrawal race on PG):** plausible only. No reproduction. Left open at Low (§5.3).

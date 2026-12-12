@@ -11,17 +11,17 @@ numbers describe `185c87d`, not this run.
 - Database engines: SQLite (the default test profile) and **PostgreSQL 16** (Ubuntu package, port
   5433). CI and production use **PostgreSQL 17**; the PostgreSQL numbers below come from 16 and are
   not directly transferable. CI's PostgreSQL 17 job is the run that counts.
-- Range: `185c87d` → `200a0b9` (53 commits; the code is the same at the docs commit that adds this
+- Range: `185c87d` → `e114817` (54 commits; the code is the same at the docs commit that adds this
   receipt).
 
 ## Results
 
-| Gate | Command | Wave 1 `185c87d` | Now `200a0b9` |
+| Gate | Command | Wave 1 `185c87d` | Now `e114817` |
 |---|---|---|---|
 | Typecheck (src and tests, PLT-10) | `npm run typecheck` | exit 0 | exit 0 |
-| API suite, SQLite, with coverage | `npx vitest run --coverage` (in `apps/api`) | 159 files, 915 passed, 2 skipped, 1 todo | **188 files, 1041 passed, 2 skipped, 1 todo** (exit 0) |
+| API suite, SQLite, with coverage | `npx vitest run --coverage` (in `apps/api`) | 159 files, 915 passed, 2 skipped, 1 todo | **189 files, 1049 passed, 2 skipped, 1 todo** (exit 0, 151 s) |
 | API coverage | same run; ratchet 82 / 72 / 84 / 84 | — | statements 89.74, branches 81.49, functions 93.68, lines 92.38 |
-| API suite, PostgreSQL 16 | `npx vitest run --config vitest.config.pg.ts` (after `provision-postgres.mjs`) | 159 files, 916 passed, 1 skipped, 1 todo | PG_RESULT |
+| API suite, PostgreSQL 16 | `npx vitest run --config vitest.config.pg.ts` (after `provision-postgres.mjs`) | 159 files, 916 passed, 1 skipped, 1 todo | **189 files, 1050 passed, 1 skipped, 1 todo** (exit 0, 125 s) |
 | Migration drift, both chains | `prisma migrate diff` chain → schema (PostgreSQL against a provisioned database; SQLite through a shadow database) | — | no difference on either chain |
 | API eslint / lint budget | `node scripts/qa/lint-budget.mjs` | api 137/143, web 0/0 | **api 136/143**, web 0/0 |
 | Web unit | `npm run test:unit --workspace apps/web` | 44 files, 331 passed | 44 files, 331 passed |
@@ -51,12 +51,14 @@ the evidence for them.
    directory (157 packages, 219 MB; no `react`, `vite` or `@capacitor/core`; `express`, `zod`,
    `@prisma/client`, `jsonwebtoken` present), but no image was built. The CI compose-smoke, ZAP and
    docker-build jobs are the first real execution.
-2. **The first full PostgreSQL run was invalid and was discarded.** The drift script ends by
-   regenerating the SQLite Prisma client, and the PostgreSQL suite was started straight after it,
-   so every database call failed with "the URL must start with the protocol `file:`". The run was
-   stopped, the database dropped and re-provisioned (which regenerates the PostgreSQL client), and
-   the suite re-run; the figure above is that re-run. `npx prisma generate` then restored the SQLite
-   client.
+2. **Two full PostgreSQL runs were invalid and were discarded.** Both runs and the SQLite runs
+   share one generated Prisma client in `node_modules/.prisma`. The first PostgreSQL run started
+   right after the drift script had regenerated the SQLite client. The second was contaminated
+   midway: a SQLite test batch started alongside it, and that suite's global setup regenerated the
+   client (157 failures, every one "the URL must start with the protocol `file:`"). The figure above
+   is a third run on a freshly dropped and re-provisioned database, with nothing else running. `npx
+   prisma generate` then restored the SQLite client before the SQLite run. **Lesson: never run the
+   two suites concurrently in one checkout.**
 3. **commitlint fails on four pushed commits.** The headers of `76b6d01` (101), `44bb4a0` (113),
    `d36f3ca` (104) and `4cd8015` (103) exceed the 100-character limit, so CI's `quality-gates`
    commitlint step would fail on a pull request over this range. Rewording them needs a history
