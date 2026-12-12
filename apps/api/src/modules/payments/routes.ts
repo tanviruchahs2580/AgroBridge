@@ -110,8 +110,12 @@ function paymentIntentEnvelope(payment: Payment, redirectUrl?: string) {
     paymentId: payment.id,
     refNo: payment.refNo,
     amountPaisa: payment.amountPaisa,
+    // PAY-12: a keyed replay can return an intent that has since been voided
+    // or settled. The status says so, and the checkout URL is offered only
+    // while the intent can still be paid — never a dead session.
+    status: payment.status,
     providerMode: env.PAYMENT_PROVIDER,
-    ...(redirectUrl ? { redirectUrl } : {}),
+    ...(redirectUrl && payment.status === "PENDING" ? { redirectUrl } : {}),
     messageBn: provider.mode === "sandbox" ? "স্যান্ডবক্স মোড — কোনো প্রকৃত অর্থ লেনদেন হবে না।" : undefined,
     messageEn: provider.mode === "sandbox" ? "Sandbox mode — no real money will move." : undefined,
   };
