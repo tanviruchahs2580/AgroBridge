@@ -16,7 +16,7 @@ import { logger } from "../../lib/logger.js";
 import { normalizeBdPhone } from "../../shared/utils/phone.js";
 import { verifyPasswordAgainst, storedHashIsCheaper } from "./password.js";
 import { bcryptCost, bcryptHash } from "./bcryptPool.js";
-import { accountOrIpKey, userOrIpKey, refreshKey } from "../../middleware/rateLimitKeys.js";
+import { accountOrIpKey, ipKey, userOrIpKey, refreshKey } from "../../middleware/rateLimitKeys.js";
 import { collectUserData } from "./dataExport.js";
 import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
@@ -46,6 +46,7 @@ const forgotStore = redisStoreFor("auth-pw-forgot", 60 * 60 * 1000);
 const resetStore = redisStoreFor("auth-pw-reset", 60 * 60 * 1000);
 const registerStore = redisStoreFor("auth-register", 60 * 60 * 1000);
 const exportStore = redisStoreFor("auth-me-export", 60 * 60 * 1000);
+const addressCeilingStore = redisStoreFor("auth-address-ceiling", env.RATE_LIMIT_WINDOW_MINUTES * 60 * 1000);
 
 export const authRouter = Router();
 
@@ -65,6 +66,28 @@ const loginLimiter = rateLimit({
   skip: () => isDev,
   store: loginStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many login attempts. Please try again later." } },
+  handler: rateLimitHandler,
+});
+
+// Address ceiling for the endpoints that establish a credential (AUTH-1). The
+// per-account limiters above stop guessing at ONE account; spraying one common
+// password across MANY accounts is stopped only by a per-address budget. The
+// global limiter used to provide it, but it keys a signed-in caller by account,
+// so an attacker presenting their own access token moved their guesses off the
+// address entirely. This limiter ignores every credential and is mounted on the
+// routes themselves, so no spelling of the path avoids it. Same budget and
+// window as the global limiter, so a caller who presents no token — every
+// legitimate login — meets exactly the limit it always met; carrier-grade NAT is
+// no worse off than before.
+const addressCeilingLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
+  limit: env.RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  skip: () => isDev,
+  store: addressCeilingStore,
+  message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
   handler: rateLimitHandler,
 });
 
@@ -305,7 +328,7 @@ authRouter.post("/register", registerLimiter, validate({ body: registerSchema })
   }
 });
 
-authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (req, res, next) => {
+authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: loginSchema }), async (req, res, next) => {
   try {
     const { phone: rawPhone, password } = req.body as z.infer<typeof loginSchema>;
     // Same canonical form as registration: every valid spelling of the
@@ -690,7 +713,7 @@ authRouter.post("/otp/verify", requireAuth, otpVerifyLimiter, validate({ body: z
  * tests (that echo is the only deliberate difference, and it does not exist in
  * production).
  */
-authRouter.post("/password/forgot", forgotLimiter, validate({ body: z.object({ phone: bdPhoneSchema }) }), async (req, res, next) => {
+authRouter.post("/password/forgot", addressCeilingLimiter, forgotLimiter, validate({ body: z.object({ phone: bdPhoneSchema }) }), async (req, res, next) => {
   try {
     const { phone } = req.body as { phone: string };
     const user = await prisma.user.findUnique({ where: { phone } });
@@ -714,6 +737,7 @@ authRouter.post("/password/forgot", forgotLimiter, validate({ body: z.object({ p
  */
 authRouter.post(
   "/password/reset",
+  addressCeilingLimiter,
   resetLimiter,
   validate({ body: z.object({ phone: bdPhoneSchema, otp: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(72) }) }),
   async (req, res, next) => {

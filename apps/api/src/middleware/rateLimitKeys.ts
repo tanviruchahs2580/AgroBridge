@@ -20,11 +20,11 @@ import { readCookie, REFRESH_COOKIE } from "../lib/sessionCookies.js";
  *  - a request that names an account (login, refresh) → that account, so one
  *    account's brute-force budget is its own and a NAT neighbour cannot spend it
  *    (`accountOrIpKey`);
- *  - everything else → a hash of the presented credential when it is one this
- *    API signed, else the address (`credentialOrIpKey`).
+ *  - everything else → the account a presented access token was signed for,
+ *    else the address (`credentialOrIpKey`).
  *
- * Keys are opaque strings and are never the raw secret: the limiter store is not
- * a credential store, so a token contributes only a truncated SHA-256.
+ * Keys never hold a raw secret: the limiter store is not a credential store, so
+ * a refresh token contributes only a truncated SHA-256.
  */
 
 function fingerprint(prefix: string, secret: string): string {
@@ -32,18 +32,16 @@ function fingerprint(prefix: string, secret: string): string {
 }
 
 /**
- * Fingerprint of the presented bearer token, but only for a token this API
- * signed. Hashing alone does not make a key unforgeable: a client could send a
- * new random string per request and get a new bucket each time. An expired
- * token still counts — it was issued under login's limits, and refreshing
- * clients routinely present one.
+ * The account a presented access token was signed for. The bucket belongs to
+ * the account, not to the token: a per-token key let a client mint a bucket per
+ * request with a random string, and an account mint one per /refresh with
+ * genuinely signed tokens. An expired token still counts — it was issued under
+ * login's limits, and refreshing clients routinely present one.
  */
-function tokenFingerprint(req: Request): string | null {
+function tokenSubject(req: Request): string | null {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
-  const token = header.slice(7).trim();
-  if (!verifiedAccessSubject(token, { allowExpired: true })) return null;
-  return fingerprint("t", token);
+  return verifiedAccessSubject(header.slice(7).trim(), { allowExpired: true });
 }
 
 /**
@@ -80,7 +78,8 @@ export function accountOrIpKey(req: Request): string {
  * request acts on, so the rotation budget belongs to that token — not to the
  * address — in both transports (body, or the `ab_rt` cookie a second tab
  * uses). Refresh tokens are opaque, so a forged one does mint a bucket here;
- * that is bounded by the global limiter, which keys such a request by address.
+ * that is bounded by the global limiter, which keys a request without a signed
+ * access token by address.
  */
 export function refreshKey(req: Request): string {
   const fromBody = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
@@ -91,9 +90,17 @@ export function refreshKey(req: Request): string {
 
 /**
  * Global limiter: a caller presenting an access token this API signed is
- * accounted per token, everyone else per address. This address bucket is the
- * ceiling the per-account login limiter relies on against password spraying.
+ * accounted per account, everyone else per address. The endpoints that
+ * establish a credential (login, password reset) do not rely on this key for
+ * their address ceiling — a token says nothing about who is guessing a
+ * password — and carry their own address-keyed limiter (`ipKey`).
  */
 export function credentialOrIpKey(req: Request): string {
-  return tokenFingerprint(req) ?? `ip:${req.ip ?? "unknown"}`;
+  const subject = tokenSubject(req);
+  return subject ? `u:${subject}` : ipKey(req);
+}
+
+/** The caller's address, ignoring any credential the request carries. */
+export function ipKey(req: Request): string {
+  return `ip:${req.ip ?? "unknown"}`;
 }

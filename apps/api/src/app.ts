@@ -113,7 +113,7 @@ export function createApp() {  const app = express();
     limit: env.RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
-    // Keyed per credential when one is presented, per address otherwise (F-04):
+    // Keyed per signed-in account when one is presented, per address otherwise (F-04):
     // an IP-keyed global quota is a quota shared with every stranger behind the
     // same carrier NAT, which is how a village loses its marketplace to the
     // first few users of the window. See middleware/rateLimitKeys.ts.

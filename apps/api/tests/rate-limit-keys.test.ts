@@ -42,7 +42,7 @@ describe("rate-limit keys", () => {
     const a = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${tokenA}` }, ip: "5.5.5.5" }));
     const b = credentialOrIpKey(asReq({ headers: { authorization: `Bearer ${tokenB}` }, ip: "5.5.5.5" }));
     expect(a).not.toBe(b);
-    expect(a.startsWith("t:")).toBe(true);
+    expect(a).toBe("u:user-a");
     // The limiter store must never hold a usable token.
     expect(a).not.toContain(tokenA.slice(0, 16));
     expect(credentialOrIpKey(asReq({ headers: {}, ip: "5.5.5.5" }))).toBe("ip:5.5.5.5");

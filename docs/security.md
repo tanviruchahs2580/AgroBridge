@@ -32,9 +32,13 @@ them) and `docs/slo.md` (alert mapping). This page remains the control inventory
 - **Injection prevention:** Prisma parameterized queries only; no raw string SQL from user input.
 - **Upload safety:** MIME allowlist + magic-byte sniffing + 8 MB cap for disease images.
 - **Rate limiting:** per-route policy, all fail-closed except the store itself. Quotas are keyed to
-  the *caller*, not to the address they share (`middleware/rateLimitKeys.ts`): the global cap on a
-  truncated SHA-256 of the presented bearer token (address for anonymous callers), login/refresh on
-  the normalised account named in the body, authenticated routes on the authenticated user. The
+  the *caller*, not to the address they share (`middleware/rateLimitKeys.ts`): the global cap on the
+  account an access token this API signed names (address for anyone else — a forged string or a
+  rotated token mints no bucket), login on the normalised account named in the body, refresh on a
+  hash of the presented refresh token, authenticated routes on the authenticated user. Login,
+  password forgot and password reset also carry a credential-ignoring **address** ceiling (same
+  budget and window as the global cap): it is the only control against one password sprayed across
+  many accounts, and a presented token must not move a caller off it. The
   keying is a security property as much as a fairness one — an address-keyed quota lets one
   neighbour spend another user's brute-force budget, and it is what silently broke the AI feature
   for every user behind a carrier-NAT address (10 000 distinct users shared one exhausted quota).
