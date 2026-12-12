@@ -33,15 +33,25 @@ import { pathToFileURL } from "node:url";
  */
 export async function reconcileWallets(client) {
   const mismatches = [];
-  const wallets = await client.wallet.findMany({ select: { userId: true, balancePaisa: true, heldPaisa: true } });
+  // PLT-7: three grouped queries for the whole fleet, not three aggregates per
+  // wallet (3N round trips inside a request-time-limited function).
+  const [wallets, ledger, pendingHolds] = await Promise.all([
+    client.wallet.findMany({ select: { userId: true, balancePaisa: true, heldPaisa: true } }),
+    client.walletTransaction.groupBy({ by: ["userId", "direction"], _sum: { amountPaisa: true } }),
+    client.withdrawal.groupBy({ by: ["userId"], where: { status: "PENDING" }, _sum: { amountPaisa: true } }),
+  ]);
+  const net = new Map();
+  for (const row of ledger) {
+    const sign = row.direction === "CREDIT" ? 1 : row.direction === "DEBIT" ? -1 : 0;
+    net.set(row.userId, (net.get(row.userId) ?? 0) + sign * (row._sum.amountPaisa ?? 0));
+  }
+  const held = new Map(pendingHolds.map((row) => [row.userId, row._sum.amountPaisa ?? 0]));
   for (const w of wallets) {
-    const credits = await client.walletTransaction.aggregate({ where: { userId: w.userId, direction: "CREDIT" }, _sum: { amountPaisa: true } });
-    const debits = await client.walletTransaction.aggregate({ where: { userId: w.userId, direction: "DEBIT" }, _sum: { amountPaisa: true } });
-    const computed = (credits._sum.amountPaisa ?? 0) - (debits._sum.amountPaisa ?? 0);
+    const computed = net.get(w.userId) ?? 0;
     if (computed !== w.balancePaisa) mismatches.push({ userId: w.userId, stored: w.balancePaisa, computed });
-    const pending = await client.withdrawal.aggregate({ where: { userId: w.userId, status: "PENDING" }, _sum: { amountPaisa: true } });
-    if ((pending._sum.amountPaisa ?? 0) !== w.heldPaisa) {
-      mismatches.push({ userId: w.userId, heldStored: w.heldPaisa, heldComputed: pending._sum.amountPaisa ?? 0 });
+    const heldComputed = held.get(w.userId) ?? 0;
+    if (heldComputed !== w.heldPaisa) {
+      mismatches.push({ userId: w.userId, heldStored: w.heldPaisa, heldComputed });
     }
   }
   return { walletsChecked: wallets.length, mismatches };

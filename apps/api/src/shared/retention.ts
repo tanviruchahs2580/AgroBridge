@@ -38,6 +38,31 @@ export const RETENTION_POLICY = {
 const DAY_MS = 24 * 3600 * 1000;
 
 /**
+ * Rows removed per statement (PLT-7). One unbounded `deleteMany` per table was
+ * a single long statement holding the table's write lock, run inside a
+ * request-time-limited function; bounded batches keep each statement short and
+ * let the job make progress even when it is cut off.
+ */
+const DEFAULT_BATCH_SIZE = 1000;
+
+/** The slice of a Prisma model delegate a batched delete needs. */
+type BatchDeletable<W> = {
+  findMany(args: { where: W; select: { id: true }; take: number }): Promise<Array<{ id: string }>>;
+  deleteMany(args: { where: { id: { in: string[] } } }): Promise<{ count: number }>;
+};
+
+/** Delete every row matching `where`, at most `batchSize` per statement. */
+async function deleteInBatches<W>(model: BatchDeletable<W>, where: W, batchSize: number): Promise<{ count: number }> {
+  let count = 0;
+  for (;;) {
+    const ids = (await model.findMany({ where, select: { id: true }, take: batchSize })).map((r) => r.id);
+    if (ids.length === 0) return { count };
+    count += (await model.deleteMany({ where: { id: { in: ids } } })).count;
+    if (ids.length < batchSize) return { count };
+  }
+}
+
+/**
  * Default drain runs the retryable upload-purge queue directly (the same
  * drainPendingPurges the purge job uses). Returns false when rows failed, so
  * the caller reports a non-clean run instead of pretending success.
@@ -64,7 +89,13 @@ export async function runRetention(
     now = new Date(),
     drain = defaultDrain,
     log = console.log,
-  }: { now?: Date; drain?: (log: (m: string) => void) => boolean | Promise<boolean>; log?: (m: string) => void } = {}
+    batchSize = DEFAULT_BATCH_SIZE,
+  }: {
+    now?: Date;
+    drain?: (log: (m: string) => void) => boolean | Promise<boolean>;
+    log?: (m: string) => void;
+    batchSize?: number;
+  } = {}
 ): Promise<{
   refreshTokens: number;
   otpChallenges: number;
@@ -79,27 +110,25 @@ export async function runRetention(
 }> {
   const cutoff = (ms: number) => new Date(now.getTime() - ms);
 
-  const refreshTokens = await client.refreshToken.deleteMany({
-    where: {
-      OR: [
-        { expiresAt: { lt: cutoff(RETENTION_POLICY.refreshTokensDays * DAY_MS) } },
-        { revokedAt: { lt: cutoff(RETENTION_POLICY.refreshTokensDays * DAY_MS) } },
-      ],
-    },
-  });
+  const tokenCutoff = cutoff(RETENTION_POLICY.refreshTokensDays * DAY_MS);
+  const refreshTokens = await deleteInBatches(
+    client.refreshToken,
+    { OR: [{ expiresAt: { lt: tokenCutoff } }, { revokedAt: { lt: tokenCutoff } }] },
+    batchSize,
+  );
 
-  const otpChallenges = await client.otpChallenge.deleteMany({
-    where: {
-      OR: [
-        { consumedAt: { lt: cutoff(RETENTION_POLICY.otpChallengesHours * 3600 * 1000) } },
-        { expiresAt: { lt: cutoff(RETENTION_POLICY.otpChallengesHours * 3600 * 1000) } },
-      ],
-    },
-  });
+  const otpCutoff = cutoff(RETENTION_POLICY.otpChallengesHours * 3600 * 1000);
+  const otpChallenges = await deleteInBatches(
+    client.otpChallenge,
+    { OR: [{ consumedAt: { lt: otpCutoff } }, { expiresAt: { lt: otpCutoff } }] },
+    batchSize,
+  );
 
-  const auditLogs = await client.auditLog.deleteMany({
-    where: { createdAt: { lt: cutoff(RETENTION_POLICY.auditLogDays * DAY_MS) } },
-  });
+  const auditLogs = await deleteInBatches(
+    client.auditLog,
+    { createdAt: { lt: cutoff(RETENTION_POLICY.auditLogDays * DAY_MS) } },
+    batchSize,
+  );
 
   // Drain before the purge-row delete: the attempt must see the old rows.
   const drained = (await drain(log)) === true;
@@ -109,18 +138,26 @@ export async function runRetention(
   const abandoned = await client.pendingUploadPurge.findMany({ where: purgeWindow, select: { key: true } });
   const pendingPurges = await client.pendingUploadPurge.deleteMany({ where: purgeWindow });
 
-  const analyticsEvents = await client.analyticsEvent.deleteMany({
-    where: { createdAt: { lt: cutoff(RETENTION_POLICY.analyticsEventsDays * DAY_MS) } },
-  });
-  const notifications = await client.notification.deleteMany({
-    where: { createdAt: { lt: cutoff(RETENTION_POLICY.notificationsDays * DAY_MS) } },
-  });
-  const aiUsageLogs = await client.aiUsageLog.deleteMany({
-    where: { createdAt: { lt: cutoff(RETENTION_POLICY.aiUsageLogsDays * DAY_MS) } },
-  });
-  const advisoryQueries = await client.advisoryQuery.deleteMany({
-    where: { createdAt: { lt: cutoff(RETENTION_POLICY.advisoryQueriesDays * DAY_MS) } },
-  });
+  const analyticsEvents = await deleteInBatches(
+    client.analyticsEvent,
+    { createdAt: { lt: cutoff(RETENTION_POLICY.analyticsEventsDays * DAY_MS) } },
+    batchSize,
+  );
+  const notifications = await deleteInBatches(
+    client.notification,
+    { createdAt: { lt: cutoff(RETENTION_POLICY.notificationsDays * DAY_MS) } },
+    batchSize,
+  );
+  const aiUsageLogs = await deleteInBatches(
+    client.aiUsageLog,
+    { createdAt: { lt: cutoff(RETENTION_POLICY.aiUsageLogsDays * DAY_MS) } },
+    batchSize,
+  );
+  const advisoryQueries = await deleteInBatches(
+    client.advisoryQuery,
+    { createdAt: { lt: cutoff(RETENTION_POLICY.advisoryQueriesDays * DAY_MS) } },
+    batchSize,
+  );
 
   return {
     refreshTokens: refreshTokens.count,

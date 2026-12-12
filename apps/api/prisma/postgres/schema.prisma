@@ -66,6 +66,8 @@ model RefreshToken {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
 }
 
 model FarmerProfile {
@@ -188,6 +190,7 @@ model AdvisoryQuery {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([createdAt])
 }
 
 model DiseaseCase {
@@ -496,6 +499,8 @@ model OtpChallenge {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, consumedAt])
+  @@index([expiresAt])
+  @@index([consumedAt])
 }
 
 model AnalyticsEvent {
@@ -509,6 +514,7 @@ model AnalyticsEvent {
 
   @@index([name, createdAt])
   @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model MembershipPlan {
@@ -534,6 +540,7 @@ model Notification {
   user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+  @@index([createdAt])
 }
 
 model AuditLog {
