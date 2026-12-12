@@ -220,3 +220,26 @@ tests:
               summary: "Retention dropped upload-purge rows whose objects were never deleted"
               description: "Search the API logs for event retention.purge_abandoned, delete the listed storage keys by hand, and check why the purge queue could not reach storage."
               runbook: docs/data-protection.md
+
+  # PAY-14: one not-payable capture fires PaymentNotPayable; a confirmed payment does not.
+  - interval: 10m
+    input_series:
+      - series: 'agrobridge_payment_intents_total{purpose_type="ORDER",status="not_payable"}'
+        values: '0 0 1 1 1'
+      - series: 'agrobridge_payment_intents_total{purpose_type="ORDER",status="confirmed"}'
+        values: '0 1 2 3 4'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaymentNotPayable
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: PaymentNotPayable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              purpose_type: ORDER
+              status: not_payable
+            exp_annotations:
+              summary: "A payment was captured for a closed order or booking"
+              description: "Search the API logs for event payment.not_payable and the PAYMENT_NOT_PAYABLE audit rows, then refund each payment through the refund endpoint."
+              runbook: docs/runbooks/failed-transaction-recovery.md

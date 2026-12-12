@@ -13,7 +13,7 @@ import { env, primaryWebOrigin } from "../../config/env.js";
 import { createRedisStore } from "../../lib/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 import type { OrderValidation } from "../../providers/payment/types.js";
-import { sslcommerzSignature, applyPaymentSideEffects, reconcileLiveVerdict } from "./settlement.js";
+import { sslcommerzSignature, applyPaymentSideEffects, reconcileLiveVerdict, reportNotPayable } from "./settlement.js";
 import { claimPendingPayment } from "./meta.js";
 import { paymentMetaOf } from "../../lib/pendingIntents.js";
 import { getPaymentProvider } from "../../providers/payment/index.js";
@@ -165,13 +165,14 @@ paymentWebhookRouter.post(
     // for real money, and overwriting metaStr here used to destroy the key —
     // turning a client's keyed retry into a second payable intent (F-02).
     let processed = false;
+    let applied = false;
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       // providerRef stays the merchant tran_id (stable across gateway
       // session keys); the gateway-side val_id lives in metaStr.
       const claimed = await claimPendingPayment(tx, payment.id, { mode: "sslcommerz", valId, verified: true });
       if (!claimed) return; // lost race / superseded
       processed = true;
-      await applyPaymentSideEffects(tx, payment);
+      applied = await applyPaymentSideEffects(tx, payment);
     }, { timeout: 15000, maxWait: 8000 });
 
     if (!processed) {
@@ -202,8 +203,13 @@ paymentWebhookRouter.post(
       return ok(res, { received: true, processed: false, reason: "not_claimable" });
     }
 
-    paymentIntentsTotal.inc({ purpose_type: payment.purposeType, status: "webhook_confirmed" });
     await audit({ action: "PAYMENT_WEBHOOK_CONFIRMED", entityType: "Payment", entityId: payment.id, meta: { tranId, valId } });
+    if (!applied) {
+      // PAY-14: captured against a closed purchase — never a "confirmed" notice.
+      await reportNotPayable(payment);
+      return ok(res, { received: true, processed: true });
+    }
+    paymentIntentsTotal.inc({ purpose_type: payment.purposeType, status: "webhook_confirmed" });
     await notify({
       userId: payment.userId,
       type: "PAYMENT",
