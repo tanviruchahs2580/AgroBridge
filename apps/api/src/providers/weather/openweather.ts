@@ -54,7 +54,10 @@ export class OpenWeatherProvider implements WeatherProvider {
     const j = (await res.json()) as {
       list: { dt_txt: string; main: { temp_min: number; temp_max: number; humidity: number }; wind: { speed: number }; rain?: { "3h"?: number } }[];
     };
-    const byDate = new Map<string, { minC: number; maxC: number; rainMm: number; humidityPct: number; windKmh: number }>();
+    // DOM-19: a day's humidity is the mean of its slots and its wind the peak
+    // (the number spray advice turns on); the first slot of the day — often
+    // local midnight — stood in for both before.
+    const byDate = new Map<string, { minC: number; maxC: number; rainMm: number; humiditySum: number; slots: number; windKmh: number }>();
     for (const item of j.list.slice(0, days * 8)) {
       // dt_txt is UTC ("YYYY-MM-DD HH:MM:SS") — bucket by the Dhaka calendar
       // day (see day.ts), so an evening UTC slot lands on the local day it
@@ -62,12 +65,22 @@ export class OpenWeatherProvider implements WeatherProvider {
       const date = dhakaDate(`${item.dt_txt.replace(" ", "T")}Z`);
       const agg =
         byDate.get(date) ??
-        { minC: Infinity, maxC: -Infinity, rainMm: 0, humidityPct: item.main.humidity, windKmh: item.wind.speed * 3.6 };
+        { minC: Infinity, maxC: -Infinity, rainMm: 0, humiditySum: 0, slots: 0, windKmh: 0 };
       agg.minC = Math.min(agg.minC, item.main.temp_min);
       agg.maxC = Math.max(agg.maxC, item.main.temp_max);
       agg.rainMm += item.rain?.["3h"] ?? 0;
+      agg.humiditySum += item.main.humidity;
+      agg.slots += 1;
+      agg.windKmh = Math.max(agg.windKmh, item.wind.speed * 3.6);
       byDate.set(date, agg);
     }
-    return [...byDate.entries()].slice(0, days).map(([date, v]) => ({ date, ...v }));
+    return [...byDate.entries()].slice(0, days).map(([date, v]) => ({
+      date,
+      minC: v.minC,
+      maxC: v.maxC,
+      rainMm: v.rainMm,
+      humidityPct: Math.round(v.humiditySum / v.slots),
+      windKmh: v.windKmh,
+    }));
   }
 }
