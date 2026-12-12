@@ -6,7 +6,7 @@ import { prisma } from "../../lib/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission, hasPermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
-import { notFound, unprocessable, forbidden, phoneNotVerified, conflict, paymentGatewayUnconfigured, paymentGatewayUnavailable, otpExpired } from "../../shared/errors/index.js";
+import { notFound, unprocessable, forbidden, phoneNotVerified, conflict, paymentGatewayUnconfigured, paymentGatewayUnavailable, otpExpired, nothingToPay } from "../../shared/errors/index.js";
 import { ok, idempotencyKeyOf } from "../../middleware/context.js";
 import { acceptIdempotencyKeyHeader } from "../../middleware/idempotency.js";
 import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
@@ -202,6 +202,9 @@ paymentsRouter.post(
         if (!plan || !plan.isActive) throw notFound("Membership plan");
         amountPaisa = plan.pricePaisa;
       }
+      // PAY-21: nothing to collect means nothing to open — no gateway session
+      // and no PENDING row for a zero amount (the free BRONZE plan).
+      if (amountPaisa <= 0) throw nothingToPay();
 
       // One reference number is generated up front and used for BOTH the
       // gateway session (tran_id) and our Payment row, so the webhook can match
