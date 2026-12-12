@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { randomBytes, randomInt, createHash } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { unauthorized, invalidCredentials, conflict, unprocessable, otpInvalid, otpExpired, forbidden, AppError } from "../../shared/errors/index.js";
 import { requireAuth, signAccessToken } from "../../middleware/auth.js";
@@ -22,7 +22,8 @@ import { collectUserData } from "./dataExport.js";
 import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
 import { otpSmsText, sendSms } from "../../providers/notification/sms.js";
-import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, otpHash, totpOtpauthUrl, verifyTotp } from "../../lib/otp.js";
+import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../../lib/otp.js";
+import { issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
 import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
@@ -608,55 +609,6 @@ authRouter.patch("/me", requireAuth, validate({ body: profileSchema }), async (r
 
 // ---------------- Phone OTP verification ----------------
 
-const OTP_TTL_MINUTES = 5;
-// OTP_MAX_ATTEMPTS and the peppered hash live in lib/otp.ts (SEC-03): the
-// single implementation shared with the STEP_UP gates in lib/otp's consumers.
-
-/**
- * Create a fresh challenge for one purpose, invalidating the user's earlier
- * unconsumed challenges OF THAT PURPOSE (a new code always retires the old).
- * Purposes stay separate so a phone-verification challenge can never be
- * consumed by the password-reset flow or vice versa.
- */
-async function issueOtpChallenge(
-  user: { id: string; phone: string },
-  purpose: "PHONE_VERIFY" | "PASSWORD_RESET" | "STEP_UP",
-): Promise<{ code: string; challenge: { expiresAt: Date } }> {
-  // Supersede-then-create, retried once on the unique-index race: the partial
-  // index OtpChallenge_user_purpose_live_key (one live challenge per user and
-  // purpose) means two concurrent requests cannot both leave a live row —
-  // the loser's create hits P2002, re-supersedes whatever won, and retries
-  // exactly once (AUD-V3; previously both could go live and verification
-  // picked a row nondeterministically).
-  let challenge;
-  let code = "";
-  for (let attempt = 0; ; attempt++) {
-    await prisma.otpChallenge.updateMany({
-      where: { userId: user.id, purpose, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
-    code = String(randomInt(100000, 999999));
-    try {
-      challenge = await prisma.otpChallenge.create({
-        data: {
-          userId: user.id,
-          // Already canonical `01[3-9]XXXXXXXX` (normalised at registration),
-          // so hashOtp and every verify lookup compare the same string.
-          phone: user.phone,
-          codeHash: otpHash(user.phone, code),
-          purpose,
-          expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000),
-        },
-      });
-      break;
-    } catch (e) {
-      if ((e as { code?: string })?.code === "P2002" && attempt === 0) continue;
-      throw e;
-    }
-  }
-  return { code, challenge };
-}
-
 /**
  * Request an OTP for the authenticated user's own phone. The code is stored
  * hashed and delivered through the SMS provider (sandbox/none log only).
@@ -716,7 +668,11 @@ authRouter.post("/password/forgot", addressCeilingLimiter, forgotLimiter, valida
   try {
     const { phone } = req.body as { phone: string };
     const user = await prisma.user.findUnique({ where: { phone } });
-    if (user && user.status === "ACTIVE") {
+    // AUTH-2: past the account's hourly reset-code budget the answer is the
+    // same neutral 200 an unknown number gets — no oracle, and no new code.
+    if (user && user.status === "ACTIVE" && !(await resetCodeBudgetLeft(user.id))) {
+      await audit({ actorId: user.id, action: "PASSWORD_RESET_THROTTLED", entityType: "User", entityId: user.id, ip: req.ip });
+    } else if (user && user.status === "ACTIVE") {
       const { code } = await issueOtpChallenge(user, "PASSWORD_RESET");
       await sendSms(user.phone, otpSmsText(code));
       await audit({ actorId: user.id, action: "PASSWORD_RESET_REQUESTED", entityType: "User", entityId: user.id, ip: req.ip });
