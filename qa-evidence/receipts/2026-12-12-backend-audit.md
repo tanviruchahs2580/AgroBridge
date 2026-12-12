@@ -12,11 +12,11 @@ records only what was run and what came out.
   started on port 5433). CI and production use **PostgreSQL 17**, and Docker was not available to
   run that version, so the PostgreSQL numbers below come from 16 and are not directly transferable.
   CI's PostgreSQL 17 job is the run that counts.
-- Baseline: `fe8ba7e`. Final: `5365b0a` (15 commits on top of the baseline, plus this receipt).
+- Baseline: `fe8ba7e`. Final: `185c87d` (15 commits on top of the baseline, plus the receipt commits).
 
 ## Results
 
-| Gate | Command | Baseline `fe8ba7e` | Final `5365b0a` |
+| Gate | Command | Baseline `fe8ba7e` | Final `185c87d` |
 |---|---|---|---|
 | Typecheck | `npm run typecheck` | exit 0 | exit 0 |
 | API suite, SQLite | `npm run test --workspace apps/api` | 150 files, 847 passed, 2 skipped, 1 todo | **159 files, 915 passed, 2 skipped, 1 todo** (exit 0, 149 s) |
@@ -37,7 +37,7 @@ records only what was run and what came out.
 | Claims | `node scripts/qa/claims-check.mjs` | clean | clean |
 | Route matrix | `node apps/api/scripts/route-matrix.mjs --check` | up to date | up to date (92 routes) |
 | ERD | `node apps/api/scripts/gen-erd.mjs --check` | up to date | up to date (33 models) |
-| commitlint | `npx commitlint --from fe8ba7e --to HEAD` (the range CI checks on a pull request) | — | **fails: 2 headers over 100 characters** (`3e5f529` 104, `4700393` 103; see deviation 6) |
+| commitlint | `npx commitlint --from fe8ba7e --to HEAD` (the range CI checks on a pull request) | — | exit 0 after the reword (see deviation 6) |
 
 Not run here: web e2e (Playwright), the Android APK, gitleaks, `npm audit`, Trivy, CodeQL, ZAP,
 compose smoke, and deploy verification. These are CI jobs; their run IDs are the evidence for them.
@@ -45,11 +45,11 @@ compose smoke, and deploy verification. These are CI jobs; their run IDs are the
 ## Deviations and re-runs
 
 1. **Overlapping edit during the PostgreSQL baseline.** While the baseline PostgreSQL suite was
-   running, `src/` was edited: the duplicate `requireAuth` on `POST /products` was removed, which
-   later became commit `7ef4af8`. Tests that loaded that file after the edit ran against it. So the
+   running, `src/middleware/auth.ts` was edited: a behaviour-equivalent `requireAuth` refactor that
+   later became commit `864d5f0`. Tests that loaded that file after the edit ran against it. So the
    baseline PostgreSQL figure is not a pure `fe8ba7e` run. The SQLite baseline was not affected.
-2. **The DOM-12 commit `3e5f529` missed regenerating the route matrix and OpenAPI.** The
-   `--check` generators caught it, and the fix is the separate commit `e8a2eb2`. It is recorded
+2. **The DOM-12 commit `05b7a42` missed regenerating the route matrix and OpenAPI.** The
+   `--check` generators caught it, and the fix is the separate commit `4f59737`. It is recorded
    because it is the failure the repository skill `.claude/skills/backend-module-change` was
    written against.
 3. **Restarting the local PostgreSQL.** A worker restart left a stale `postmaster.pid` and socket
@@ -64,8 +64,10 @@ compose smoke, and deploy verification. These are CI jobs; their run IDs are the
    any of the 4 files, and the errors point at the storage `save` signature, the `KbEntry` shape, a
    `fetch` mock type and an RBAC helper, none of which this branch changes. No test file added on
    this branch reports an error.
-6. **Commitlint fails on two pushed commits.** The headers of `3e5f529` and `4700393` are over the
-   100-character limit, and `4700393` also has a footer-spacing warning. CI's `quality-gates` job
-   runs commitlint over the whole pull-request range, so a pull request from this branch would fail
-   that step. Fixing it means rewording the two commits and force-pushing the branch. AGENTS.md §11
-   requires asking before a force-push, so the branch was left as pushed and the owner decides.
+6. **Commitlint failed on two pushed commits, then was fixed.** The headers of `05b7a42` and
+   `fa31485` were over the 100-character limit. CI's `quality-gates` job runs commitlint over the
+   whole pull-request range, so a pull request would have failed. With the owner's approval, the two
+   headers were reworded and the branch force-pushed with lease. The rewrite changed every commit
+   hash on the branch (the tree is byte-identical), so the hashes in this receipt and the audit
+   report were updated to the new ones. After the rewrite, `npx commitlint --from fe8ba7e --to HEAD`
+   exits 0, with one remaining warning (`footer-leading-blank` on the `service.ts` commit).
