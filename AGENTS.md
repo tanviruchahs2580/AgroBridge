@@ -23,8 +23,9 @@ Production runs on Vercel (PostgreSQL). Local development and tests use SQLite.
 
 ## 2. Runtime — pin it, do not inherit it
 
-- **Node 22** (`.nvmrc` = `22`, `engines.node` = `>=22`). Package manager: **npm** (`package-lock.json`).
-- This machine's ambient Node is **v24**, which satisfies `>=22` **but this project has only been built and
+- **Node 22** (`.nvmrc` = `22`, `engines.node` = `22.x` — an exact major, because Vercel resolves an open
+  range to its newest Node; `scripts/check-versions.mjs` fails if the two disagree). Package manager: **npm** (`package-lock.json`).
+- This machine's ambient Node is **v24**, which does **not** satisfy `22.x` (npm warns; nothing sets `engine-strict`) — **this project has only been built and
   tested on 22.** Before running anything, honour the project pin. If you ran on 24, say so in your receipt
   — the result is not transferable.
 - Other projects on this machine pin different runtimes. Never assume.

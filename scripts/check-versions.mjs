@@ -40,4 +40,15 @@ if (mismatches.length) {
   process.exit(1);
 }
 
-console.log(`✓ versions consistent: ${version.version} (versionCode ${version.versionCode}) across version.json and 3 package manifests`);
+// PLT-6: the runtime production builds on must be the one CI proves. Vercel resolves an open
+// range such as ">=22" to its newest Node major, so engines.node must name exactly the .nvmrc
+// major ("22.x").
+const nvmrcMajor = readFileSync(resolve(root, ".nvmrc"), "utf8").trim().replace(/^v/, "").split(".")[0];
+const enginesNode = readJson("package.json").engines?.node;
+if (enginesNode !== `${nvmrcMajor}.x`) {
+  console.error(`✗ runtime drift — .nvmrc pins Node ${nvmrcMajor}, but package.json engines.node is ${JSON.stringify(enginesNode)}`);
+  console.error(`  Set engines.node to "${nvmrcMajor}.x" so the deploy platform builds on the Node major CI tests.`);
+  process.exit(1);
+}
+
+console.log(`✓ versions consistent: ${version.version} (versionCode ${version.versionCode}) across version.json and 3 package manifests; Node ${nvmrcMajor}.x pinned`);
