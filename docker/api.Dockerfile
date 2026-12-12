@@ -29,7 +29,9 @@ RUN apk upgrade --no-cache
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/web/package.json ./apps/web/package.json
-RUN npm ci --omit=dev --ignore-scripts
+# API workspace only (PLT-11): the web manifest is copied so the lockfile stays
+# consistent, but its React/Vite/Capacitor tree is not installed into the API image.
+RUN npm ci --omit=dev --ignore-scripts --workspace apps/api
 RUN rm -rf \
   /app/node_modules/prisma \
   /app/node_modules/@prisma/config \

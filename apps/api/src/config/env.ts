@@ -1,5 +1,15 @@
-import "dotenv/config";
 import { z } from "zod";
+
+// Load ./.env when present (PLT-11). Node's built-in loader replaces
+// `dotenv/config`, which was a devDependency imported at runtime — it reached
+// the production image only through transitive hoisting. Like dotenv, it never
+// overrides a variable the environment already sets; a missing file is normal
+// (production reads the real environment).
+try {
+  process.loadEnvFile();
+} catch (e) {
+  if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+}
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
