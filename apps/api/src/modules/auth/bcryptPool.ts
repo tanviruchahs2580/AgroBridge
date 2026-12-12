@@ -131,6 +131,11 @@ function bcryptInline() {
   return (inlineBcrypt ??= import("bcryptjs"));
 }
 
+let inlineDummy: Promise<string> | null = null;
+function inlineDummyHash(bcrypt: typeof import("bcryptjs")): Promise<string> {
+  return (inlineDummy ??= bcrypt.hash(DUMMY_PASSWORD_SOURCE, COST));
+}
+
 function poolSize(): number {
   if (env.BCRYPT_POOL_SIZE !== undefined) return env.BCRYPT_POOL_SIZE;
   // One worker per core would fight the event loop for CPU; a small pool lifts
@@ -230,7 +235,11 @@ async function runInline(job: Job, previousError?: string): Promise<void> {
     counters.fallback++;
     if (job.kind === "compare") {
       const known = job.hash !== null && job.hash !== undefined;
-      const matches = await bcrypt.compare(job.password, known ? (job.hash as string) : bcrypt.hashSync(DUMMY_PASSWORD_SOURCE, COST));
+      if (!known) counters.dummyComparisons++;
+      // The dummy is derived once and reused, as the workers do (AUTH-10):
+      // re-deriving it per call blocked the event loop and made an unknown
+      // account cost a hash plus a compare against a known one's compare.
+      const matches = await bcrypt.compare(job.password, known ? (job.hash as string) : await inlineDummyHash(bcrypt));
       job.resolve(known ? matches : false);
     } else {
       job.resolve(await bcrypt.hash(job.password, job.cost ?? COST));

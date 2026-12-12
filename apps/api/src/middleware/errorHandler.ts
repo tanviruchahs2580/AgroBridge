@@ -81,13 +81,9 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     );
   }
 
-  // JSON body parse/limit errors
-  const errType = (err as { type?: string })?.type;
-  if (errType === "entity.parse.failed") {
-    return fail(res, 400, "INVALID_JSON", "Request body is not valid JSON", undefined, reference);
-  }
-  if (errType === "entity.too.large") {
-    return fail(res, 413, "PAYLOAD_TOO_LARGE", "Request payload exceeds the allowed limit", undefined, reference);
+  const clientBodyError = bodyParserError(err);
+  if (clientBodyError) {
+    return fail(res, clientBodyError.status, clientBodyError.code, clientBodyError.message, undefined, reference);
   }
 
   logger.error(
@@ -104,6 +100,23 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     undefined,
     reference
   );
+}
+
+/**
+ * Body-parser failures are the client's: malformed JSON, an oversize body, and
+ * (AUTH-11) everything else body-parser marks with a 4xx and `expose: true` —
+ * an unsupported charset or content encoding, an aborted upload, too many form
+ * parameters. Those used to fall through to the 500 path and log as unhandled
+ * errors. Returns null for anything that is not one.
+ */
+function bodyParserError(err: unknown): { status: number; code: string; message: string } | null {
+  const e = err as { type?: unknown; status?: unknown; expose?: unknown; message?: unknown } | null;
+  if (typeof e?.type !== "string") return null;
+  if (e.type === "entity.parse.failed") return { status: 400, code: "INVALID_JSON", message: "Request body is not valid JSON" };
+  if (e.type === "entity.too.large") return { status: 413, code: "PAYLOAD_TOO_LARGE", message: "Request payload exceeds the allowed limit" };
+  if (e.expose !== true || typeof e.status !== "number" || e.status < 400 || e.status >= 500) return null;
+  const code = e.status === 415 ? "UNSUPPORTED_MEDIA_TYPE" : e.status === 413 ? "PAYLOAD_TOO_LARGE" : "BAD_REQUEST";
+  return { status: e.status, code, message: typeof e.message === "string" ? e.message : "The request body could not be read" };
 }
 
 export function notFoundHandler(req: Request, res: Response) {

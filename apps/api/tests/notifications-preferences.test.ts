@@ -85,4 +85,17 @@ describe("notification list", () => {
     // Global unread counters are unaffected by the item filter.
     expect(criticalOnly.body.data.counts).toEqual({ critical: 2, action: 1, info: 0 });
   });
+
+  it("PATCH changes only the categories it names (DOM-12)", async () => {
+    // A partial PATCH used to reset every omitted category to its default,
+    // silently re-enabling what the user had turned off.
+    const f = await registerFarmer();
+    const auth = { Authorization: `Bearer ${f.accessToken}` };
+    await request(app).patch("/api/v1/notifications/preferences").set(auth).send({ critical: true, action: false, info: false });
+    const partial = await request(app).patch("/api/v1/notifications/preferences").set(auth).send({ info: true });
+    expect(partial.status).toBe(200);
+    expect(partial.body.data).toEqual({ critical: true, action: false, info: true });
+    const stored = await request(app).get("/api/v1/notifications/preferences").set(auth);
+    expect(stored.body.data).toEqual({ critical: true, action: false, info: true });
+  });
 });

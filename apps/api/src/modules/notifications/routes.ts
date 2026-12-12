@@ -43,36 +43,43 @@ notificationsRouter.get("/", validate({ query: listQuery }), async (req, res, ne
 
 // ---- Category preferences (which categories reach the app badge) ----
 
-const prefsSchema = z.object({
-  critical: z.boolean().default(true),
-  action: z.boolean().default(true),
-  info: z.boolean().default(true),
+type Prefs = { critical: boolean; action: boolean; info: boolean };
+const DEFAULT_PREFS: Prefs = { critical: true, action: true, info: true };
+
+/** PATCH semantics (DOM-12): a category the body omits keeps its stored value. */
+const prefsPatchSchema = z.object({
+  critical: z.boolean().optional(),
+  action: z.boolean().optional(),
+  info: z.boolean().optional(),
 });
+
+/** Stored preferences over the defaults; a corrupted blob reads as the defaults. */
+function readPrefs(stored: string | null | undefined): Prefs {
+  if (!stored) return { ...DEFAULT_PREFS };
+  try {
+    return { ...DEFAULT_PREFS, ...(JSON.parse(stored) as Partial<Prefs>) };
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
 
 notificationsRouter.get("/preferences", async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: getAuth(req).userId }, select: { notificationPrefs: true } });
-    let prefs = { critical: true, action: true, info: true };
-    if (user?.notificationPrefs) {
-      try {
-        prefs = { ...prefs, ...(JSON.parse(user.notificationPrefs) as Partial<typeof prefs>) };
-      } catch {
-        /* corrupted prefs fall back to defaults */
-      }
-    }
-    ok(res, prefs);
+    ok(res, readPrefs(user?.notificationPrefs));
   } catch (e) {
     next(e);
   }
 });
 
-notificationsRouter.patch("/preferences", validate({ body: prefsSchema }), async (req, res, next) => {
+notificationsRouter.patch("/preferences", validate({ body: prefsPatchSchema }), async (req, res, next) => {
   try {
-    await prisma.user.update({
-      where: { id: getAuth(req).userId },
-      data: { notificationPrefs: JSON.stringify(req.body) },
-    });
-    ok(res, req.body);
+    const userId = getAuth(req).userId;
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { notificationPrefs: true } });
+    const changes = Object.fromEntries(Object.entries(req.body as z.infer<typeof prefsPatchSchema>).filter(([, v]) => v !== undefined));
+    const merged: Prefs = { ...readPrefs(user?.notificationPrefs), ...changes };
+    await prisma.user.update({ where: { id: userId }, data: { notificationPrefs: JSON.stringify(merged) } });
+    ok(res, merged);
   } catch (e) {
     next(e);
   }
