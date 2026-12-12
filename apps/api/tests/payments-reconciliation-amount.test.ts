@@ -102,6 +102,22 @@ describe("SSLCommerz adapter key discipline", () => {
     expect(String(fetchMock.mock.calls.at(-1)![0])).toContain("/lp/txn/query");
   });
 
+  it("PAY-09: a validator success the gateway flags as risky stays PENDING (the webhook's own rule)", async () => {
+    // The signed IPN refuses risk_level 1 (webhook.ts); the return/status
+    // reconciliation used to drop the flag and settle the payment anyway.
+    fetchMock.mockResolvedValueOnce(jsonResponse({ status: "VALID", amount: "150.00", tran_id: "PAY-RISK-1", currency: "BDT", risk_level: 1 }));
+    const provider = new SSLCommerzProvider();
+    expect(await provider.verifyPayment("PAY-RISK-1", { valId: "VAL-RISK-1" })).toEqual({ status: "PENDING" });
+  });
+
+  it("PAY-09: a risky success from the transaction-query fallback stays PENDING too", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("gateway down", { status: 502 }))
+      .mockResolvedValueOnce(jsonResponse({ status: "VALID", amount: "99.50", risk_level: "1" }));
+    const provider = new SSLCommerzProvider();
+    expect(await provider.verifyPayment("PAY-RISK-2", { valId: "VAL-RISK-2" })).toEqual({ status: "PENDING" });
+  });
+
   it("a success verdict without a usable amount stays PENDING instead of confirming 0 paisa", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: "VALID" })); // no amount field
     const provider = new SSLCommerzProvider();

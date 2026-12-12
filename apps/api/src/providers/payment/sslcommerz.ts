@@ -269,6 +269,13 @@ export class SSLCommerzProvider implements PaymentProvider {
     if (valId) {
       const verdict = await this.validateOrder(valId);
       if (verdict.status === "VALID" || verdict.status === "VALIDATED") {
+        // The signed webhook refuses a risk-flagged success (webhook.ts); the
+        // return/status reconciliation must not settle what the IPN would
+        // refuse (PAY-09). PENDING leaves it to the webhook and the operator.
+        if (verdict.riskLevel === 1) {
+          logger.warn({ orderNo: providerRef }, "SSLCom validator flagged the transaction as risky — staying PENDING");
+          return { status: "PENDING" };
+        }
         return { status: "SUCCEEDED", amountPaisa: verdict.amountPaisa };
       }
       if (verdict.status === "INVALID") {
@@ -295,6 +302,10 @@ export class SSLCommerzProvider implements PaymentProvider {
         const txStatus = (j.transactionStatus ?? j.status ?? "") as string;
 
         if (txStatus === "VALID" || txStatus === "VALIDATED" || txStatus === "Completed") {
+          if (Number(j.risk_level ?? 0) === 1) {
+            logger.warn({ orderNo: providerRef }, "SSLCom transaction query flagged the transaction as risky — staying PENDING");
+            return { status: "PENDING" };
+          }
           const amountPaisa = gatewayAmountToPaisa(j.amount);
           if (amountPaisa === undefined) {
             logger.warn({ orderNo: providerRef }, "SSLCom transaction query returned success without a usable amount — staying PENDING");
