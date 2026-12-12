@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { consumeOtpChallenge, totpAt } from "../src/lib/otp.js";
-import { app, registerFarmer, createUserWithRole } from "./helpers.js";
+import { app, registerFarmer, createUserWithRole, requestStepUpCode } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
 
 /**
@@ -22,7 +22,7 @@ const MAX_FAILURES = 10;
 async function enrolledAdmin() {
   const admin = await createUserWithRole("ADMIN");
   const auth = { Authorization: `Bearer ${admin.accessToken}` };
-  const enroll = await request(app).post("/api/v1/auth/totp/enroll").set(auth);
+  const enroll = await request(app).post("/api/v1/auth/totp/enroll").set(auth).send({ otp: await requestStepUpCode(admin.accessToken) });
   const secret = (enroll.body.data as { secret: string }).secret;
   const activate = await request(app).post("/api/v1/auth/totp/activate").set(auth).send({ code: totpAt(secret, nowStep()) });
   expect(activate.status).toBe(200);

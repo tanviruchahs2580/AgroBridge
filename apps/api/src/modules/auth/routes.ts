@@ -23,7 +23,7 @@ import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
 import { otpSmsText, sendSms } from "../../providers/notification/sms.js";
 import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../../lib/otp.js";
-import { issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, rotateRefreshToken } from "./service.js";
+import { issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, revokeOtherSessions, rotateRefreshToken } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
 import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
@@ -755,12 +755,27 @@ authRouter.post("/otp/stepup", requireAuth, otpLimiter, async (req, res, next) =
 // until an admin opts in.
 const TOTP_TIER_ROLES = ["ADMIN", "SUPER_ADMIN"];
 
-authRouter.post("/totp/enroll", requireAuth, otpLimiter, async (req, res, next) => {
+/** The refresh token whose session survives a factor change (AUTH-5): body first, then the cookie. */
+function presentedRefreshToken(req: import("express").Request): string | undefined {
+  return (req.body as { refreshToken?: string } | undefined)?.refreshToken ?? readCookie(req, REFRESH_COOKIE) ?? undefined;
+}
+const keepSessionField = z.string().min(20).max(500).optional();
+
+authRouter.post("/totp/enroll", requireAuth, otpLimiter, validate({ body: z.object({ otp: z.string().regex(/^\d{6}$/).optional() }) }), async (req, res, next) => {
   try {
     if (!TOTP_TIER_ROLES.includes(getAuth(req).role)) throw forbidden("TOTP enrolment is available to administrator accounts only");
     const user = await prisma.user.findUnique({ where: { id: getAuth(req).userId } });
     if (!user) throw unauthorized();
     if (user.totpEnabledAt) throw conflict("TOTP is already enabled — disable it before re-enrolling");
+    // AUTH-5: issuing a secret binds a new factor to the account, so it demands
+    // the same fresh SMS step-up as deletion — an access token alone (stolen,
+    // or on an unlocked device) must not be able to enrol someone else's
+    // authenticator and lock the owner out of their next login.
+    if (stepUpEnforced) {
+      const stepUpOtp = (req.body as { otp?: string }).otp;
+      if (!stepUpOtp) throw otpExpired("Request a verification code first — it arrives by SMS");
+      assertStepUpOk(await consumeOtpChallenge(user.id, "STEP_UP", stepUpOtp));
+    }
 
     const secret = generateTotpSecret();
     await prisma.user.update({ where: { id: user.id }, data: { totpSecret: secret } });
@@ -775,7 +790,7 @@ authRouter.post(
   "/totp/activate",
   requireAuth,
   otpLimiter,
-  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/) }) }),
+  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/), refreshToken: keepSessionField }) }),
   async (req, res, next) => {
     try {
       if (!TOTP_TIER_ROLES.includes(getAuth(req).role)) throw forbidden("TOTP enrolment is available to administrator accounts only");
@@ -788,7 +803,8 @@ authRouter.post(
         throw new AppError(400, "TOTP_INVALID", "That code is not valid — check your authenticator and try again");
       }
       await prisma.user.update({ where: { id: user.id }, data: { totpEnabledAt: new Date() } });
-      await audit({ actorId: user.id, action: "TOTP_ENABLED", entityType: "User", entityId: user.id });
+      const revokedSessions = await revokeOtherSessions(user.id, presentedRefreshToken(req));
+      await audit({ actorId: user.id, action: "TOTP_ENABLED", entityType: "User", entityId: user.id, meta: { revokedSessions } });
       ok(res, { enabled: true });
     } catch (e) {
       next(e);
@@ -800,7 +816,7 @@ authRouter.post(
   "/totp/disable",
   requireAuth,
   otpLimiter,
-  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/) }) }),
+  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/), refreshToken: keepSessionField }) }),
   async (req, res, next) => {
     try {
       if (!TOTP_TIER_ROLES.includes(getAuth(req).role)) throw forbidden("TOTP enrolment is available to administrator accounts only");
@@ -812,7 +828,8 @@ authRouter.post(
         throw new AppError(400, "TOTP_INVALID", "That code is not valid — check your authenticator and try again");
       }
       await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null } });
-      await audit({ actorId: user.id, action: "TOTP_DISABLED", entityType: "User", entityId: user.id });
+      const revokedSessions = await revokeOtherSessions(user.id, presentedRefreshToken(req));
+      await audit({ actorId: user.id, action: "TOTP_DISABLED", entityType: "User", entityId: user.id, meta: { revokedSessions } });
       ok(res, { enabled: false });
     } catch (e) {
       next(e);

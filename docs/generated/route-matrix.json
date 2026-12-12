@@ -318,7 +318,10 @@
       "method": "POST",
       "path": "/totp/enroll",
       "router": "authRouter",
-      "auth": "requireAuth"
+      "auth": "requireAuth",
+      "schemas": {
+        "body": "z"
+      }
     },
     {
       "module": "disease",

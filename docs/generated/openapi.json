@@ -859,6 +859,9 @@
             }
           }
         },
+        "x-request-schema": {
+          "body": "z"
+        },
         "security": [
           {
             "bearerAuth": []

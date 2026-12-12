@@ -10,8 +10,8 @@ import { Button, ErrorBanner, Input, Label, Spinner } from "./ui";
 /**
  * The step-up pair (SEC-04): request a fresh one-time code on the signed-in
  * account's phone, then hold the six digits the caller's submit must carry as
- * `otp`. Both gated actions — account deletion (Settings) and the wallet
- * withdrawal — use this same widget against the same endpoint, so the send
+ * `otp`. Every gated action — account deletion and TOTP enrolment (Settings,
+ * AUTH-5) and the wallet withdrawal — uses this same widget against the same endpoint, so the send
  * affordance, the input shape and the error surface cannot drift apart.
  *
  * The sent confirmation reads inline next to the input it unlocks, not as a

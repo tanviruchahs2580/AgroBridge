@@ -177,7 +177,7 @@ describe("API response shapes consumed by the web app", () => {
     // code is still inside the ±1 verification window.
     const totpAdmin = await createUserWithRole("ADMIN");
     const totpAuth = { Authorization: `Bearer ${totpAdmin.accessToken}` };
-    const totpEnroll = await request(app).post("/api/v1/auth/totp/enroll").set(totpAuth);
+    const totpEnroll = await request(app).post("/api/v1/auth/totp/enroll").set(totpAuth).send({ otp: await requestStepUpCode(totpAdmin.accessToken) });
     const totpSecret = totpEnroll.body?.data?.secret as string | undefined;
     const totpCode = totpSecret ? totpAt(totpSecret, Math.floor(Date.now() / 30_000)) : "000000";
     const totpActivate = await request(app).post("/api/v1/auth/totp/activate").set(totpAuth).send({ code: totpCode });

@@ -90,6 +90,12 @@ export default function Settings() {
   const [totpCode, setTotpCode] = useState("");
   const [totpBusy, setTotpBusy] = useState(false);
   const [totpErr, setTotpErr] = useState<string | null>(null);
+  // AUTH-5: enrolment binds a new factor, so the server demands the same SMS
+  // step-up as deletion before it issues a secret. The code rides on the
+  // enrol request when one was entered; without it the server still answers
+  // 409 for an enabled account (how this panel learns the state) and
+  // OTP_EXPIRED otherwise, which mapError turns into the "request a code" copy.
+  const [enrollOtp, setEnrollOtp] = useState("");
 
   // Prefill: every successful /auth/me result resets the form fields, so a save
   // or a phone verification re-normalises them from the server — the old
@@ -266,7 +272,8 @@ export default function Settings() {
     setTotpBusy(true);
     setTotpErr(null);
     try {
-      const res = await api<TotpEnrollResult>("POST", "/auth/totp/enroll");
+      const res = await api<TotpEnrollResult>("POST", "/auth/totp/enroll", /^\d{6}$/.test(enrollOtp) ? { otp: enrollOtp } : {});
+      setEnrollOtp("");
       setTotpSecret(res.secret);
       setTotpUrl(res.otpauthUrl);
       setTotpCode("");
@@ -542,6 +549,7 @@ export default function Settings() {
           ) : (
             <div className="space-y-2">
               <p className="text-xs text-stone-500">{t("totpEnableHint", lang)}</p>
+              <StepUpAuth lang={lang} code={enrollOtp} onCodeChange={setEnrollOtp} idPrefix="st-totp-enroll" />
               <Button type="button" onClick={() => void enrollTotp()} disabled={totpBusy} aria-busy={totpBusy || undefined}>
                 {totpBusy && <Spinner className="mr-1.5 h-4 w-4" />}
                 {t("totpEnableBtn", lang)}

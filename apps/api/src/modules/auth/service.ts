@@ -123,3 +123,18 @@ export async function rotateRefreshToken(stored: { id: string; userId: string; d
   await prisma.refreshToken.updateMany({ where: { userId: stored.userId, revokedAt: null }, data: { revokedAt: new Date() } });
   return { kind: "reused" };
 }
+
+/**
+ * End every refresh session of `userId` except the one `keepToken` names
+ * (AUTH-5). Used when the account's second factor changes: a session opened
+ * before the change must not outlive it, but the caller who made the change
+ * keeps theirs when they present its refresh token (body or cookie).
+ */
+export async function revokeOtherSessions(userId: string, keepToken: string | undefined): Promise<number> {
+  const keepHash = keepToken ? createHash("sha256").update(keepToken).digest("hex") : undefined;
+  const { count } = await prisma.refreshToken.updateMany({
+    where: { userId, revokedAt: null, ...(keepHash ? { tokenHash: { not: keepHash } } : {}) },
+    data: { revokedAt: new Date() },
+  });
+  return count;
+}

@@ -26,7 +26,7 @@ const nowStep = () => Math.floor(Date.now() / 30_000);
 const IMPOSSIBLE_CODE = "000000";
 
 async function enrollAndActivate(admin: { accessToken: string }) {
-  const enroll = await request(app).post("/api/v1/auth/totp/enroll").set("Authorization", `Bearer ${admin.accessToken}`);
+  const enroll = await request(app).post("/api/v1/auth/totp/enroll").set("Authorization", `Bearer ${admin.accessToken}`).send({ otp: await requestStepUpCode(admin.accessToken) });
   expect(enroll.status).toBe(200);
   const { secret } = enroll.body.data as { secret: string; otpauthUrl: string };
   const activate = await request(app)
@@ -74,7 +74,7 @@ describe("SEC-04 — TOTP enrolment (administrator tier)", () => {
       .send({ code: IMPOSSIBLE_CODE });
     expect(premature.status).toBe(422);
 
-    const enroll = await request(app).post("/api/v1/auth/totp/enroll").set("Authorization", `Bearer ${admin.accessToken}`);
+    const enroll = await request(app).post("/api/v1/auth/totp/enroll").set("Authorization", `Bearer ${admin.accessToken}`).send({ otp: await requestStepUpCode(admin.accessToken) });
     expect(enroll.status).toBe(200);
     const { secret, otpauthUrl } = enroll.body.data as { secret: string; otpauthUrl: string };
     // Base32 (RFC 4648, no padding): 20 random bytes -> exactly 32 chars of A-Z2-7.
@@ -97,7 +97,7 @@ describe("SEC-04 — TOTP enrolment (administrator tier)", () => {
     expect(activate.body.data).toEqual({ enabled: true });
 
     // Re-enrolling while enabled is a conflict, not a silent secret rotation.
-    const reEnroll = await request(app).post("/api/v1/auth/totp/enroll").set("Authorization", `Bearer ${admin.accessToken}`);
+    const reEnroll = await request(app).post("/api/v1/auth/totp/enroll").set("Authorization", `Bearer ${admin.accessToken}`).send({ otp: await requestStepUpCode(admin.accessToken) });
     expect(reEnroll.status).toBe(409);
   });
 });
