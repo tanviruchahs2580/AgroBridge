@@ -6,7 +6,7 @@ import { prisma } from "../../lib/prisma.js";
 import { aiRequestsTotal } from "../../lib/metrics.js";
 import { OfflineAgroEngine } from "./offline-engine.js";
 import { OpenAiCompatibleProvider, MAX_OUTPUT_TOKENS } from "./openai-compat.js";
-import { AiAnswer, AiContext, AiProvider } from "./types.js";
+import { AiAnswer, AiContext, AiProvider, AiProviderError } from "./types.js";
 
 export * from "./types.js";
 
@@ -253,12 +253,23 @@ async function recordUsage(
 
 /** A failed hosted call keeps its worst-case reservation: the provider may have
  *  consumed tokens before failing, and the guard must not learn about spend late. */
-async function recordFailure(reservation: BudgetAdmission | null, p: { provider: string; model: string; latencyMs: number; requestId?: string; userId?: string }): Promise<void> {
+/**
+ * AI-2: a failure the provider answered with an HTTP error status produced no
+ * completion and is not billed, so its reservation is released (cost 0). A
+ * timeout or a dropped connection may have been processed and billed, and a
+ * 200 the adapter then refused (truncated, filtered, empty) certainly was —
+ * those keep the worst-case reservation.
+ */
+function provablyUnbilled(err: unknown): boolean {
+  return err instanceof AiProviderError && typeof err.status === "number";
+}
+
+async function recordFailure(reservation: BudgetAdmission | null, p: { provider: string; model: string; latencyMs: number; requestId?: string; userId?: string; err?: unknown }): Promise<void> {
   try {
     if (reservation) {
       await prisma.aiUsageLog.update({
         where: { id: reservation.id },
-        data: { latencyMs: p.latencyMs, success: false, costEstimatePaisa: reservation.reservedPaisa },
+        data: { latencyMs: p.latencyMs, success: false, costEstimatePaisa: provablyUnbilled(p.err) ? 0 : reservation.reservedPaisa },
       });
       return;
     }
@@ -330,7 +341,7 @@ export async function askAgroAgent(
     await persistQuery(ctx.userId, question, answer, ctx.requestId);
     return answer;
   } catch (err) {
-    await recordFailure(reservation, { provider: provider.name, model: provider.model, latencyMs: Date.now() - started, requestId: ctx.requestId, userId: ctx.userId });
+    await recordFailure(reservation, { provider: provider.name, model: provider.model, latencyMs: Date.now() - started, requestId: ctx.requestId, userId: ctx.userId, err });
     // Error context names the prompt template version in play, so a
     // failing hosted-provider call is attributable to a prompt revision.
     logger.warn(
