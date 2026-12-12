@@ -8,14 +8,21 @@
  * marker segments and drops APP1 before the image is written to storage.
  *
  * Decisions:
- *  - APP1 (EXIF *and* XMP — both are APP1) is dropped;
- *  - APP2 (ICC colour profile) is KEPT: it is rendering metadata, carries no
- *    personal data, and removing it can visibly shift colours on wide-gamut
- *    devices;
- *  - APP0 (JFIF) and all structural segments (SOF/DQT/DHT/SOS…) are kept
- *    byte-for-byte;
- *  - anything that does not parse as a well-formed JPEG segment stream throws,
- *    and the caller answers 400 rather than storing bytes it could not clean.
+ *  - APP0 (JFIF), APP14 (Adobe colour transform) and APP2 ICC_PROFILE are
+ *    KEPT: rendering metadata with no personal data, and removing the colour
+ *    profile can visibly shift colours on wide-gamut devices;
+ *  - every other APPn segment is dropped — APP1 (EXIF and XMP), APP13
+ *    (Photoshop IRB / IPTC captions and locations), APP2 "MPF" (the index of
+ *    secondary images) and vendor segments — as is COM (AI-1);
+ *  - bytes after EOI are dropped: motion-photo and MPF trailers embed further
+ *    images or a video, each with its own metadata (AI-1);
+ *  - structural segments (SOF/DQT/DHT/DRI/SOS…) and the entropy-coded scans
+ *    are kept byte-for-byte. Scans are walked rather than copied to the end,
+ *    so progressive JPEGs (several SOS with tables between them) are cleaned
+ *    in every gap;
+ *  - anything that does not parse as a well-formed JPEG segment stream ending
+ *    in EOI throws, and the caller answers 400 rather than storing bytes it
+ *    could not clean.
  */
 
 /** Raised when the buffer is not a parseable JPEG (caller maps to HTTP 400). */
@@ -26,10 +33,45 @@ export class JpegMetadataStripError extends Error {
   }
 }
 
+const ICC_SIGNATURE = Buffer.from("ICC_PROFILE\0", "latin1");
+
+/** Whether a length-carrying segment is kept (see file header). */
+function keepSegment(marker: number, payload: Buffer): boolean {
+  if (marker === 0xfe) return false; // COM
+  if (marker < 0xe0 || marker > 0xef) return true; // not APPn: structural
+  if (marker === 0xe0 || marker === 0xee) return true; // JFIF, Adobe
+  if (marker === 0xe2) return payload.subarray(0, ICC_SIGNATURE.length).equals(ICC_SIGNATURE);
+  return false;
+}
+
 /**
- * Returns a copy of a JPEG buffer with APP1 (EXIF/XMP) segments removed.
- * Does not mutate the input; returns the input buffer unchanged when there is
- * nothing to drop.
+ * Index just past an entropy-coded scan that starts at `i`: the offset of the
+ * next real marker. Inside a scan FF00 is a stuffed data byte and FFD0–FFD7
+ * are restart markers; FF followed by more FF is fill.
+ */
+function scanEnd(input: Buffer, i: number): number {
+  while (i < input.length) {
+    if (input[i] !== 0xff) {
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < input.length && input[j] === 0xff) j++;
+    if (j >= input.length) break;
+    const next = input[j];
+    if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+      i = j + 1;
+      continue;
+    }
+    return i;
+  }
+  throw new JpegMetadataStripError("scan runs past the end of the buffer (missing EOI)");
+}
+
+/**
+ * Returns a copy of a JPEG buffer with metadata segments and trailing bytes
+ * removed. Does not mutate the input; returns the input buffer itself when
+ * there is nothing to drop.
  */
 export function stripJpegMetadata(input: Buffer): Buffer {
   if (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8) {
@@ -37,11 +79,11 @@ export function stripJpegMetadata(input: Buffer): Buffer {
   }
 
   const kept: Buffer[] = [input.subarray(0, 2)]; // SOI (FFD8)
-  let dropped = 0;
-  let reachedScanOrEnd = false;
+  let dropped = false;
   let i = 2;
 
-  while (i < input.length) {
+  for (;;) {
+    if (i >= input.length) throw new JpegMetadataStripError("unterminated JPEG (missing EOI)");
     if (input[i] !== 0xff) throw new JpegMetadataStripError(`expected marker at offset ${i}`);
 
     // Markers may be preceded by fill bytes (FF FF … FF <marker>).
@@ -51,11 +93,9 @@ export function stripJpegMetadata(input: Buffer): Buffer {
     const marker = input[i];
     i++;
 
-    if (marker === 0xd9 || marker === 0xda) {
-      // EOI, or SOS whose entropy-coded scan runs to EOI with no segment
-      // length: copy this marker and everything after it untouched.
-      kept.push(input.subarray(markerStart));
-      reachedScanOrEnd = true;
+    if (marker === 0xd9) {
+      kept.push(input.subarray(markerStart, i));
+      if (i < input.length) dropped = true; // trailer after EOI
       break;
     }
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
@@ -70,15 +110,20 @@ export function stripJpegMetadata(input: Buffer): Buffer {
     const segmentEnd = i + segmentLength;
     if (segmentEnd > input.length) throw new JpegMetadataStripError("truncated segment body");
 
-    // APP1 = EXIF or XMP (device/GPS metadata) — dropped. APP2 (ICC) and other
-    // APPn segments are kept (see file header).
-    if (marker !== 0xe1) kept.push(input.subarray(markerStart, segmentEnd));
-    else dropped++;
+    if (marker === 0xda) {
+      // SOS: the header, then the entropy-coded scan up to the next marker.
+      const end = scanEnd(input, segmentEnd);
+      kept.push(input.subarray(markerStart, end));
+      i = end;
+      continue;
+    }
+
+    if (keepSegment(marker, input.subarray(i + 2, segmentEnd))) kept.push(input.subarray(markerStart, segmentEnd));
+    else dropped = true;
 
     i = segmentEnd;
   }
 
-  if (!reachedScanOrEnd) throw new JpegMetadataStripError("unterminated JPEG (missing SOS/EOI)");
-  if (dropped === 0) return input;
+  if (!dropped) return input;
   return Buffer.concat(kept);
 }

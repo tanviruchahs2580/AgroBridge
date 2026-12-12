@@ -10,6 +10,10 @@
  *  - `ICCP` (colour profile) is KEPT — rendering metadata, no personal data;
  *  - the image chunks (`VP8`, `VP8L`, `VP8X`, `ALPH`, animation chunks) pass
  *    byte-for-byte;
+ *  - after a drop the RIFF size is rewritten to the cleaned length and the
+ *    VP8X header's EXIF (0x08) and XMP (0x04) flags are cleared, so strict
+ *    decoders accept the result and nothing advertises absent metadata (AI-6);
+ *  - bytes after the RIFF container are dropped (AI-6);
  *  - anything that does not parse as a well-formed RIFF/WEBP container throws,
  *    and the caller answers 400 rather than storing bytes it could not clean.
  */
@@ -23,6 +27,8 @@ export class WebpMetadataStripError extends Error {
 }
 
 const DROPPED_FOURCCS = new Set(["EXIF", "XMP "]);
+const VP8X_EXIF_FLAG = 0x08;
+const VP8X_XMP_FLAG = 0x04;
 
 /**
  * Returns a copy of a WebP buffer with EXIF/XMP chunks removed. Does not
@@ -61,6 +67,13 @@ export function stripWebpMetadata(input: Buffer): Buffer {
     i = chunkEnd;
   }
 
-  if (dropped === 0) return input;
-  return Buffer.concat(kept);
+  if (dropped === 0 && containerEnd === input.length) return input;
+  const out = Buffer.concat(kept);
+  out.writeUInt32LE(out.length - 8, 4);
+  // VP8X, when present, is the first chunk: its first payload byte holds the
+  // feature flags. Clear EXIF and XMP; ICC, alpha and animation stay.
+  if (out.length >= 21 && out.toString("latin1", 12, 16) === "VP8X") {
+    out[20] = out[20] & ~(VP8X_EXIF_FLAG | VP8X_XMP_FLAG);
+  }
+  return out;
 }
