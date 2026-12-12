@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpenAiCompatibleProvider, buildChatMessages } from "../src/providers/ai/openai-compat.js";
 import { CONFIDENCE_PARAMS } from "../src/providers/ai/scoring.js";
 import { AiProviderError } from "../src/providers/ai/types.js";
-import { KNOWLEDGE_BASE } from "../src/providers/ai/knowledge.js";
+import { KNOWLEDGE_BASE, kbVersionOf, type KbEntry } from "../src/providers/ai/knowledge.js";
 import { FENCE_END, FENCE_START } from "../src/providers/ai/prompt.js";
 import { OfflineAgroEngine } from "../src/providers/ai/offline-engine.js";
 
@@ -302,6 +302,61 @@ describe("F-44 — the unreviewed-agrochemical guard applies to hosted completio
     fetchMock.mockResolvedValueOnce(jsonResponse(completion("Keep the field drained and rotate with rice to break the cycle.")));
     const res = await provider.ask("jute stem rot treatment", { lang: "en" });
     expect(res.groundedRefs).toContain("jute-stem-rot");
+    expect(res.answer).not.toContain("not yet agronomist-reviewed");
+  });
+});
+
+describe("AI-3 — the review note follows the entries that SUPPORT the answer", () => {
+  it("a dose the reviewed entry does not support is still flagged, and the corpus version is the override's", async () => {
+    // The guard used to look at the RETRIEVED entries. Once an entry is
+    // REVIEWED, a hosted answer that retrieval cannot support — a dose from
+    // parametric memory — would borrow that entry's provenance and lose the
+    // note, while its citations were (correctly) dropped as unsupported.
+    const reviewed: KbEntry[] = [
+      {
+        id: "fixture-blast-reviewed",
+        crop: "rice",
+        keywords: ["blast", "rice blast"],
+        titleEn: "Rice blast scouting (fixture)",
+        answerEn: "Scout leaves for diamond-shaped lesions and keep fields drained.",
+        answerBn: "পাতায় হীরার আকৃতির দাগ খুঁজুন এবং জমি নিষ্কাশিত রাখুন।",
+        confidence: 0.9,
+        sourceName: "Fixture agricultural manual",
+        sourceUrl: "https://example.test/manual",
+        reviewedAt: "2026-01-15",
+        status: "REVIEWED",
+      },
+    ];
+    const hosted = new OpenAiCompatibleProvider({ retryDelayMs: 1, corpus: reviewed });
+    fetchMock.mockResolvedValueOnce(jsonResponse(completion("Apply 50 kg urea per bigha immediately and spray carbendazim at a double dose.")));
+    const res = await hosted.ask("rice blast what should I do", { lang: "en" });
+    expect(res.groundedRefs).toEqual([]);
+    expect(res.answer).toContain("not yet agronomist-reviewed");
+    expect(res.kbVersion).toBe(kbVersionOf(reviewed));
+  });
+
+  it("a supported answer from a REVIEWED entry carries no note", async () => {
+    const reviewed: KbEntry[] = [
+      {
+        id: "fixture-urea-reviewed",
+        crop: "rice",
+        keywords: ["urea", "split"],
+        titleEn: "Urea splits (fixture)",
+        answerEn: "Apply urea in three splits: at transplanting, at tillering and at panicle initiation.",
+        answerBn: "ইউরিয়া তিন কিস্তিতে দিন।",
+        confidence: 0.9,
+        sourceName: "Fixture agricultural manual",
+        sourceUrl: "https://example.test/manual",
+        reviewedAt: "2026-01-15",
+        status: "REVIEWED",
+      },
+    ];
+    const hosted = new OpenAiCompatibleProvider({ retryDelayMs: 1, corpus: reviewed });
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(completion("Apply urea in three splits: at transplanting, at tillering and at panicle initiation of the rice crop.")),
+    );
+    const res = await hosted.ask("urea split schedule for rice", { lang: "en" });
+    expect(res.groundedRefs).toEqual(["fixture-urea-reviewed"]);
     expect(res.answer).not.toContain("not yet agronomist-reviewed");
   });
 });

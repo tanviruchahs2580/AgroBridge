@@ -11,6 +11,7 @@ import { notify } from "../../providers/notification/service.js";
 import { assertNotSelfDealing } from "../../lib/separationOfDuties.js";
 import { getAuth } from "../../shared/auth-context.js";
 import { ciContains } from "../../shared/utils/ciContains.js";
+import { normalizeBdPhone } from "../../shared/utils/phone.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -86,6 +87,17 @@ const userQuery = z.object({
 });
 
 /**
+ * Search terms for the user directory. Phones are stored canonically, so a
+ * query that normalizes to a full Bangladeshi mobile number (+880…, 880…,
+ * spaced, dashed, Bengali digits) also matches that number exactly (DOM-18);
+ * names and partial digits keep the substring match.
+ */
+function userSearchTerms(search: string) {
+  const phone = normalizeBdPhone(search);
+  return [{ fullName: ciContains(search) }, { phone: ciContains(search) }, ...(phone ? [{ phone }] : [])];
+}
+
+/**
  * User directory. Paged PII (name, phone, email, membership tier), so it needs
  * the users:read permission — the router-level role gate alone would have let
  * REGIONAL_MANAGER / AREA_MANAGER / PROCUREMENT_MANAGER read every account.
@@ -96,7 +108,7 @@ adminRouter.get("/users", requirePermission("users:read"), validate({ query: use
     const where = {
       ...(q.role ? { role: q.role } : {}),
       ...(q.status ? { status: q.status } : {}),
-      ...(q.search ? { OR: [{ fullName: ciContains(q.search) }, { phone: ciContains(q.search) }] } : {}),
+      ...(q.search ? { OR: userSearchTerms(q.search) } : {}),
     };
     const [items, total] = await Promise.all([
       prisma.user.findMany({
