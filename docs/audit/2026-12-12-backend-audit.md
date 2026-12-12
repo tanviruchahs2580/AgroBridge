@@ -251,7 +251,7 @@ The repo-local skill `.claude/skills/backend-module-change/SKILL.md` encodes the
 
 ## 9. Verification receipt
 
-See `qa-evidence/receipts/2026-12-12-backend-audit.md` for the commands, environments and outcomes of the final run on SQLite and PostgreSQL.
+See [`qa-evidence/receipts/2026-12-12-backend-audit.md`](../../qa-evidence/receipts/2026-12-12-backend-audit.md) for the commands, environments and outcomes of the final run on SQLite and PostgreSQL.
 
 ---
 
