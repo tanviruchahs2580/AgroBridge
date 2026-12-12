@@ -68,8 +68,12 @@ export function setSessionCookies(res: Response, refreshToken: string, csrfToken
 }
 
 export function clearSessionCookies(res: Response): void {
-  res.clearCookie(REFRESH_COOKIE, cookieOptions());
-  res.clearCookie(CSRF_COOKIE, { ...cookieOptions(), httpOnly: false, path: "/" });
+  // Same attributes (a browser matches on name+path+partition) minus maxAge:
+  // Express 4 recomputes Expires from maxAge, which would turn "clear" into an
+  // empty cookie that lives for the whole refresh TTL. Express 5 ignores it.
+  const { maxAge: _ttl, ...clearing } = cookieOptions();
+  res.clearCookie(REFRESH_COOKIE, clearing);
+  res.clearCookie(CSRF_COOKIE, { ...clearing, httpOnly: false, path: "/" });
 }
 
 /**

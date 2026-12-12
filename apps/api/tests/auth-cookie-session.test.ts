@@ -137,6 +137,12 @@ describe("SEC-02 — session cookies", () => {
     const cleared = (out.headers["set-cookie"] as unknown as string[]).join("\n");
     expect(cleared).toMatch(/ab_rt=;/);
     expect(cleared).toMatch(/ab_csrf=;/);
+    // Cleared means expired now, not an empty value kept for the refresh TTL:
+    // Express 4 lets a passed maxAge override clearCookie's epoch expiry.
+    for (const line of (out.headers["set-cookie"] as unknown as string[]).filter((l) => /^ab_(rt|csrf)=;/.test(l))) {
+      expect(line).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(line).not.toMatch(/Max-Age=[1-9]/);
+    }
 
     // The cookie's token is revoked: replaying it through the body transport
     // (the way a stale client would) is dead — and family revocation means the
