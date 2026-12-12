@@ -354,7 +354,11 @@ interface MatchRule {
  * the "না" negates the crop clause, NOT the irrigation question — a
  * whitespace-only window is why a comma is treated as a hard stop.
  */
-const BN_NEGATORS = new Set(["না", "নয়", "নেই", "নাই", "ছাড়া", "বাদ", "বন্ধ", "ব্যতীত", "na", "nai", "noy"]);
+// Normalised like the query (AI-9): normalizeQuery strips the hasanta, so a
+// negator spelled with one ("বন্ধ", "ব্যতীত") would otherwise never match.
+const BN_NEGATORS = new Set(
+  ["না", "নয়", "নেই", "নাই", "ছাড়া", "বাদ", "বন্ধ", "ব্যতীত", "na", "nai", "noy"].map(normalizeQuery),
+);
 const EN_NEGATORS = new Set(["not", "no", "never", "without", "avoid", "don't", "dont", "cannot", "can't", "won't", "nor"]);
 // Clause punctuation only. Quotes/apostrophes are deliberately NOT boundaries
 // because English negators are contractions ("don't", "can't").

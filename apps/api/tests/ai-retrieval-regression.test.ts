@@ -130,6 +130,15 @@ describe("negation and contrast — counter-advice is not served as the answer",
     expect(res.answer).toMatch(/কৃষিবিদ/);
   });
 
+  // AI-9: normalizeQuery strips the hasanta, so negators spelled with one ("বন্ধ", "ব্যতীত")
+  // must be compared in their normalised form or they never match.
+  it("hasanta negators: 'ইউরিয়া বন্ধ' and 'ব্যতীত ইউরিয়া' abstain", async () => {
+    for (const q of ["ইউরিয়া বন্ধ, তাহলে ধান ভালো হবে?", "ব্যতীত ইউরিয়া, তাহলে ধান ভালো হবে?"]) {
+      const res = await engine.ask(q, { lang: "bn" });
+      expect(res.groundedRefs, q).toHaveLength(0);
+    }
+  });
+
   it("Banglish postposed negation: 'yuria dibo na' abstains", async () => {
     const res = await engine.ask("yuria dibo na, tahole dhan kemon hobe?", { lang: "bn" });
     expect(res.groundedRefs).toHaveLength(0);
