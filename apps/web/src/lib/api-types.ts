@@ -593,8 +593,12 @@ export interface Withdrawal {
   channel: string;
   destination: string | null;
   note: string | null;
+  /** Who approved or rejected it — kept when it is later marked PAID (DOM-5). */
   decidedBy: string | null;
   decidedAt: IsoDateTime | null;
+  /** Who marked it PAID, and when (DOM-5). */
+  paidBy: string | null;
+  paidAt: IsoDateTime | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }

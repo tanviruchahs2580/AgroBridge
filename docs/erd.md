@@ -331,8 +331,10 @@ erDiagram
     string destination "masked payout destination (e.g., 017***4567)"
     string clientRequestId
     string note
-    string decidedBy
+    string decidedBy "who APPROVED or REJECTED it — never overwritten by MARK_PAID (DOM-5)"
     datetime decidedAt
+    string paidBy "who marked it PAID (DOM-5): approver and payer both stay on the record"
+    datetime paidAt
     datetime createdAt
     datetime updatedAt
   }
@@ -463,7 +465,7 @@ erDiagram
 | `Payment` | 17 | 1 |
 | `Wallet` | 6 | 1 |
 | `WalletTransaction` | 9 | 1 |
-| `Withdrawal` | 14 | 1 |
+| `Withdrawal` | 16 | 1 |
 | `OtpChallenge` | 10 | 1 |
 | `AnalyticsEvent` | 7 | 1 |
 | `MembershipPlan` | 6 | 0 |

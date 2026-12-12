@@ -38,6 +38,15 @@ export const RETENTION_POLICY = {
 const DAY_MS = 24 * 3600 * 1000;
 
 /**
+ * Audit actions on the money path, kept beyond `auditLogDays` (DOM-5): the
+ * withdrawal approver and payer, payment and refund events, procurement
+ * approvals and payouts, wallet reconciliations and order checkout/cancel.
+ * There is no ledger-retention policy yet (docs/data-protection.md), so these
+ * rows are not purged at all until one is set.
+ */
+const MONEY_AUDIT_ACTION_PREFIXES = ["WITHDRAWAL_", "PAYMENT_", "PROCUREMENT_", "WALLET_", "ORDER_"] as const;
+
+/**
  * Rows removed per statement (PLT-7). One unbounded `deleteMany` per table was
  * a single long statement holding the table's write lock, run inside a
  * request-time-limited function; bounded batches keep each statement short and
@@ -124,9 +133,14 @@ export async function runRetention(
     batchSize,
   );
 
+  // Money-path audit rows (who approved, paid, refunded, checked out) are the
+  // record of financial decisions and outlive the general window (DOM-5).
   const auditLogs = await deleteInBatches(
     client.auditLog,
-    { createdAt: { lt: cutoff(RETENTION_POLICY.auditLogDays * DAY_MS) } },
+    {
+      createdAt: { lt: cutoff(RETENTION_POLICY.auditLogDays * DAY_MS) },
+      AND: MONEY_AUDIT_ACTION_PREFIXES.map((prefix) => ({ NOT: { action: { startsWith: prefix } } })),
+    },
     batchSize,
   );
 

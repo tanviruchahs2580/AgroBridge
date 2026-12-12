@@ -144,7 +144,7 @@ async function collectAccountActivity(userId: string): Promise<Record<string, un
       orderBy: { createdAt: "asc" },
       select: {
         id: true, refNo: true, amountPaisa: true, status: true, channel: true,
-        destination: true, note: true, decidedAt: true, createdAt: true, updatedAt: true,
+        destination: true, note: true, decidedAt: true, paidAt: true, createdAt: true, updatedAt: true,
       },
     }),
     prisma.cart.findUnique({

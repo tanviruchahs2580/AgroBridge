@@ -310,6 +310,13 @@ adminRouter.post(
       const existing = await prisma.withdrawal.findUnique({ where: { id: req.params.id }, select: { userId: true } });
       if (!existing) throw notFound("Withdrawal");
       assertNotSelfDealing(getAuth(req).userId, existing.userId, getAuth(req).role, "This withdrawal");
+      // DOM-5: the decision's audit row commits WITH the decision. The shared
+      // audit() writer is best-effort (a failure is only a warning), which is
+      // fine for most events but not for who moved money.
+      const recordDecision = (tx: import("@prisma/client").Prisma.TransactionClient, withdrawalId: string) =>
+        tx.auditLog.create({
+          data: { actorId: getAuth(req).userId, action: `WITHDRAWAL_${action}`, entityType: "Withdrawal", entityId: withdrawalId },
+        });
       const w = await prisma.$transaction(async (tx: import("@prisma/client").Prisma.TransactionClient) => {
         if (action === "APPROVE") {
           // APPROVE debits the wallet now and releases the request-time hold.
@@ -321,6 +328,7 @@ adminRouter.post(
           });
           if (claimed.count !== 1) throw badRequest("Withdrawal not in PENDING state");
           const wd = await tx.withdrawal.findUniqueOrThrow({ where: { id: req.params.id } });
+          await recordDecision(tx, wd.id);
           await tx.wallet.updateMany({
             where: { userId: wd.userId },
             data: { heldPaisa: { decrement: wd.amountPaisa } },
@@ -350,6 +358,7 @@ adminRouter.post(
           });
           if (claimed.count !== 1) throw badRequest("Withdrawal not in PENDING state");
           const wd = await tx.withdrawal.findUniqueOrThrow({ where: { id: req.params.id } });
+          await recordDecision(tx, wd.id);
           // Release the request-time hold so the funds become withdrawable again.
           await tx.wallet.updateMany({
             where: { userId: wd.userId },
@@ -357,16 +366,17 @@ adminRouter.post(
           });
           return wd;
         }
-        // MARK_PAID: after the manual bKash/Nagad/bank transfer completes.
+        // MARK_PAID: after the manual bKash/Nagad/bank transfer completes. The
+        // payer goes in its own columns: `decidedBy` stays the approver (DOM-5).
         const claimed = await tx.withdrawal.updateMany({
           where: { id: req.params.id, status: "APPROVED" },
-          data: { status: "PAID", decidedBy: getAuth(req).userId, decidedAt: new Date(), note },
+          data: { status: "PAID", paidBy: getAuth(req).userId, paidAt: new Date(), note },
         });
         if (claimed.count !== 1) throw badRequest("Withdrawal not in APPROVED state");
+        await recordDecision(tx, req.params.id);
         return tx.withdrawal.findUniqueOrThrow({ where: { id: req.params.id } });
       }, { timeout: 15000, maxWait: 8000 });
 
-      await audit({ actorId: getAuth(req).userId, action: `WITHDRAWAL_${action}`, entityType: "Withdrawal", entityId: w.id });
       await notify({
         userId: w.userId,
         type: "PAYMENT",

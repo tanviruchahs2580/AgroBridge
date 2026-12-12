@@ -472,8 +472,10 @@ model Withdrawal {
   // for keyless requests, which stay unconstrained.
   clientRequestId String?
   note        String?
-  decidedBy   String?
+  decidedBy   String? // who APPROVED or REJECTED it — never overwritten by MARK_PAID (DOM-5)
   decidedAt   DateTime?
+  paidBy      String? // who marked it PAID (DOM-5): approver and payer both stay on the record
+  paidAt      DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
