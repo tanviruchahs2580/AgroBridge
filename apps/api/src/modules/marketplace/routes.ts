@@ -5,7 +5,7 @@ import { prisma } from "../../lib/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission, hasPermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
-import { notFound, badRequest, unprocessable, conflict } from "../../shared/errors/index.js";
+import { notFound, badRequest, unprocessable, conflict, amountTooLarge } from "../../shared/errors/index.js";
 import { ok, idempotencyKeyOf } from "../../middleware/context.js";
 import { getActiveMembership } from "../membership/service.js";
 import { audit } from "../../middleware/audit.js";
@@ -536,6 +536,12 @@ ordersRouter.post(
         // (src/shared/utils/money.ts) so the property tests exercise the exact
         // production arithmetic.
         const { discountPaisa, deliveryFeePaisa, totalPaisa } = orderTotals(subtotalPaisa, discountPct);
+        // PAY-20: inputs are capped, derived totals were not — past the cap they
+        // overflow the int32 money columns. Thrown inside the transaction, so the
+        // cart claim and the stock decrements roll back with it.
+        if (subtotalPaisa > MAX_SINGLE_AMOUNT_PAISA || totalPaisa > MAX_SINGLE_AMOUNT_PAISA) {
+          throw amountTooLarge(MAX_SINGLE_AMOUNT_PAISA);
+        }
 
         const order = await tx.order.create({
           data: {
