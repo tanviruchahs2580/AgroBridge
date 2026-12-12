@@ -47,6 +47,8 @@ export const PUBLIC_ROUTES = {
     "credential exchange itself; login limiter plus per-account throttle, uniform error and timing profile",
   "POST /auth/refresh":
     "the refresh token is the credential; rotation with reuse detection revokes the family",
+  "POST /auth/logout":
+    "authenticated by EITHER the access token OR the refresh cookie with the CSRF double-submit (AUTH-9: the web client's in-memory access token is gone after a reload); with neither it answers 401",
   "POST /auth/password/forgot":
     "self-service recovery for a caller who cannot log in; always-200 response hides account existence",
   "POST /auth/password/reset":
