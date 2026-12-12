@@ -402,7 +402,23 @@ if (parsed.data.NODE_ENV === "production") {
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === "production";
 export const isTest = env.NODE_ENV === "test";
-export const isDev = env.NODE_ENV === "development";
+
+/**
+ * Dev-only waivers need NODE_ENV to be SET, not defaulted (AUTH-12). The schema
+ * defaults an unset NODE_ENV to "development" so a bare checkout boots, but a
+ * deployment that forgot the variable must not thereby lose every rate limiter
+ * and start returning raw 500 messages. `.env.example` sets it explicitly.
+ */
+export function devWaiversEnabled(rawNodeEnv: string | undefined): boolean {
+  return rawNodeEnv === "development";
+}
+export function internalErrorsExposed(rawNodeEnv: string | undefined): boolean {
+  return rawNodeEnv === "development" || rawNodeEnv === "test";
+}
+/** Rate limiters skip themselves only for an explicitly-development process. */
+export const limitersWaived = devWaiversEnabled(process.env.NODE_ENV);
+/** The 500 handler returns the raw message only in explicit development/test. */
+export const exposeInternalErrors = internalErrorsExposed(process.env.NODE_ENV);
 
 /**
  * Whether the SEC-04 step-up gates (withdrawals, account deletion) enforce a

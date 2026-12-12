@@ -7,7 +7,7 @@ import { unauthorized, invalidCredentials, conflict, unprocessable, otpInvalid, 
 import { requireAuth, signAccessToken } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { audit } from "../../middleware/audit.js";
-import { isDev, isTest, env, devAuthShortcuts } from "../../config/env.js";
+import { limitersWaived, isTest, env, devAuthShortcuts } from "../../config/env.js";
 import { ok } from "../../middleware/context.js";
 import rateLimit from "express-rate-limit";
 import type { Store } from "express-rate-limit";
@@ -66,7 +66,7 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: accountOrIpKey,
-  skip: () => isDev,
+  skip: () => limitersWaived,
   store: loginStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many login attempts. Please try again later." } },
   handler: rateLimitHandler,
@@ -88,7 +88,7 @@ const addressCeilingLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: ipKey,
-  skip: () => isDev,
+  skip: () => limitersWaived,
   store: addressCeilingStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
   handler: rateLimitHandler,
@@ -109,7 +109,7 @@ const refreshLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: refreshKey,
-  skip: () => isDev,
+  skip: () => limitersWaived,
   store: refreshStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many session refreshes. Please try again shortly." } },
   handler: rateLimitHandler,
@@ -126,7 +126,7 @@ const otpLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: userOrIpKey,
-  skip: () => isDev || isTest,
+  skip: () => limitersWaived || isTest,
   store: otpRequestStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many OTP requests. Please try again later." } },
   handler: rateLimitHandler,
@@ -172,7 +172,7 @@ const registerLimiter = rateLimit({
   limit: env.REGISTER_RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: () => isDev || isTest,
+  skip: () => limitersWaived || isTest,
   store: registerStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many registration attempts. Please try again later." } },
   handler: rateLimitHandler,

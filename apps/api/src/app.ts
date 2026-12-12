@@ -6,7 +6,7 @@ import * as helmetModule from "helmet";
 import * as rateLimitModule from "express-rate-limit";
 const helmet = helmetModule.default;
 const rateLimit = rateLimitModule.default;
-import { corsAllowedOrigins, env, isDev, isProd } from "./config/env.js";
+import { corsAllowedOrigins, env, isProd, limitersWaived } from "./config/env.js";
 import { requestContext } from "./middleware/context.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { prisma } from "./lib/prisma.js";
@@ -125,7 +125,7 @@ export function createApp() {  const app = express();
     // confirmations. Exact-route only: anything else under the prefix keeps
     // the global budget. Signature verification remains the webhook's real
     // gate, and it carries its own generous flood cap (payments-webhook).
-    skip: (req) => isDev || req.path === "/v1/payments/webhook/sslcommerz",
+    skip: (req) => limitersWaived || req.path === "/v1/payments/webhook/sslcommerz",
     store: sharedStore,
     message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
     handler: rateLimitHandler,

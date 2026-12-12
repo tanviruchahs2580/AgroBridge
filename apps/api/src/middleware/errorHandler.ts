@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { randomBytes, randomUUID } from "node:crypto";
 import { AppError } from "../shared/errors/index.js";
 import { logger } from "../lib/logger.js";
-import { isProd } from "../config/env.js";
+import { exposeInternalErrors } from "../config/env.js";
 import { fail } from "./context.js";
 
 /**
@@ -96,7 +96,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     res,
     500,
     "INTERNAL_ERROR",
-    isProd ? "Service temporarily unavailable. Please try again shortly." : (anyErr?.message ?? "Internal server error"),
+    exposeInternalErrors ? (anyErr?.message ?? "Internal server error") : "Service temporarily unavailable. Please try again shortly.",
     undefined,
     reference
   );
