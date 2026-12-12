@@ -57,6 +57,15 @@ export async function monthlySpendPaisa(now: Date = new Date()): Promise<number>
   return agg._sum.costEstimatePaisa ?? 0;
 }
 
+/** The same Dhaka-month sum, for one account (AI-5). */
+async function userMonthlySpendPaisa(userId: string, now: Date = new Date()): Promise<number> {
+  const agg = await prisma.aiUsageLog.aggregate({
+    where: { userId, createdAt: { gte: dhakaMonthStart(now) }, provider: "openai-compatible" },
+    _sum: { costEstimatePaisa: true },
+  });
+  return agg._sum.costEstimatePaisa ?? 0;
+}
+
 interface BudgetAdmission {
   /** `aiUsageLog` row holding this call's worst-case reservation. */
   id: string;
@@ -65,7 +74,7 @@ interface BudgetAdmission {
 
 type AdmissionResult =
   | { ok: true; reservation: BudgetAdmission | null }
-  | { ok: false; reason: "budget" | "metering" };
+  | { ok: false; reason: "budget" | "user_budget" | "metering" };
 
 /**
  * Reserve-then-check admission for the hosted provider.
@@ -113,6 +122,12 @@ async function admitHostedCall(p: { userId?: string; requestId?: string; questio
   if (spent >= env.AI_MONTHLY_BUDGET_PAISA) {
     await dropReservation(row.id, p.requestId);
     return { ok: false, reason: "budget" };
+  }
+  // AI-5: the account's own share, checked the same reserve-then-sum way. The
+  // sum includes this reservation, so the share is "spent before this call".
+  if (p.userId && (await userMonthlySpendPaisa(p.userId)) - reservedPaisa >= env.AI_USER_MONTHLY_BUDGET_PAISA) {
+    await dropReservation(row.id, p.requestId);
+    return { ok: false, reason: "user_budget" };
   }
   return { ok: true, reservation: { id: row.id, reservedPaisa } };
 }
@@ -308,6 +323,7 @@ async function admitProvider(
   if (isProd) {
     const { AppError } = await import("../../shared/errors/index.js");
     if (admission.reason === "budget") throw new AppError(429, "AI_BUDGET_EXCEEDED", "AI monthly budget exceeded");
+    if (admission.reason === "user_budget") throw new AppError(429, "AI_USER_BUDGET_EXCEEDED", "Your monthly AI allowance is used up");
     throw new AppError(503, "AI_METERING_UNAVAILABLE", "AI usage metering unavailable");
   }
   // Non-production, non-critical path: fall back to the free offline engine

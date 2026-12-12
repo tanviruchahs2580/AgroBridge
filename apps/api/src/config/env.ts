@@ -157,6 +157,13 @@ const schema = z.object({
   OPENAI_MODEL: z.string().default("gpt-4o-mini"),
   AI_MONTHLY_BUDGET_PAISA: z.coerce.number().int().positive().default(500_00), // soft spend cap (৳500 default)
   /**
+   * One account's monthly share of the hosted AI spend (AI-5). Without it the
+   * tenant budget above was a single pool, so one heavy account could exhaust
+   * it and lock every other farmer out for the month. Default ৳50: a tenth of
+   * the default tenant budget.
+   */
+  AI_USER_MONTHLY_BUDGET_PAISA: z.coerce.number().int().positive().default(50_00),
+  /**
    * Advisory requests per hour PER USER (F-03). The quota is now charged to the
    * account rather than to the caller's address, so the fleet-wide ceiling is
    * (active users x this) — the monthly budget breaker above guards spend, and

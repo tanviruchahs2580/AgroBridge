@@ -38,6 +38,7 @@ Never ask users for passwords/OTPs during triage; the reference alone identifies
 | `PAYMENT_DUPLICATE` | Same payment intent already processed (idempotency guard) | "এই পেমেন্ট ইতোমধ্যে গৃহীত হয়েছে — ডাবল কাটা হয়নি। অর্ডার হিস্ট্রি দেখুন।" |
 | `STOCK_INSUFFICIENT` | Requested qty exceeds available stock | "যতটা চেয়েছেন তত স্টক নেই। অপশন দেখুন বা পরে আবার চেষ্টা করুন।" |
 | `AI_BUDGET_EXCEEDED` | Monthly AI spend budget exhausted; offline KB engine serves instead | "উপদেশ সেবা আজ ব্যস্ত। অফলাইন উত্তর দেওয়া হচ্ছে — কাল আবার চেষ্টা করুন।" |
+| `AI_USER_BUDGET_EXCEEDED` | This account's monthly share of AI spend is used up (`AI_USER_MONTHLY_BUDGET_PAISA`); other accounts are unaffected | "এই মাসে আপনার এআই উপদেশের সীমা শেষ। পরের মাসে আবার পাবেন; অফলাইন তথ্যভান্ডার ব্যবহার করুন।" |
 | `FORBIDDEN` | Authenticated but not allowed (role/ownership) | "এই কাজটি করার অনুমতি আপনার নেই।" (never reveal which resource exists) |
 | `NETWORK_TIMEOUT` | Upstream (payment/AI/SMS) timeout | "সংযোগে দেরি হচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন। টাকা কাটা হলে অর্ডারে দেখা যাবে।" |
 
