@@ -618,7 +618,7 @@
       "router": "notificationsRouter",
       "auth": "requireAuth (file-level use on notificationsRouter)",
       "schemas": {
-        "body": "prefsSchema"
+        "body": "prefsPatchSchema"
       }
     },
     {

@@ -1814,7 +1814,7 @@
           }
         },
         "x-request-schema": {
-          "body": "prefsSchema"
+          "body": "prefsPatchSchema"
         },
         "security": [
           {
