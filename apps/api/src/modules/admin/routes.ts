@@ -396,24 +396,35 @@ adminRouter.get("/analytics/summary", requirePermission("admin:metrics"), async 
     const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
     const since = new Date(Date.now() - days * 86_400_000);
 
-    const [byName, dau] = await Promise.all([
+    // DOM-8: the event-name breakdown is capped (names are client-chosen), and
+    // active days are counted as one bounded count per UTC day over the last
+    // seven. Grouping by the raw createdAt made one group per event: the read
+    // grew with traffic and the figure counted timestamps, not days.
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const dayStarts = Array.from({ length: 7 }, (_, d) => new Date(today.getTime() - d * 86_400_000));
+    const [byName, perDay] = await Promise.all([
       prisma.analyticsEvent.groupBy({
         by: ["name"],
         where: { createdAt: { gte: since } },
         _count: { _all: true },
         orderBy: { _count: { name: "desc" } },
+        take: 100,
       }),
-      prisma.analyticsEvent.groupBy({
-        by: ["createdAt"],
-        where: { createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) }, userId: { not: null } },
-        _count: { _all: true },
-      }),
+      Promise.all(
+        dayStarts.map((start) =>
+          prisma.analyticsEvent.count({
+            where: { createdAt: { gte: start, lt: new Date(start.getTime() + 86_400_000) }, userId: { not: null } },
+          }),
+        ),
+      ),
     ]);
+    const activeDays = perDay.filter((n) => n > 0).length;
 
 ok(res, {
       windowDays: days,
       events: byName.map((b: { name: string; _count: { _all: number } }) => ({ name: b.name, count: b._count._all })),
-      activeDaysSample: dau.length,
+      activeDaysSample: activeDays,
     });
   } catch (e) {
     next(e);

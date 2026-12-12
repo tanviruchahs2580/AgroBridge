@@ -19,7 +19,7 @@ organizationsRouter.use(requireAuth);
  * large organisation (hundreds of members, hundreds of farms) returns an
  * arbitrarily large payload from one request.
  */
-export const ORG_LIST_CAPS = { membersPerOrg: 50, farmsPerOrg: 50, plotsPerFarm: 50 } as const;
+export const ORG_LIST_CAPS = { orgsPerList: 100, membersPerOrg: 50, farmsPerOrg: 50, plotsPerFarm: 50 } as const;
 
 /**
  * Organisation membership is a second role axis (ADMIN|MEMBER|VIEWER on the
@@ -87,6 +87,7 @@ organizationsRouter.get("/", requirePermission("org:read"), async (req, res, nex
         _count: { select: { farms: true, members: true } },
       },
       orderBy: { createdAt: "desc" },
+      take: ORG_LIST_CAPS.orgsPerList, // DOM-9
     });
     ok(res, orgs);
   } catch (e) {
@@ -156,15 +157,20 @@ organizationsRouter.delete("/:id/members/:userId", requirePermission("org:manage
 organizationsRouter.get("/:id/farms", requirePermission("farm:read:org"), validate({ params: z.object({ id: z.string().min(1).max(64) }) }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
     const orgId = req.params.id;
-    const org = await prisma.organization.findUnique({ where: { id: orgId }, include: { members: true } });
+    // DOM-9: load only the caller's own membership row, not every member.
+    const org = await prisma.organization.findUnique({
+      where: { id: orgId },
+      include: { members: { where: { userId: getAuth(req).userId }, select: { userId: true }, take: 1 } },
+    });
     if (!org) throw notFound("Organization");
     const isPrivileged = isPlatformAdmin(getAuth(req).role);
-    const isMember = org.members.some((m) => m.userId === getAuth(req).userId);
+    const isMember = org.members.length > 0;
     if (!isPrivileged && !isMember) throw forbidden("Not a member");
     const farms = await prisma.farm.findMany({
       where: { organizationId: orgId },
       include: { plots: { take: ORG_LIST_CAPS.plotsPerFarm } },
       orderBy: { createdAt: "desc" },
+      take: ORG_LIST_CAPS.farmsPerOrg, // DOM-9
     });
     ok(res, farms);
   } catch (e) {

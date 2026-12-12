@@ -19,7 +19,13 @@ const eventSchema = z.object({
       z.object({
         name: z.string().regex(/^[a-z_]{3,64}$/),
         sessionId: z.string().max(64).optional(),
-        props: z.record(z.string(), z.union([z.string().max(120), z.number(), z.boolean()])).optional(), // zod v4 record needs an explicit key type (AUD-V3 security upgrade)
+        // DOM-6: at most 20 keys of at most 40 characters, so one client
+        // cannot write arbitrarily wide rows. zod v4 record needs an explicit
+        // key type (AUD-V3 security upgrade).
+        props: z
+          .record(z.string().max(40), z.union([z.string().max(120), z.number(), z.boolean()]))
+          .refine((o) => Object.keys(o).length <= 20, { message: "at most 20 props" })
+          .optional(),
       })
     )
     .min(1)
