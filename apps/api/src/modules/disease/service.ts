@@ -93,8 +93,8 @@ export async function submitDiseaseCase(
 
   await notify({
     userId: actor.userId,
-    type: "AI",
-    titleBn: "রোগ নির্ণয়ের অনুরোধ গৃহীত",
+    type: "DISEASE_REVIEW",
+    titleBn: "রোগ পর্যালোচনার অনুরোধ গৃহীত",
     titleEn: "Disease review request received",
     bodyBn: "আপনার ছবি বিশেষজ্ঞ পর্যালোচনার জন্য সারিতে আছে।",
     bodyEn: "Your image is queued for expert review.",
@@ -173,9 +173,9 @@ export async function reviewCase(reviewer: Actor, id: string, review: CaseReview
   });
   await notify({
     userId: kase.userId,
-    type: "AI",
-    titleBn: "রোগ নির্ণয়ের ফলাফল এসেছে",
-    titleEn: "Disease diagnosis result ready",
+    type: "DISEASE_REVIEW",
+    titleBn: "কৃষিবিদ আপনার ছবি পর্যালোচনা করেছেন",
+    titleEn: "An agronomist has reviewed your photo",
     refType: "DISEASE_CASE",
     refId: kase.id,
   });
