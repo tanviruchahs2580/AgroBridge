@@ -67,14 +67,14 @@ describe("organisation lists are capped (DOM-9)", () => {
     expect(res.body.data).toHaveLength(ORG_LIST_CAPS.farmsPerOrg);
   });
 
-  it("a non-member is still refused", async () => {
+  it("a non-member is still refused (404 since DOM-16: no existence oracle)", async () => {
     const coop = await createUserWithRole("COOPERATIVE");
     const outsider = await createUserWithRole("COOPERATIVE");
     const org = await prisma.organization.create({
       data: { name: "DOM-9 closed", type: "COOPERATIVE", members: { create: { userId: coop.userId } } },
     });
     const res = await request(app).get(`/api/v1/organizations/${org.id}/farms`).set("Authorization", `Bearer ${outsider.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   it("GET /organizations returns at most orgsPerList rows", async () => {

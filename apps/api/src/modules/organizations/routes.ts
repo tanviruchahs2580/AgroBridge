@@ -4,7 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
-import { forbidden, notFound } from "../../shared/errors/index.js";
+import { conflict, forbidden, notFound } from "../../shared/errors/index.js";
 import { ok } from "../../middleware/context.js";
 import { audit } from "../../middleware/audit.js";
 import { getAuth } from "../../shared/auth-context.js";
@@ -104,12 +104,26 @@ organizationsRouter.get("/:id", requirePermission("org:read"), validate({ params
     if (!org) throw notFound("Organization");
     const isPrivileged = isPlatformAdmin(getAuth(req).role);
     const isMember = org.members.some((m) => m.userId === getAuth(req).userId);
-    if (!isPrivileged && !isMember) throw forbidden("Not a member of this organization");
+    // DOM-16: a non-member gets the same 404 as for a missing id, so org:read
+    // cannot be used to probe which organisation ids exist.
+    if (!isPrivileged && !isMember) throw notFound("Organization");
     ok(res, org);
   } catch (e) {
     next(e);
   }
 });
+
+/**
+ * Member management is for org ADMINs and platform admins. A caller who is not
+ * a member at all gets the 404 a missing organisation gets (DOM-16: no
+ * existence oracle); a member without the ADMIN role gets 403.
+ */
+function assertMayManageMembers(members: { userId: string; role: string }[], actor: { userId: string; role: string }, verb: "add" | "remove"): void {
+  if (isPlatformAdmin(actor.role)) return;
+  const own = members.find((m) => m.userId === actor.userId);
+  if (!own) throw notFound("Organization");
+  if (own.role !== "ADMIN") throw forbidden(`Only org admins may ${verb} members`);
+}
 
 const addMemberSchema = z.object({
   userId: z.string().min(5),
@@ -122,8 +136,7 @@ organizationsRouter.post("/:id/members", requirePermission("org:manage"), valida
     const org = await prisma.organization.findUnique({ where: { id: orgId }, include: { members: true } });
     if (!org) throw notFound("Organization");
     const actor = getAuth(req);
-    const isOrgAdmin = org.members.some((m) => m.userId === actor.userId && m.role === "ADMIN");
-    if (!isPlatformAdmin(actor.role) && !isOrgAdmin) throw forbidden("Only org admins may add members");
+    assertMayManageMembers(org.members, actor, "add");
     const { userId, role } = req.body as z.infer<typeof addMemberSchema>;
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw notFound("User");
@@ -144,8 +157,12 @@ organizationsRouter.delete("/:id/members/:userId", requirePermission("org:manage
     const org = await prisma.organization.findUnique({ where: { id: orgId }, include: { members: true } });
     if (!org) throw notFound("Organization");
     const actor = getAuth(req);
-    const isOrgAdmin = org.members.some((m) => m.userId === actor.userId && m.role === "ADMIN");
-    if (!isPlatformAdmin(actor.role) && !isOrgAdmin) throw forbidden("Only org admins may remove members");
+    assertMayManageMembers(org.members, actor, "remove");
+    // DOM-16: the last ADMIN stays — an organisation without one can only be
+    // managed by a platform admin.
+    const target = org.members.find((m) => m.userId === req.params.userId);
+    const admins = org.members.filter((m) => m.role === "ADMIN").length;
+    if (target?.role === "ADMIN" && admins <= 1) throw conflict("An organisation must keep at least one admin; add another admin first");
     await prisma.organizationMember.deleteMany({ where: { organizationId: orgId, userId: req.params.userId } });
     await audit({ actorId: actor.userId, action: "ORG_MEMBER_REMOVED", entityType: "Organization", entityId: orgId, meta: { userId: req.params.userId } });
     ok(res, { removed: true });
@@ -165,7 +182,7 @@ organizationsRouter.get("/:id/farms", requirePermission("farm:read:org"), valida
     if (!org) throw notFound("Organization");
     const isPrivileged = isPlatformAdmin(getAuth(req).role);
     const isMember = org.members.length > 0;
-    if (!isPrivileged && !isMember) throw forbidden("Not a member");
+    if (!isPrivileged && !isMember) throw notFound("Organization"); // DOM-16: no existence oracle
     const farms = await prisma.farm.findMany({
       where: { organizationId: orgId },
       include: { plots: { take: ORG_LIST_CAPS.plotsPerFarm } },

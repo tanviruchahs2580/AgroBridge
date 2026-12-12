@@ -28,7 +28,7 @@ describe("Tenant isolation — Organization", () => {
     expect((orgFarms.body.data as unknown[]).length).toBeGreaterThan(0);
     // CorpB cannot list Org-A farms
     const forbidden = await request(app).get(`/api/v1/organizations/${orgA.body.data.id}/farms`).set("Authorization", `Bearer ${corpB.accessToken}`);
-    expect(forbidden.status).toBe(403);
+    expect(forbidden.status).toBe(404); // DOM-16: a non-member cannot tell it exists
   });
 
   it("FARMER cannot create org-farm without membership", async () => {
