@@ -49,7 +49,7 @@ Roles are derived from `src/middleware/rbac.ts`: a `requirePermission` route lis
 | `/membership` | `membershipRouter` | no | 1 | 1 |
 | `/notifications` | `notificationsRouter` | yes | 4 | 0 |
 | `/admin` | `adminRouter` | yes | 8 | 0 |
-| `/organizations` | `organizationsRouter` | yes | 6 | 0 |
+| `/organizations` | `organizationsRouter` | yes | 7 | 0 |
 | `/analytics` | `analyticsRouter` | no | 1 | 0 |
 | `/ops` | `opsRouter` | no | 2 | 2 |
 
@@ -303,6 +303,7 @@ Source: `src/modules/organizations/routes.ts`
 | GET | `/organizations/:id` | guard: module | `org:read` | SUPER_ADMIN, ADMIN, CORPORATE, COOPERATIVE | — |
 | POST | `/organizations/:id/members` | guard: module | `org:manage` | SUPER_ADMIN, ADMIN, CORPORATE, COOPERATIVE | — |
 | DELETE | `/organizations/:id/members/:userId` | guard: module | `org:manage` | SUPER_ADMIN, ADMIN, CORPORATE, COOPERATIVE | — |
+| POST | `/organizations/:id/leave` | guard: module | — | any authenticated role | — |
 | GET | `/organizations/:id/farms` | guard: module | `farm:read:org` | SUPER_ADMIN, ADMIN, CORPORATE, COOPERATIVE | — |
 
 ### `/analytics` → `analyticsRouter`

@@ -148,14 +148,21 @@ farmsRouter.post("/", validate({ body: farmBody }), async (req: import("express"
   }
 });
 
-farmsRouter.patch("/:id", validate({ body: farmBody.partial() }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
+farmsRouter.patch("/:id", validate({ body: farmBody.partial().extend({ organizationId: z.string().min(5).nullable().optional() }) }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
-    await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
-    // organizationId is NOT patchable by owners — org linking is an
-    // admin/organization flow; otherwise a farmer could attach their farm to
-    // an arbitrary org and leak visibility.
-    const { organizationId: _blocked, ...data } = req.body as Record<string, unknown>;
-    const farm = await prisma.farm.update({ where: { id: req.params.id }, data });
+    const current = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
+    // Linking stays an admin/organisation flow — otherwise a farmer could
+    // attach their farm to an arbitrary org and leak visibility — so a string
+    // organizationId is ignored. Unlinking (organizationId: null) is the
+    // owner's own call and only theirs (DOM-3): a link that could never be
+    // undone left the farm under the org's control indefinitely.
+    const { organizationId, ...data } = req.body as Record<string, unknown>;
+    const unlink = organizationId === null;
+    if (unlink && current.ownerId !== getAuth(req).userId) throw forbidden("Only the farm owner can unlink it from an organisation");
+    const farm = await prisma.farm.update({ where: { id: req.params.id }, data: unlink ? { ...data, organizationId: null } : data });
+    if (unlink && current.organizationId) {
+      await audit({ actorId: getAuth(req).userId, action: "FARM_ORG_UNLINKED", entityType: "Farm", entityId: farm.id, meta: { organizationId: current.organizationId } });
+    }
     ok(res, farm);
   } catch (e) {
     next(e);

@@ -1,6 +1,6 @@
 {
   "generatedFrom": "src/modules/**/routes.ts",
-  "total": 92,
+  "total": 93,
   "summary": {
     "requirePermission:admin:metrics": 3,
     "requirePermission:audit:read": 1,
@@ -18,10 +18,11 @@
     "requireAuth (file-level use on plotsRouter)": 3,
     "requireAuth (file-level use on ordersRouter)": 5,
     "requirePermission:products:manage": 2,
-    "requireAuth (file-level use on cartRouter)": 3,
     "requireAuth (file-level use on productsRouter)": 1,
+    "requireAuth (file-level use on cartRouter)": 3,
     "requireAuth (file-level use on notificationsRouter)": 4,
     "requirePermission:farm:read:org": 1,
+    "requireAuth (file-level use on organizationsRouter)": 1,
     "requirePermission:org:manage": 3,
     "requirePermission:org:read": 2,
     "requireAuth (file-level use on paymentsRouter)": 4,
@@ -534,12 +535,12 @@
     {
       "module": "marketplace",
       "file": "src/modules/marketplace/routes.ts",
-      "method": "POST",
-      "path": "/items",
-      "router": "cartRouter",
-      "auth": "requireAuth (file-level use on cartRouter)",
+      "method": "GET",
+      "path": "/",
+      "router": "productsRouter",
+      "auth": "requireAuth (file-level use on productsRouter)",
       "schemas": {
-        "body": "addItemSchema"
+        "query": "listQuery"
       }
     },
     {
@@ -547,10 +548,29 @@
       "file": "src/modules/marketplace/routes.ts",
       "method": "GET",
       "path": "/",
-      "router": "productsRouter",
-      "auth": "requireAuth (file-level use on productsRouter)",
+      "router": "ordersRouter",
+      "auth": "requireAuth (file-level use on ordersRouter)"
+    },
+    {
+      "module": "marketplace",
+      "file": "src/modules/marketplace/routes.ts",
+      "method": "DELETE",
+      "path": "/items/:productId",
+      "router": "cartRouter",
+      "auth": "requireAuth (file-level use on cartRouter)",
       "schemas": {
-        "query": "listQuery"
+        "params": "z"
+      }
+    },
+    {
+      "module": "marketplace",
+      "file": "src/modules/marketplace/routes.ts",
+      "method": "POST",
+      "path": "/items",
+      "router": "cartRouter",
+      "auth": "requireAuth (file-level use on cartRouter)",
+      "schemas": {
+        "body": "addItemSchema"
       }
     },
     {
@@ -571,25 +591,6 @@
       "path": "/",
       "router": "cartRouter",
       "auth": "requireAuth (file-level use on cartRouter)"
-    },
-    {
-      "module": "marketplace",
-      "file": "src/modules/marketplace/routes.ts",
-      "method": "GET",
-      "path": "/",
-      "router": "ordersRouter",
-      "auth": "requireAuth (file-level use on ordersRouter)"
-    },
-    {
-      "module": "marketplace",
-      "file": "src/modules/marketplace/routes.ts",
-      "method": "DELETE",
-      "path": "/items/:productId",
-      "router": "cartRouter",
-      "auth": "requireAuth (file-level use on cartRouter)",
-      "schemas": {
-        "params": "z"
-      }
     },
     {
       "module": "notifications",
@@ -655,6 +656,17 @@
       "path": "/:id/farms",
       "router": "organizationsRouter",
       "auth": "requirePermission:farm:read:org",
+      "schemas": {
+        "params": "z"
+      }
+    },
+    {
+      "module": "organizations",
+      "file": "src/modules/organizations/routes.ts",
+      "method": "POST",
+      "path": "/:id/leave",
+      "router": "organizationsRouter",
+      "auth": "requireAuth (file-level use on organizationsRouter)",
       "schemas": {
         "params": "z"
       }

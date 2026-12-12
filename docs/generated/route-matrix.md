@@ -10,7 +10,7 @@ or `PUBLIC` (rate-limited and validated, but unauthenticated by design — see d
 (`farmsRouter.use("/:id", eventsRouter())`), so `eventsRouter POST /events` is served at
 `/api/v1/farms/:id/events`. Resolve the prefix from app.ts, not from this column.
 
-Total: 92 routes. Summary: {"requirePermission:admin:metrics":3,"requirePermission:audit:read":1,"requirePermission:users:manage":1,"requirePermission:users:read":1,"requirePermission:finance:withdrawals":2,"requireAuth (file-level use on aiRouter)":3,"requireAuth":13,"PUBLIC":9,"requireAuth (file-level use on diseaseRouter)":4,"requirePermission:disease:review":1,"requireAuth (file-level use on farmsRouter)":3,"requireAuth (file-level use on cropsRouter)":3,"requireAuth (file-level use on eventsRouter)":2,"requireAuth (file-level use on plotsRouter)":3,"requireAuth (file-level use on ordersRouter)":5,"requirePermission:products:manage":2,"requireAuth (file-level use on cartRouter)":3,"requireAuth (file-level use on productsRouter)":1,"requireAuth (file-level use on notificationsRouter)":4,"requirePermission:farm:read:org":1,"requirePermission:org:manage":3,"requirePermission:org:read":2,"requireAuth (file-level use on paymentsRouter)":4,"requirePermission:payments:refund":1,"requireAuth (file-level use on walletRouter)":4,"requirePermission:procurement:pay":1,"requirePermission:procurement:review":1,"requireAuth (file-level use on procurementRouter)":2,"requirePermission:bookings:assign":1,"requireAuth (file-level use on bookingsRouter)":4,"requireAuth (file-level use on servicesRouter)":1,"requirePermission:services:manage":1,"requirePermission:providers:manage":1,"requireAuth (file-level use on weatherRouter)":1}
+Total: 93 routes. Summary: {"requirePermission:admin:metrics":3,"requirePermission:audit:read":1,"requirePermission:users:manage":1,"requirePermission:users:read":1,"requirePermission:finance:withdrawals":2,"requireAuth (file-level use on aiRouter)":3,"requireAuth":13,"PUBLIC":9,"requireAuth (file-level use on diseaseRouter)":4,"requirePermission:disease:review":1,"requireAuth (file-level use on farmsRouter)":3,"requireAuth (file-level use on cropsRouter)":3,"requireAuth (file-level use on eventsRouter)":2,"requireAuth (file-level use on plotsRouter)":3,"requireAuth (file-level use on ordersRouter)":5,"requirePermission:products:manage":2,"requireAuth (file-level use on productsRouter)":1,"requireAuth (file-level use on cartRouter)":3,"requireAuth (file-level use on notificationsRouter)":4,"requirePermission:farm:read:org":1,"requireAuth (file-level use on organizationsRouter)":1,"requirePermission:org:manage":3,"requirePermission:org:read":2,"requireAuth (file-level use on paymentsRouter)":4,"requirePermission:payments:refund":1,"requireAuth (file-level use on walletRouter)":4,"requirePermission:procurement:pay":1,"requirePermission:procurement:review":1,"requireAuth (file-level use on procurementRouter)":2,"requirePermission:bookings:assign":1,"requireAuth (file-level use on bookingsRouter)":4,"requireAuth (file-level use on servicesRouter)":1,"requirePermission:services:manage":1,"requirePermission:providers:manage":1,"requireAuth (file-level use on weatherRouter)":1}
 
 | module | method | path | auth |
 |---|---|---|---|
@@ -64,12 +64,12 @@ Total: 92 routes. Summary: {"requirePermission:admin:metrics":3,"requirePermissi
 | marketplace | GET | /:id | requireAuth (file-level use on ordersRouter) |
 | marketplace | DELETE | /:id | requireAuth (file-level use on ordersRouter) |
 | marketplace | POST | /checkout | requireAuth (file-level use on ordersRouter) |
-| marketplace | POST | /items | requireAuth (file-level use on cartRouter) |
 | marketplace | GET | / | requireAuth (file-level use on productsRouter) |
-| marketplace | POST | / | requirePermission:products:manage |
-| marketplace | GET | / | requireAuth (file-level use on cartRouter) |
 | marketplace | GET | / | requireAuth (file-level use on ordersRouter) |
 | marketplace | DELETE | /items/:productId | requireAuth (file-level use on cartRouter) |
+| marketplace | POST | /items | requireAuth (file-level use on cartRouter) |
+| marketplace | POST | / | requirePermission:products:manage |
+| marketplace | GET | / | requireAuth (file-level use on cartRouter) |
 | notifications | GET | / | requireAuth (file-level use on notificationsRouter) |
 | notifications | GET | /preferences | requireAuth (file-level use on notificationsRouter) |
 | notifications | PATCH | /preferences | requireAuth (file-level use on notificationsRouter) |
@@ -77,6 +77,7 @@ Total: 92 routes. Summary: {"requirePermission:admin:metrics":3,"requirePermissi
 | ops | GET | /reconcile-wallet | PUBLIC |
 | ops | GET | /retention | PUBLIC |
 | organizations | GET | /:id/farms | requirePermission:farm:read:org |
+| organizations | POST | /:id/leave | requireAuth (file-level use on organizationsRouter) |
 | organizations | DELETE | /:id/members/:userId | requirePermission:org:manage |
 | organizations | POST | /:id/members | requirePermission:org:manage |
 | organizations | GET | /:id | requirePermission:org:read |
