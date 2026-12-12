@@ -552,19 +552,29 @@ paymentsRouter.post(
         // Atomic claim: only one refund can transition SUCCEEDED -> REFUNDED.
         // Live mode stores the operator-supplied gateway reference verbatim;
         // sandbox generates its own RFND- ref (unchanged).
-        const claimed = await tx.payment.updateMany({
-          where: { id: payment.id, status: "SUCCEEDED" },
-          data: { status: "REFUNDED", refundedAt: new Date(), refundRef: liveRefundRef ?? refNo("RFND") },
-        });
+        // PAY-12: a CAPTURED_UNAPPLIED row (money verified against a voided
+        // intent) is refundable too; the claim repeats the status it was read
+        // with, so a concurrent change still loses.
+        const refundable = payment.status === "SUCCEEDED" || payment.status === "CAPTURED_UNAPPLIED";
+        const claimed = refundable
+          ? await tx.payment.updateMany({
+              where: { id: payment.id, status: payment.status },
+              data: { status: "REFUNDED", refundedAt: new Date(), refundRef: liveRefundRef ?? refNo("RFND") },
+            })
+          : { count: 0 };
         if (claimed.count !== 1) throw conflict(`Payment already ${payment.status}`);
 
-        if (payment.purposeType === "ORDER") {
-          await tx.order.updateMany({
-            where: { id: payment.purposeId, paymentStatus: "PAID" },
-            data: { status: "REFUNDED", paymentStatus: "REFUNDED" },
-          });
-        } else {
-          await refundBooking(tx, payment.purposeId, reason);
+        // A captured-unapplied payment never paid its order or booking, so
+        // their state is left as it is.
+        if (payment.status === "SUCCEEDED") {
+          if (payment.purposeType === "ORDER") {
+            await tx.order.updateMany({
+              where: { id: payment.purposeId, paymentStatus: "PAID" },
+              data: { status: "REFUNDED", paymentStatus: "REFUNDED" },
+            });
+          } else {
+            await refundBooking(tx, payment.purposeId, reason);
+          }
         }
 
         // Compensating ledger entry. Balance may go negative on deliberate

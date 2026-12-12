@@ -13,7 +13,7 @@ import { env, primaryWebOrigin } from "../../config/env.js";
 import { createRedisStore } from "../../lib/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 import type { OrderValidation } from "../../providers/payment/types.js";
-import { sslcommerzSignature, applyPaymentSideEffects, reconcileLiveVerdict, reportNotPayable } from "./settlement.js";
+import { sslcommerzSignature, applyPaymentSideEffects, reconcileLiveVerdict, reportNotPayable, recordCapturedAfterVoid } from "./settlement.js";
 import { claimPendingPayment } from "./meta.js";
 import { paymentMetaOf } from "../../lib/pendingIntents.js";
 import { getPaymentProvider } from "../../providers/payment/index.js";
@@ -200,6 +200,9 @@ paymentWebhookRouter.post(
         entityId: payment.id,
         meta: { tranId, valId, paymentStatus: payment.status, amountPaisa: payment.amountPaisa },
       });
+      // PAY-12: a voided intent the gateway verified as paid is represented
+      // (and refundable) rather than left FAILED; the first delivery marks it.
+      await recordCapturedAfterVoid(payment, valId);
       return ok(res, { received: true, processed: false, reason: "not_claimable" });
     }
 

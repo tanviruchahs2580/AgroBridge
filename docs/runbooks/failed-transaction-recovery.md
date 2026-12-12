@@ -74,11 +74,20 @@ The script compares, per wallet, `SUM(ledger CREDIT − DEBIT)` against `balance
 
 ## Step 4 — Refunds (sandbox / platform-initiated)
 
-`POST /payments/:id/refund` (`payments:refund`) exists for ORDER payments under the **sandbox**
-provider: it moves the payment `SUCCEEDED → REFUNDED` atomically and records a platform-wallet
-debit. For live-gateway payments the endpoint refuses — the real refund must be issued in the
-gateway dashboard (marking a payment REFUNDED while the buyer's money sits with the gateway would
-be a lie). Membership purchases are non-refundable while active.
+`POST /payments/:id/refund` (`payments:refund`, separation of duties enforced) records a refund
+for ORDER and BOOKING payments and writes a platform-wallet debit:
+
+- **Sandbox provider:** the endpoint moves the payment to `REFUNDED` itself.
+- **Live gateway:** issue the refund in the gateway dashboard first, then record it here with the
+  gateway's refund reference as `gatewayRef`; without it the endpoint refuses (marking a payment
+  REFUNDED while the buyer's money sits with the gateway would be a lie).
+
+Refundable states are `SUCCEEDED` and `CAPTURED_UNAPPLIED` (PAY-12). A `CAPTURED_UNAPPLIED`
+payment is money the gateway verified against an intent that had already been voided (superseded
+by a newer intent, or its order/booking closed while the buyer was paying). The webhook marks it,
+writes a `PAYMENT_NOT_CLAIMABLE` audit row per delivery and sends the buyer one refund-due
+notice. Refund it like any other payment; its order or booking is not touched, because this
+payment never paid it. Membership purchases are non-refundable while active.
 
 ## Step 5 — Schema gap or unrecoverable state
 
