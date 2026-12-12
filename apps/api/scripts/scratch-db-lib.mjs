@@ -19,3 +19,22 @@ export function scratchAdminUrl(scratchUrl) {
   url.pathname = "/postgres";
   return url.toString();
 }
+
+const LOCAL_HOSTS = "localhost|127\\.0\\.0\\.1|::1|\\[::1\\]|0\\.0\\.0\\.0";
+
+/**
+ * True when `url` names a host a destructive or seeding script may write to:
+ * a local host, or one named on `allowSpec` (comma-separated regexes, each
+ * matched against the whole hostname). An empty or missing allow-list means
+ * local hosts only. Shared by the restore drill (which drops its target) and
+ * provision-postgres.mjs (which seeds demo admins into it), PLT-5.
+ */
+export function isDisposableHost(url, allowSpec) {
+  const host = new URL(url).hostname;
+  const spec = allowSpec && allowSpec.trim() ? allowSpec : LOCAL_HOSTS;
+  return spec
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .some((p) => new RegExp(`^(?:${p})$`, "i").test(host));
+}

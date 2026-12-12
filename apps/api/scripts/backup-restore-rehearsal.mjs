@@ -30,7 +30,7 @@
 import { execSync } from "node:child_process";
 import { writeFileSync, readFileSync, unlinkSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
-import { databaseNameOf, scratchAdminUrl } from "./scratch-db-lib.mjs";
+import { databaseNameOf, scratchAdminUrl, isDisposableHost } from "./scratch-db-lib.mjs";
 
 const srcUrl = process.env.DATABASE_URL;
 const scratchUrl = process.env.SCRATCH_URL;
@@ -43,10 +43,6 @@ if (!srcUrl?.startsWith("postgresql") || !scratchUrl?.startsWith("postgresql")) 
 function hostOf(url) {
   return new URL(url).hostname;
 }
-const allow = (process.env.SCRATCH_HOST_ALLOW ?? "localhost|127\\.0\\.0\\.1|::1|0\\.0\\.0\\.0")
-  .split(",")
-  .filter(Boolean)
-  .map((p) => new RegExp(`^${p.trim()}$`, "i"));
 const deny = (process.env.SCRATCH_HOST_DENY ?? "")
   .split(",")
   .filter(Boolean)
@@ -60,7 +56,7 @@ if (deny.some((r) => r.test(scratchHost))) {
   console.error(`REFUSED: scratch host "${scratchHost}" matches SCRATCH_HOST_DENY — choose a disposable target (docs/runbooks/restore-drill.md).`);
   process.exit(1);
 }
-if (!allow.some((r) => r.test(scratchHost))) {
+if (!isDisposableHost(scratchUrl, process.env.SCRATCH_HOST_ALLOW)) {
   console.error(
     `REFUSED: scratch host "${scratchHost}" is not on SCRATCH_HOST_ALLOW (default: localhost only). ` +
     "A non-disposable target must never be dropped by a rehearsal — for a remote disposable branch " +
