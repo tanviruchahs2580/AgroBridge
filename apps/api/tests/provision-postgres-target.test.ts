@@ -19,7 +19,7 @@ describe("disposable-host rule", () => {
   });
 
   it("refuses a remote host unless it is named on the allow-list", () => {
-    const url = "postgresql://u:p@ep-cool-name.ap-southeast-1.aws.neon.tech/agrobridge?sslmode=require";
+    const url = "postgresql://u:dummy@ep-cool-name.ap-southeast-1.aws.neon.tech/agrobridge?sslmode=require";
     expect(isDisposableHost(url)).toBe(false);
     expect(isDisposableHost(url, "ep-cool-name\\.ap-southeast-1\\.aws\\.neon\\.tech")).toBe(true);
     expect(isDisposableHost("postgresql://u@db:5432/x", "db")).toBe(true);

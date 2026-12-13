@@ -15,7 +15,7 @@ import { scratchAdminUrl, databaseNameOf } from "../scripts/scratch-db-lib.mjs";
  */
 describe("restore drill — destructive statements target the vetted scratch server", () => {
   it("the maintenance url keeps the scratch host, port, credentials and query", () => {
-    const admin = new URL(scratchAdminUrl("postgresql://drill:pw@localhost:5433/agrobridge?sslmode=disable"));
+    const admin = new URL(scratchAdminUrl("postgresql://drill:dummy@localhost:5433/agrobridge?sslmode=disable"));
     expect([admin.hostname, admin.port, admin.username, admin.pathname, admin.search]).toEqual(["localhost", "5433", "drill", "/postgres", "?sslmode=disable"]);
   });
 
