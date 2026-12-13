@@ -45,7 +45,7 @@ claimed atomically, and a second call cannot apply the side effects twice.
    (`PAYMENT_PROVIDER=sandbox`) a payment is completed via `POST /payments/:id/confirm`; in live
    mode, do not simulate — ask the gateway dashboard, and if the buyer's money moved without webhook
    settlement, capture the gateway reference in the incident log and treat it as a provider dispute.
-3. Webhook signature failures (`sslcommerzSignature`, `apps/api/src/modules/payments/routes.ts`)
+3. Webhook signature failures (`sslcommerzSignature`, `apps/api/src/modules/payments/settlement.ts`)
    reject at the edge. If the `SSLCOMMERZ_*` credentials were rotated wrongly, fix the credential
    (secret-rotation.md) and re-run the status probe for the affected window.
 

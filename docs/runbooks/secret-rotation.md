@@ -80,7 +80,7 @@ rollback re-opens whatever caused the rotation. Prefer accepting the logout wave
 Rotate in the provider dashboard, then update the env var and redeploy as in Rotation 1.
 
 - `SSLCOMMERZ_STORE_PASSWORD` is part of the **signature** (`sslcommerzSignature` in
-  `apps/api/src/modules/payments/routes.ts`); a wrong value makes every webhook verification
+  `apps/api/src/modules/payments/settlement.ts`); a wrong value makes every webhook verification
   fail closed (rejected), which is the safe direction — reconcile pending payments afterwards
   via the failed-transaction-recovery runbook.
 - `OPENAI_API_KEY` / `OPENWEATHER_API_KEY` failures degrade to the offline engine / mock
