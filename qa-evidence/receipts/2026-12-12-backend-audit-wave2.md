@@ -11,12 +11,12 @@ numbers describe `185c87d`, not this run.
 - Database engines: SQLite (the default test profile) and **PostgreSQL 16** (Ubuntu package, port
   5433). CI and production use **PostgreSQL 17**; the PostgreSQL numbers below come from 16 and are
   not directly transferable. CI's PostgreSQL 17 job is the run that counts.
-- Range: `185c87d` → `e114817` (54 commits; the code is the same at the docs commit that adds this
+- Range: `185c87d` → `cd11be8` (54 commits; the code is the same at the docs commit that adds this
   receipt).
 
 ## Results
 
-| Gate | Command | Wave 1 `185c87d` | Now `e114817` |
+| Gate | Command | Wave 1 `185c87d` | Now `cd11be8` |
 |---|---|---|---|
 | Typecheck (src and tests, PLT-10) | `npm run typecheck` | exit 0 | exit 0 |
 | API suite, SQLite, with coverage | `npx vitest run --coverage` (in `apps/api`) | 159 files, 915 passed, 2 skipped, 1 todo | **189 files, 1049 passed, 2 skipped, 1 todo** (exit 0, 151 s) |
@@ -36,7 +36,7 @@ numbers describe `185c87d`, not this run.
 | Route matrix / OpenAPI | `node apps/api/scripts/route-matrix.mjs --check`; `node apps/api/scripts/generate-openapi.mjs --check` | 92 routes | up to date, **93** routes / operations |
 | ERD | `node apps/api/scripts/gen-erd.mjs --check` | 33 models | up to date, 33 models |
 | Alert rules | `promtool check rules` and `promtool test rules` on `monitoring/alert_rules*.yml` (Prometheus 3.15.0) | — | 11 rules; unit tests SUCCESS |
-| commitlint | `npx commitlint --from fe8ba7e --to HEAD` | exit 0 | **exit 1**: four headers over 100 characters (deviation 3) |
+| commitlint | `npx commitlint --from fe8ba7e --to HEAD` | exit 0 | exit 0 after the reword (deviation 3); one warning, `footer-leading-blank`, on a wave-1 commit |
 
 Not run here: web e2e (Playwright), the Android APK, gitleaks, `npm audit`, Trivy, CodeQL, ZAP,
 compose smoke, the Docker image build and deploy verification. These are CI jobs; their run IDs are
@@ -44,9 +44,9 @@ the evidence for them.
 
 ## Deviations and re-runs
 
-1. **Compose, Dockerfile and workflow changes were not executed.** PLT-8/PLT-9 (`815d810`) changed
+1. **Compose, Dockerfile and workflow changes were not executed.** PLT-8/PLT-9 (`0120626`) changed
    `ci.yml`, `dast.yml` and `docker-compose.yml`; they were checked only by parsing the YAML.
-   PLT-11 (`200a0b9`) changed the runtime stage of `docker/api.Dockerfile`; the
+   PLT-11 (`6c991ba`) changed the runtime stage of `docker/api.Dockerfile`; the
    `npm ci --omit=dev --ignore-scripts --workspace apps/api` step was simulated in a scratch
    directory (157 packages, 219 MB; no `react`, `vite` or `@capacitor/core`; `express`, `zod`,
    `@prisma/client`, `jsonwebtoken` present), but no image was built. The CI compose-smoke, ZAP and
@@ -59,10 +59,14 @@ the evidence for them.
    is a third run on a freshly dropped and re-provisioned database, with nothing else running. `npx
    prisma generate` then restored the SQLite client before the SQLite run. **Lesson: never run the
    two suites concurrently in one checkout.**
-3. **commitlint fails on four pushed commits.** The headers of `76b6d01` (101), `44bb4a0` (113),
-   `d36f3ca` (104) and `4cd8015` (103) exceed the 100-character limit, so CI's `quality-gates`
-   commitlint step would fail on a pull request over this range. Rewording them needs a history
-   rewrite and a force-push, which AGENTS.md §11 puts behind owner approval; the attempt in this
-   session was not approved, so nothing was rewritten. A squash merge replaces the headers.
+3. **commitlint failed on four pushed commits, then was fixed.** The headers of `76b6d01` (101),
+   `44bb4a0` (113), `d36f3ca` (104) and `4cd8015` (103), as they were first pushed, exceeded the
+   100-character limit, so CI's `quality-gates` commitlint step would have failed on a pull request.
+   A first rewrite attempt was not approved and nothing changed. On 2026-12-13 the owner approved:
+   the four headers were reworded, the commits rebuilt with `git commit-tree` (trees byte-identical,
+   authors and dates kept), and the branch force-pushed with lease against the previous head
+   `4f1b7d6`. Every hash from the first reworded commit on changed (now `7639537` … `648893d`), and
+   the hashes in this receipt, the index and the audit report were updated. After the rewrite,
+   `npx commitlint --from fe8ba7e --to HEAD` exits 0.
 4. **DOM-15's race test was run three times on PostgreSQL** before and after the fix (red 2 of 3
    before, green 3 of 3 after); a single run is not proof for a race.

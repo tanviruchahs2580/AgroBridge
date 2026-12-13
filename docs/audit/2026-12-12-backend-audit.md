@@ -4,7 +4,7 @@
 |---|---|
 | Scope | `apps/api` end to end (HTTP surface, auth, money path, domain authorisation, AI/disease/storage, data layer, scripts, CI/deploy), plus the web code paths the fixes touch |
 | Baseline | `fe8ba7e` (main at audit start) |
-| Branch | `claude/sweet-bardeen-8pfvgl`; every fix commit test-first. Wave 1 `fe8ba7e` → `185c87d`; waves 2–3 → `e114817` |
+| Branch | `claude/sweet-bardeen-8pfvgl`; every fix commit test-first. Wave 1 `fe8ba7e` → `185c87d`; waves 2–3 → `cd11be8` |
 | Method | Full gate baseline; five parallel read-only audits (auth, money, domain, AI/storage, platform); lead re-verification at file:line before any fix; red-then-green tests for every fix |
 | Verdict | Sound core with **real money-path and auth defects**, now fixed where the fix is code: 75 finding IDs addressed across three waves (68 in full, 7 in part). The three High items still open (PAY-10, PLT-1, DOM-1) are **owner or deploy decisions**, not code the auditor should make alone |
 
@@ -111,46 +111,46 @@ Same rule: test first, seen red, then green. **RED** means the new or changed te
 | PLT-5 | Med | `provision-postgres.mjs` would seed demo admins into any database | Non-local target refused unless named | `28e9bb9` | `provision-postgres-target.test.ts` |
 | PAY-11 | Med | SSLCommerz in sandbox mode never opened a session | Branch on provider, not mode | `78b4da8` | `payments-gateway-session.test.ts` |
 | DOM-7 | Med | Unbounded weather cache | Bounded; expired first, then LRU | `fa8aa83` | `weather-cache-bound.test.ts` |
-| AI-11 / AI-12 | Low | Prune ignored `UPLOAD_BASE_DIR`; local storage accepted keys escaping its base | Containment check; prune reads the configured base | `76b6d01` | `storage-local-containment.test.ts`, `prune-uploads-base-dir.test.ts` |
-| PAY-20 | Low | Order totals past int32 overflowed into a 500 | Refused at the single-payment cap | `eb5a1b2` | `checkout-total-cap.test.ts` |
-| PAY-23 | Low | A withdrawn product reported "insufficient stock" | "unavailable" | `09b6454` | `checkout-inactive-product.test.ts` |
-| DOM-19 | Low | OpenWeather daily humidity/wind came from the first 3-hour slot | Mean humidity, peak wind | `4655d83` | `weather-adapter-fixtures.test.ts` |
-| AI-10 | Low | An agronomist review was notified as AI/INFO | Typed as a human review, never an AI diagnosis | `faee22c` | `journey-weather-ai-disease.test.ts` |
-| PAY-14 | Med | `PAYMENT_NOT_PAYABLE` still told the payer "payment successful" | Distinct notification, metric and alert; audit in the transaction | `43592db` | `payment-not-payable-signal.test.ts` |
-| AI-2 | Med | Every failure kept its full budget reservation | Provider HTTP refusals (unbilled) release it; timeouts and refused 200s keep it | `28e5e65` | `ai-budget-release-unbilled.test.ts` |
-| AI-1 / AI-6 | Med | JPEG trailers, IPTC, COM and MPF survived stripping; WebP RIFF size and VP8X flags were stale | Stripped; RIFF/VP8X rewritten | `56d8999`, `a8f8ea5` | `image-metadata-trailers.test.ts` |
-| AUTH-20 (part) | Info | Session-cookie comments claimed base64url tokens and Secure everywhere | Comments match the code | `46247e5` | review |
-| AUTH-9 | Low | A cookie-only logout answered 401 | Revokes the session with the CSRF pair | `ea5bfe3` | `auth-cookie-session.test.ts` |
-| AUTH-17 | Low | Data export omitted withdrawals, sessions, cart, AI usage, analytics; deletion kept `totpSecret` | Export complete; deletion clears TOTP | `07acaac` | `auth-export.test.ts`, `auth-deletion-completion.test.ts` |
-| DOM-6 / DOM-8 / DOM-9 | Med | Unbounded analytics props, admin `groupBy`, org lists | Bounds and caps | `828f306`, `3ef2b26` | `unbounded-reads.test.ts`, `org-list-caps.test.ts` |
-| PAY-18 | Low | A body `clientRequestId` on a payment intent was stripped, so retries superseded | Replays | `955fb6f` | `idempotency-key.test.ts` |
-| PAY-22 | Low | Float arithmetic on procurement and per-bigha prices | Exact integer paisa | `817ff6e` | `procurement-exact-money.test.ts` |
-| PAY-26 | Low | `findFirst` on a non-unique provider `userId` | Scoped to all of the account's provider rows | `981d447` | `booking-and-procurement-scope.test.ts` |
-| PAY-13 | Med | Booking transitions left live intents; an intent did not re-claim its purpose in the transaction | Every transition voids; re-claim inside the tx | `44bb4a0` | `order-cancel-payment-race.test.ts` |
-| PAY-12 | Med | Money captured on a voided intent was unrepresentable | `CAPTURED_UNAPPLIED`, refundable; envelopes carry status | `d36f3ca`, `9c7ee69` | `payments-integrity.test.ts`, `payments-webhook-not-claimable.test.ts` |
-| AUTH-2 | Med | Reset codes reissued per ip+phone reset the cap | Per-account hourly cap whatever the address | `5d3a3d8` | `password-reset.test.ts` |
-| DOM-16 (part) | Low | Last org ADMIN removable; non-members could probe org ids (403 vs 404) | 409; uniform 404. Consent to being added stays a product decision | `39e2e1b` | `org-membership-guards.test.ts` |
-| DOM-3 | Med | Farm ↔ org link irreversible; members could not leave | Unlink and leave, audited; removal unlinks the member's farms. No web UI yet | `befea73` | `org-unlink-and-leave.test.ts` |
-| AUTH-6 (part) | Med | Claim and successor issue not one transaction; a racing tab revoked every session | One transaction; a replay within 30 s answers 401 without revoking the family. Full token families need a schema change | `4cd8015` | `auth-session-integrity.test.ts` |
-| AI-5 | Med | No per-account share of the monthly AI budget | Per-account share | `8aeb8ff` | `ai-user-budget-share.test.ts` |
-| DOM-15 | Low | Plot area check and write raced; stages could move backwards; a farm could shrink below its plots | Locked transaction; forward-only stages; shrink refused | `bb26135` | `farm-area-and-stage-rules.test.ts` (PG: red 2/3 runs before, green 3/3 after) |
-| DOM-14 | Low | Farm events and farm lists disagreed with the capability table | Both follow `assertFarmAccess` / membership | `4367a2b` | `farm-capability-consistency.test.ts` |
-| AUTH-13 | Low | One Redis connection per limiter | One per URL | `e437081` | `rate-limit-redis.test.ts` |
-| DOM-13 | Low | Capped lists with no way past the cap | Keyset cursor in `X-Next-Cursor` (plots, farm events, notifications) | `070a127` | `cursor-paging.test.ts` |
-| AUTH-5 | Med | TOTP enrol needed only an access token; factor changes kept other sessions | Enrol needs SMS step-up; activate/disable revoke other sessions. Web updated | `8caa3c7` | `totp-enrol-step-up.test.ts`, `Settings.test.tsx` |
-| AUTH-4 | Med | A TOTP code was accepted twice within its window | `totpLastStep` claimed with a conditional update (schema + both chains) | `d62a1fe` | `totp-replay.test.ts` |
-| PLT-12 | Low | No idempotency on bookings and crop offers | `clientRequestId` + `@@unique([userId, clientRequestId])`; replay 200 without a second notification. Web sends a per-attempt key | `eac116e` | `booking-procurement-idempotency.test.ts`, `Services.test.tsx` |
-| PLT-7 | Low | Retention scanned unindexed columns in one unbounded delete; wallet reconciliation was N+1 | Indexes; batched deletes; three grouped queries | `f720394` | `retention-batching.test.ts` |
-| DOM-5 | Med | MARK_PAID overwrote the approver; money audit purged at 180 days | `paidBy`/`paidAt`; audit written in the tx; money-path audit exempt from retention | `693b617` | `withdrawal-approver-record.test.ts` |
-| PLT-13 | Low | `deploy-migrations.mjs` treated any probe error as "nothing recorded" | Only `42P01` on `_prisma_migrations` counts; everything else aborts with exit 1 | `61616b5` | `deploy-migrations-errors.test.ts`; run against PG 16 |
-| PLT-8 / PLT-9 | Low | CI attested on PRs with an unused `packages: write`; compose smoke and ZAP ran against an unmigrated DB | Attest on `main` pushes only; a `migrate` compose service gates `api`; smoke asserts `/ready` reports the newest migration | `815d810` | YAML parse only — **not run under Docker** |
-| AUTH-18 | Low | TOTP secrets stored in plaintext | AES-256-GCM sealing when `TOTP_ENCRYPTION_KEY` is set; legacy rows re-sealed on next accepted code. Production warns, does not fail, without the key | `6c78726` | `totp-secret-at-rest.test.ts` |
-| AUTH-12 / PLT-3 (part) | Med | An unset `NODE_ENV` waived limiters and exposed raw errors | Both waivers need `NODE_ENV=development` set explicitly. Secure cookies and production boot guards still key on `production`, which Vercel, the image and both compose files set | `7936c61` | `node-env-explicit-waivers.test.ts` |
-| PLT-11 | Low | `dotenv` (a devDependency) imported at runtime; runtime image installed the web tree | `process.loadEnvFile()`; image installs the API workspace only (172 → 157 packages, 285 → 219 MB) | `200a0b9` | install simulated; image not built (no Docker) |
-| PAY-27 (part) | Low | `refNo()` stamped the server's local date; on a UTC host a Dhaka order before 06:00 carried the previous day | Asia/Dhaka calendar day, explicitly | `e114817` | `ref-no-and-shim-headers.test.ts` |
-| PLT-14 (part) | Info | Two `lib/` shim headers cited a `../../` path that does not exist | Headers fixed; a test pins each header to its export target | `e114817` | same |
-| AI-14 | Info | DEF-09 comment promised a sandbox fallback the caller never had; the SEC-11 citations and the `local.ts` MIME comment were already accurate on re-check | Comment states the real 502 mapping | `e114817` | review |
-| PLT-15 | Info | AGENTS.md listed Lighthouse CI and version 1.4.1; `deployment.md` said Node 22+ / npm 10+ | Corrected (`185c87d`, `e114817`) | `185c87d`, `e114817` | `claims-check`, review |
+| AI-11 / AI-12 | Low | Prune ignored `UPLOAD_BASE_DIR`; local storage accepted keys escaping its base | Containment check; prune reads the configured base | `7639537` | `storage-local-containment.test.ts`, `prune-uploads-base-dir.test.ts` |
+| PAY-20 | Low | Order totals past int32 overflowed into a 500 | Refused at the single-payment cap | `a0f583a` | `checkout-total-cap.test.ts` |
+| PAY-23 | Low | A withdrawn product reported "insufficient stock" | "unavailable" | `cce46c9` | `checkout-inactive-product.test.ts` |
+| DOM-19 | Low | OpenWeather daily humidity/wind came from the first 3-hour slot | Mean humidity, peak wind | `fcd5414` | `weather-adapter-fixtures.test.ts` |
+| AI-10 | Low | An agronomist review was notified as AI/INFO | Typed as a human review, never an AI diagnosis | `3edf728` | `journey-weather-ai-disease.test.ts` |
+| PAY-14 | Med | `PAYMENT_NOT_PAYABLE` still told the payer "payment successful" | Distinct notification, metric and alert; audit in the transaction | `2d2b31f` | `payment-not-payable-signal.test.ts` |
+| AI-2 | Med | Every failure kept its full budget reservation | Provider HTTP refusals (unbilled) release it; timeouts and refused 200s keep it | `d28257f` | `ai-budget-release-unbilled.test.ts` |
+| AI-1 / AI-6 | Med | JPEG trailers, IPTC, COM and MPF survived stripping; WebP RIFF size and VP8X flags were stale | Stripped; RIFF/VP8X rewritten | `0375a69`, `86f542a` | `image-metadata-trailers.test.ts` |
+| AUTH-20 (part) | Info | Session-cookie comments claimed base64url tokens and Secure everywhere | Comments match the code | `5e154a6` | review |
+| AUTH-9 | Low | A cookie-only logout answered 401 | Revokes the session with the CSRF pair | `f3b7a3a` | `auth-cookie-session.test.ts` |
+| AUTH-17 | Low | Data export omitted withdrawals, sessions, cart, AI usage, analytics; deletion kept `totpSecret` | Export complete; deletion clears TOTP | `b0fada8` | `auth-export.test.ts`, `auth-deletion-completion.test.ts` |
+| DOM-6 / DOM-8 / DOM-9 | Med | Unbounded analytics props, admin `groupBy`, org lists | Bounds and caps | `33c32db`, `0e1aaa7` | `unbounded-reads.test.ts`, `org-list-caps.test.ts` |
+| PAY-18 | Low | A body `clientRequestId` on a payment intent was stripped, so retries superseded | Replays | `e8e8311` | `idempotency-key.test.ts` |
+| PAY-22 | Low | Float arithmetic on procurement and per-bigha prices | Exact integer paisa | `f610a08` | `procurement-exact-money.test.ts` |
+| PAY-26 | Low | `findFirst` on a non-unique provider `userId` | Scoped to all of the account's provider rows | `7141abd` | `booking-and-procurement-scope.test.ts` |
+| PAY-13 | Med | Booking transitions left live intents; an intent did not re-claim its purpose in the transaction | Every transition voids; re-claim inside the tx | `7c1ce9b` | `order-cancel-payment-race.test.ts` |
+| PAY-12 | Med | Money captured on a voided intent was unrepresentable | `CAPTURED_UNAPPLIED`, refundable; envelopes carry status | `a0694e5`, `96a57ce` | `payments-integrity.test.ts`, `payments-webhook-not-claimable.test.ts` |
+| AUTH-2 | Med | Reset codes reissued per ip+phone reset the cap | Per-account hourly cap whatever the address | `417f5b6` | `password-reset.test.ts` |
+| DOM-16 (part) | Low | Last org ADMIN removable; non-members could probe org ids (403 vs 404) | 409; uniform 404. Consent to being added stays a product decision | `d7864c8` | `org-membership-guards.test.ts` |
+| DOM-3 | Med | Farm ↔ org link irreversible; members could not leave | Unlink and leave, audited; removal unlinks the member's farms. No web UI yet | `0e3384c` | `org-unlink-and-leave.test.ts` |
+| AUTH-6 (part) | Med | Claim and successor issue not one transaction; a racing tab revoked every session | One transaction; a replay within 30 s answers 401 without revoking the family. Full token families need a schema change | `44adf24` | `auth-session-integrity.test.ts` |
+| AI-5 | Med | No per-account share of the monthly AI budget | Per-account share | `0fccd9b` | `ai-user-budget-share.test.ts` |
+| DOM-15 | Low | Plot area check and write raced; stages could move backwards; a farm could shrink below its plots | Locked transaction; forward-only stages; shrink refused | `b65b282` | `farm-area-and-stage-rules.test.ts` (PG: red 2/3 runs before, green 3/3 after) |
+| DOM-14 | Low | Farm events and farm lists disagreed with the capability table | Both follow `assertFarmAccess` / membership | `f3f245c` | `farm-capability-consistency.test.ts` |
+| AUTH-13 | Low | One Redis connection per limiter | One per URL | `61c3b2b` | `rate-limit-redis.test.ts` |
+| DOM-13 | Low | Capped lists with no way past the cap | Keyset cursor in `X-Next-Cursor` (plots, farm events, notifications) | `588603c` | `cursor-paging.test.ts` |
+| AUTH-5 | Med | TOTP enrol needed only an access token; factor changes kept other sessions | Enrol needs SMS step-up; activate/disable revoke other sessions. Web updated | `a87eb5d` | `totp-enrol-step-up.test.ts`, `Settings.test.tsx` |
+| AUTH-4 | Med | A TOTP code was accepted twice within its window | `totpLastStep` claimed with a conditional update (schema + both chains) | `6aba0d5` | `totp-replay.test.ts` |
+| PLT-12 | Low | No idempotency on bookings and crop offers | `clientRequestId` + `@@unique([userId, clientRequestId])`; replay 200 without a second notification. Web sends a per-attempt key | `060e6a0` | `booking-procurement-idempotency.test.ts`, `Services.test.tsx` |
+| PLT-7 | Low | Retention scanned unindexed columns in one unbounded delete; wallet reconciliation was N+1 | Indexes; batched deletes; three grouped queries | `a169da3` | `retention-batching.test.ts` |
+| DOM-5 | Med | MARK_PAID overwrote the approver; money audit purged at 180 days | `paidBy`/`paidAt`; audit written in the tx; money-path audit exempt from retention | `6ed4f46` | `withdrawal-approver-record.test.ts` |
+| PLT-13 | Low | `deploy-migrations.mjs` treated any probe error as "nothing recorded" | Only `42P01` on `_prisma_migrations` counts; everything else aborts with exit 1 | `1be5aa6` | `deploy-migrations-errors.test.ts`; run against PG 16 |
+| PLT-8 / PLT-9 | Low | CI attested on PRs with an unused `packages: write`; compose smoke and ZAP ran against an unmigrated DB | Attest on `main` pushes only; a `migrate` compose service gates `api`; smoke asserts `/ready` reports the newest migration | `0120626` | YAML parse only — **not run under Docker** |
+| AUTH-18 | Low | TOTP secrets stored in plaintext | AES-256-GCM sealing when `TOTP_ENCRYPTION_KEY` is set; legacy rows re-sealed on next accepted code. Production warns, does not fail, without the key | `c503d7c` | `totp-secret-at-rest.test.ts` |
+| AUTH-12 / PLT-3 (part) | Med | An unset `NODE_ENV` waived limiters and exposed raw errors | Both waivers need `NODE_ENV=development` set explicitly. Secure cookies and production boot guards still key on `production`, which Vercel, the image and both compose files set | `e639886` | `node-env-explicit-waivers.test.ts` |
+| PLT-11 | Low | `dotenv` (a devDependency) imported at runtime; runtime image installed the web tree | `process.loadEnvFile()`; image installs the API workspace only (172 → 157 packages, 285 → 219 MB) | `6c991ba` | install simulated; image not built (no Docker) |
+| PAY-27 (part) | Low | `refNo()` stamped the server's local date; on a UTC host a Dhaka order before 06:00 carried the previous day | Asia/Dhaka calendar day, explicitly | `cd11be8` | `ref-no-and-shim-headers.test.ts` |
+| PLT-14 (part) | Info | Two `lib/` shim headers cited a `../../` path that does not exist | Headers fixed; a test pins each header to its export target | `cd11be8` | same |
+| AI-14 | Info | DEF-09 comment promised a sandbox fallback the caller never had; the SEC-11 citations and the `local.ts` MIME comment were already accurate on re-check | Comment states the real 502 mapping | `cd11be8` | review |
+| PLT-15 | Info | AGENTS.md listed Lighthouse CI and version 1.4.1; `deployment.md` said Node 22+ / npm 10+ | Corrected (`185c87d`, `cd11be8`) | `185c87d`, `cd11be8` | `claims-check`, review |
 
 ---
 
@@ -186,7 +186,7 @@ Ordered by severity, then by how cheaply the fix lands. **Owner** names who has 
 - **Domain:** DOM-16 (rest: adding a user to an org without their consent), web UI for DOM-3's unlink/leave endpoints.
 - **Structure:** remaining service extractions (§6.2): every `routes.ts` with a non-zero ratchet budget.
 - **Info / slop still open:** PAY-27 (rest: `PENDING` orders accepted as payable though checkout creates `CONFIRMED`; dead sandbox-provider methods; harmless, kept to avoid churn on the money path). PLT-14 (rest: the `lib/*` shims themselves, 159 importers, and the duplicate route-matrix and ERD generators; retiring them is a mechanical PR). LEAD-8: Vercel's default 4.5 MB request-body limit sits under the API's documented 8 MB image limit; either raise it on Vercel (beta, §11) or lower the documented limit.
-- **Process:** four branch commit headers exceed commitlint's 100-character limit (`76b6d01`, `44bb4a0`, `d36f3ca`, `4cd8015`). The fix is a history rewrite with a force-push, which needs owner approval (§11); a squash merge replaces them.
+- **Process (resolved 2026-12-13):** four branch commit headers exceeded commitlint's 100-character limit. With the owner's approval they were reworded and the branch force-pushed with lease; the trees are byte-identical, every hash from `7639537` on changed, and the hashes cited here were updated.
 
 ---
 
