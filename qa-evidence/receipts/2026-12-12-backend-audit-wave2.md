@@ -70,3 +70,21 @@ the evidence for them.
    `npx commitlint --from fe8ba7e --to HEAD` exits 0.
 4. **DOM-15's race test was run three times on PostgreSQL** before and after the fix (red 2 of 3
    before, green 3 of 3 after); a single run is not proof for a race.
+5. **CI on pull request #133 found three problems; each was fixed on the branch.** CI was the first
+   real run for PostgreSQL 17, Docker, e2e, Android, gitleaks, `npm audit`, Trivy and CodeQL.
+   - The dependency audit failed on `react-router` advisories that `main` also had. The owner
+     merged #126 (`8839b31`) and `main` was merged into the branch; `npm audit --omit=dev` then
+     reported 0.
+   - The heuristic secret scan flagged fixture database URLs in two tests (`pw`, `p`); `4e857d4`
+     changed them to `dummy`.
+   - Trivy found 7 HIGH CVEs in Alpine `busybox` and OpenSSL: the `apk upgrade` layer had been
+     restored from a stale GitHub Actions build cache. `68e1fce` keys that layer to the UTC date
+     (`OS_PATCH_DATE` build arg), so it reruns daily.
+   - `f4664d6` updated the waiver and runbooks to the SSLCommerz signature check's new path,
+     `payments/settlement.ts`. CodeQL re-reported the waived, gateway-mandated MD5 there as a new
+     alert because the code moved; the owner dismissed it as a false positive on 2026-12-16.
+   - The Android job failed twice on Maven Central rate limiting (HTTP 429), not on code, and
+     passed on its own later.
+
+   On `68e1fce` every CI job passed, including PostgreSQL 17, compose smoke, the image build,
+   Trivy, ZAP, e2e and the Android APK.
