@@ -17,7 +17,7 @@ RUN npm run build
 # ---- runtime stage: minimal, patched nginx (fixes 4 HIGH in nginx:alpine's
 # util-linux/libxml2 via the slimmer base + apk upgrade) ----
 # nginx:1-alpine-slim
-FROM nginx:1-alpine-slim@sha256:ebd058041a732a2b2dc0b606e34572dd8e0034de6a4aa4d50d8c13a240ac6005
+FROM nginx:1-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
 RUN apk upgrade --no-cache
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 COPY docker/web.nginx.prod.conf /etc/nginx/conf.d/default.conf
