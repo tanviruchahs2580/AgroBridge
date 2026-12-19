@@ -300,12 +300,21 @@ describe("features/settings — admin two-step verification panel (SEC-04)", () 
     await flush();
     expect(document.body.textContent).toContain(dict.totpEnabledTitle.bn);
 
+    // AUTH-5: the enrolment carries the step-up code typed into its widget.
+    // The enrolment widget renders above the deletion one, so it holds the
+    // first send-code button on the page.
+    await act(async () => {
+      buttonWith(dict.stepUpSendCode.bn).click();
+    });
+    await flush();
+    await type(input("st-totp-enroll-otp"), "246810");
     await act(async () => {
       buttonWith(dict.totpEnableBtn.bn).click();
     });
     await flush();
 
-    expect(calls.some((c) => c.method === "POST" && c.path === "/auth/totp/enroll")).toBe(true);
+    const enrollCall = calls.find((c) => c.method === "POST" && c.path === "/auth/totp/enroll");
+    expect(enrollCall?.body).toEqual({ otp: "246810" });
     // The key and the otpauth URL are both on screen for the authenticator app.
     expect(document.body.textContent).toContain("JBSWY3DPEHPK3PXP");
     expect(document.body.textContent).toContain("otpauth://totp/AgroBridge:01712345678");

@@ -9,7 +9,7 @@ import {
   AiProvider,
   AiProviderError,
 } from "./types.js";
-import { retrieve, sanitizeQuestion, KB_VERSION, sourceRefOf } from "./knowledge.js";
+import { retrieve, sanitizeQuestion, KB_VERSION, kbVersionOf, sourceRefOf, type KbEntry } from "./knowledge.js";
 import { assessHostedAnswer } from "./scoring.js";
 import { buildChatMessages, type ChatMessage } from "./prompt.js";
 
@@ -111,14 +111,23 @@ export class OpenAiCompatibleProvider implements AiProvider {
   readonly model = env.OPENAI_MODEL;
   readonly promptVersion = PROMPT_VERSION;
   private readonly retryDelayMs: number;
+  private readonly corpus: KbEntry[] | undefined;
+  private readonly kbVersion: string;
 
-  constructor(opts: { retryDelayMs?: number } = {}) {
+  /**
+   * `corpus` is an evaluation-only override, as on the offline engine:
+   * production constructs the adapter without one and retrieves from the
+   * built-in KB; an override reports its own content hash as the KB version.
+   */
+  constructor(opts: { retryDelayMs?: number; corpus?: KbEntry[] } = {}) {
     this.retryDelayMs = opts.retryDelayMs ?? RETRY_DELAY_MS;
+    this.corpus = opts.corpus;
+    this.kbVersion = opts.corpus ? kbVersionOf(opts.corpus) : KB_VERSION;
   }
 
   async ask(question: string, ctx: AiContext): Promise<AiAnswer> {
     const sanitized = sanitizeQuestion(question);
-    const { entries, scores } = retrieve(sanitized.toLowerCase(), ctx.cropName);
+    const { entries, scores } = retrieve(sanitized.toLowerCase(), ctx.cropName, this.corpus);
     const messages = buildChatMessages(sanitized, ctx, entries);
 
     const res = await withResilience(
@@ -155,8 +164,10 @@ export class OpenAiCompatibleProvider implements AiProvider {
     }
     // F-44: the same unreviewed-agrochemical guard the offline engine applies.
     // This is the one path that can invent a dose from parametric memory, so
-    // an ungrounded answer that names/doses an input is always flagged.
-    if (unreviewedTreatmentRequired(answer, entries)) {
+    // an ungrounded answer that names/doses an input is always flagged. The
+    // guard sees only the entries that SUPPORT the answer (AI-3): an
+    // unsupported answer must not borrow a retrieved entry's review status.
+    if (unreviewedTreatmentRequired(answer, assessment.supported ? entries : [])) {
       text += unreviewedTreatmentNote(ctx.lang);
     }
 
@@ -170,7 +181,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       groundedSources: sources,
       tokensIn: usage?.prompt_tokens,
       tokensOut: usage?.completion_tokens,
-      kbVersion: KB_VERSION,
+      kbVersion: this.kbVersion,
       promptVersion: PROMPT_VERSION,
       responseModel: providerText(body.model, 80),
       systemFingerprint: providerText(body.system_fingerprint, 80),

@@ -126,8 +126,10 @@ the generated client … stop `npm run dev --workspace apps/api` and run the sui
 ## Conventions the gates enforce
 
 Names and layout follow one convention per concern, and the quality jobs check them: API modules
-are `modules/<domain>/routes.ts` (a module's routes file is its public entry — importing another
-module's internals fails `tests/import-boundaries.test.ts`); web library files are kebab-case under
+are `modules/<domain>/routes.ts` plus, where a module has use cases worth calling without HTTP,
+`modules/<domain>/service.ts` (those two are a module's public entries — importing any other file
+of another module fails `tests/import-boundaries.test.ts`, and `tests/route-data-access-ratchet.test.ts`
+only lets the number of direct `prisma.` calls in a routes file fall); web library files are kebab-case under
 `src/lib/`, feature folders `src/features/<area>/` with the screen as the PascalCase file; money is
 always integer paisa via `shared/utils/money.ts`; phones always pass `normalizeBdPhone` before
 storage or comparison; timestamps are UTC in storage with Asia/Dhaka at the boundaries
@@ -152,7 +154,6 @@ silenced, because a rule that is quietly off is not a rule:
 |---|---|
 | `apps/api/src/modules/auth/routes.ts`, `farms/routes.ts`, `payments/routes.ts` | Route modules: the export is a sequence of endpoint definitions; splitting them would scatter one security contract (guards + claims) across files. Size is tracked by this table, and any NEW route module over the limit fails review against it. |
 | `apps/api/src/modules/payments/webhook.ts` (complexity 2 sites) | Signature/amount/claim verification branches are deliberately explicit, one branch per failure mode with a test each. |
-| `apps/api/src/modules/disease/routes.ts` (complexity + function size) | Multipart parsing, magic-byte checks, EXIF stripping and storage in one validated pipeline. |
 | `apps/api/src/app.ts` (function size) | The composition root: middleware order + route mounting read as one document; splitting hides ordering bugs. |
 | `apps/api/src/middleware/errorHandler.ts`, `shared/utils/jpeg.ts`, `providers/payment/sslcommerz.ts`, `providers/health.ts`, `modules/services/routes.ts`, `modules/aiagent/routes.ts`, `modules/admin/routes.ts`, `modules/auth/dataExport.ts`, `modules/marketplace/routes.ts`, `modules/farms/routes.ts` | Branch-per-provider-error / branch-per-field mapping; each branch is pinned by a test. |
 | `apps/web/src/lib/i18n.ts` (779 lines), `components/ui.tsx`, `lib/api-types.ts` | Dictionary and design-system/contract data: content, not logic. |

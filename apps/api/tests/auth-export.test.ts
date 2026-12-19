@@ -107,4 +107,34 @@ describe("GET /api/v1/auth/me/export", () => {
     expect(farm.plots[0].cropCycles[0].id).toBe(farmA.cropId);
     expect(Array.isArray(farm.farmEvents)).toBe(true);
   });
+
+  // AUTH-17: the export promised "everything" but left out withdrawals, the
+  // cart, active sessions, AI usage, analytics events and the 2FA state. The
+  // secrets behind them (refresh-token hashes, the TOTP secret) never appear.
+  it("includes withdrawals, sessions, cart, AI usage, analytics and 2FA state — never secrets (AUTH-17)", async () => {
+    const a = await registerFarmer();
+    await prisma.user.update({ where: { id: a.user.id }, data: { totpSecret: "JBSWY3DPEHPK3PXP", totpEnabledAt: new Date() } });
+    const wd = await prisma.withdrawal.create({
+      data: { refNo: `WD-EXP-${a.user.id}`, userId: a.user.id, amountPaisa: 5000, destination: "017***4567" },
+    });
+    const ev = await prisma.analyticsEvent.create({ data: { name: "export_probe", userId: a.user.id } });
+    const ai = await prisma.aiUsageLog.create({
+      data: { userId: a.user.id, provider: "stub", model: "export-probe", latencyMs: 1, success: true },
+    });
+    const cart = await prisma.cart.create({ data: { userId: a.user.id } });
+
+    const res = await request(app).get("/api/v1/auth/me/export").set("Authorization", `Bearer ${a.accessToken}`);
+    expect(res.status).toBe(200);
+    const raw = JSON.stringify(res.body);
+    expect(res.body.withdrawals.map((w: { id: string }) => w.id)).toEqual([wd.id]);
+    expect(res.body.analyticsEvents.map((e: { id: string }) => e.id)).toEqual([ev.id]);
+    expect(res.body.aiUsage.map((u: { id: string }) => u.id)).toEqual([ai.id]);
+    expect(res.body.cart.id).toBe(cart.id);
+    expect(res.body.sessions.length).toBeGreaterThanOrEqual(1);
+    expect(res.body.user.twoFactorEnabled).toBe(true);
+    expect(raw).not.toContain("JBSWY3DPEHPK3PXP");
+    expect(raw).not.toContain("tokenHash");
+    expect(raw).not.toContain("totpSecret");
+  });
 });
+

@@ -29,14 +29,18 @@ end
 return {count, ttl}`;
 
 /**
- * @param prefix Namespace for this limiter's counters. express-rate-limit hands
- *   the store a key derived only from the request (the keyGenerator's output),
- *   so two limiters sharing a Redis instance would otherwise write the SAME key
- *   and silently share one counter — the per-route budgets documented in
- *   `docs/security.md` would stop meaning what they say. Each limiter passes its
- *   own prefix.
+ * One ioredis connection per Redis URL, shared by every limiter (AUTH-13).
+ * Each `createRedisStore` call used to open its own socket, so a process held
+ * one connection per limiter (15 today) — a serverless fleet multiplies that
+ * against the Redis plan's connection cap. Limiters only differ by key prefix,
+ * which needs no separate connection.
  */
-export function createRedisStore(redisUrl: string, windowMs?: number, prefix = "default"): Store {
+type SharedConnection = { client: Redis; logThrottled: (message: string) => void };
+const connections = new Map<string, SharedConnection>();
+
+function connectionFor(redisUrl: string): SharedConnection {
+  const existing = connections.get(redisUrl);
+  if (existing) return existing;
   const client = new Redis(redisUrl, {
     lazyConnect: false,
     maxRetriesPerRequest: 2,
@@ -53,26 +57,35 @@ export function createRedisStore(redisUrl: string, windowMs?: number, prefix = "
   // disconnected client with the offline queue disabled rejects commands
   // client-side without emitting a connection error event; the client error
   // listener below keeps ioredis from crashing the process on idle disconnects.
+  // One throttle per connection: an outage is one line a minute, not one per
+  // limiter per minute.
   let lastErrorLogAt = 0;
-  client.on("error", (err) => {
+  const logThrottled = (message: string) => {
     const now = Date.now();
     if (now - lastErrorLogAt > 60_000) {
       lastErrorLogAt = now;
-      logger.warn({ err: err.message }, "rate-limit Redis store error — failing open (ADR-0010)");
+      logger.warn({ err: message }, "rate-limit Redis store error — failing open (ADR-0010)");
     }
-  });
+  };
+  client.on("error", (err) => logThrottled(err.message));
+  const created = { client, logThrottled };
+  connections.set(redisUrl, created);
+  return created;
+}
+
+/**
+ * @param prefix Namespace for this limiter's counters. express-rate-limit hands
+ *   the store a key derived only from the request (the keyGenerator's output),
+ *   so two limiters sharing a Redis instance would otherwise write the SAME key
+ *   and silently share one counter — the per-route budgets documented in
+ *   `docs/security.md` would stop meaning what they say. Each limiter passes its
+ *   own prefix.
+ */
+export function createRedisStore(redisUrl: string, windowMs?: number, prefix = "default"): Store {
+  const { client, logThrottled } = connectionFor(redisUrl);
 
   let configuredWindowMs = windowMs;
 
-  /**
-   * With the offline queue disabled, a command issued before the socket is
-   * ready rejects client-side — right after a cold start every op would fail
-   * open and a login burst would count nothing. The first op therefore waits
-   * (bounded) for the connection the constructor already started
-   * (lazyConnect: false); ioredis dedupes concurrent connect() calls, so
-   * racing requests share one wait. A connect that exceeds the window surfaces
-   * as the command's own failure — metered fail-open.
-   */
   const CONNECT_WAIT_MS = 2_000;
   /**
    * With the offline queue disabled, a command issued before the socket is
@@ -126,11 +139,7 @@ export function createRedisStore(redisUrl: string, windowMs?: number, prefix = "
       // and logged at most once a minute so an outage is one line per minute,
       // not one per request.
       limiterStoreErrorsTotal.inc({ store: "redis" });
-      const now = Date.now();
-      if (now - lastErrorLogAt > 60_000) {
-        lastErrorLogAt = now;
-        logger.warn({ err: (e as Error).message }, "rate-limit Redis store error — failing open (ADR-0010)");
-      }
+      logThrottled((e as Error).message);
       return { totalHits: 0, resetTime: undefined };
     }
   }

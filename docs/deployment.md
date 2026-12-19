@@ -11,7 +11,7 @@
 | staging/production | PostgreSQL | schema provider switch + migrations below |
 
 ## 1. Prerequisites
-- Node 22+ (`engines` in package.json; CI uses 22), npm 10+
+- Node 22 (`engines.node` is `22.x`, matching `.nvmrc`; `scripts/check-versions.mjs` gates the pair), npm 11+ (`engines.npm`)
 - PostgreSQL 14+ for staging/production
 - Strong secrets: `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (64-char random)
 
@@ -58,15 +58,16 @@ NODE_ENV=production node apps/api/dist/server.js
 export POSTGRES_PASSWORD=... API_DATABASE_URL="postgresql://..." \
        JWT_ACCESS_SECRET=... JWT_REFRESH_SECRET=...
 docker compose -f docker-compose.yml up --build -d
-docker compose exec api npx prisma migrate deploy --schema prisma/postgres/schema.prisma
 curl -f http://localhost:4000/health && curl -f http://localhost:8080/
 ```
 
-> **Known broken as of 2026-11-10 (F-18):** the `exec … prisma migrate deploy` line above cannot
-> run — `docker/api.Dockerfile` removes `npm`/`prisma`/`@prisma/engines` from the image on purpose
-> (smaller attack surface). Until the container deploy path is repaired (tracked as F-18 in
-> `docs/audit/2026-11-10-full-qa-audit.md`), run migrations from outside the container, as §3
-> does. The duplicate `up --build -d` line that used to be here was removed in the same pass.
+The `migrate` service (the Dockerfile's `migrate` stage) runs `prisma migrate deploy` once, and the
+`api` service waits for it to finish successfully (PLT-9). Set `MIGRATE_DATABASE_URL` to an
+owner-role URL when `API_DATABASE_URL` uses a role without DDL rights; it defaults to
+`API_DATABASE_URL`. `/ready` reports the applied `schema.latest`; CI's compose smoke and the ZAP
+baseline both assert it equals the newest migration in `prisma/postgres/migrations`. This replaces
+the old `docker compose exec api npx prisma migrate deploy` step, which could not run (F-18: the
+runtime image carries no `prisma`).
 
 ## 6. Post-deploy verification checklist
 1. `/health` returns ok; `/ready` reports `db:true`, the applied `schema` chain and the

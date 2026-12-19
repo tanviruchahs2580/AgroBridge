@@ -12,6 +12,8 @@ import { audit } from "../../middleware/audit.js";
 import { actorRegionLimit, isTerritoryScopedRole } from "../../lib/territory.js";
 import { assertMayActOnProcurementOffer } from "../../lib/separationOfDuties.js";
 import { getAuth } from "../../shared/auth-context.js";
+import { acceptIdempotencyKeyHeader } from "../../middleware/idempotency.js";
+import { createOfferOnce } from "./service.js";
 
 export const procurementRouter = Router();
 procurementRouter.use(requireAuth);
@@ -23,6 +25,8 @@ const submitSchema = z.object({
   moisturePct: z.number().min(0).max(60).optional(),
   qualityGrade: z.enum(["A", "B", "C"]),
   notes: z.string().trim().max(1000).optional(),
+  // PLT-12: client idempotency key (the Idempotency-Key header lands here too).
+  clientRequestId: z.string().min(8).max(100).optional(),
 });
 
 const CATALOGUE_BASE_PAISA_PER_KG: Record<string, number> = {
@@ -31,6 +35,7 @@ const CATALOGUE_BASE_PAISA_PER_KG: Record<string, number> = {
 
 procurementRouter.post(
   "/offers",
+  acceptIdempotencyKeyHeader,
   validate({ body: submitSchema }),
   async (req, res, next) => {
     try {
@@ -52,8 +57,8 @@ procurementRouter.post(
         moisturePct: b.moisturePct,
       });
 
-      const po = await prisma.procurementOrder.create({
-        data: {
+      const { row: po, replayed } = await createOfferOnce({
+          clientRequestId: b.clientRequestId,
           poNo: refNo("PRC"),
           userId: getAuth(req).userId,
           farmId: farm.id,
@@ -65,8 +70,14 @@ procurementRouter.post(
           deductionsPaisa: calc.deductionsPaisa,
           netPayablePaisa: calc.netPayablePaisa,
           notes: b.notes,
-        },
       });
+      if (replayed) {
+        // The replay reports the STORED offer's money, not a recomputation from
+        // this request's body (net = gross − deductions, money.ts).
+        ok(res, { ...po, calculation: { grossPaisa: po.netPayablePaisa + po.deductionsPaisa, deductionsPaisa: po.deductionsPaisa, netPayablePaisa: po.netPayablePaisa } });
+        return;
+      }
+      const calculation = { grossPaisa: calc.grossPaisa, deductionsPaisa: calc.deductionsPaisa, netPayablePaisa: calc.netPayablePaisa };
 
       await notify({
         userId: getAuth(req).userId,
@@ -79,7 +90,7 @@ procurementRouter.post(
         refId: po.id,
       });
 
-      ok(res, { ...po, calculation: { grossPaisa: calc.grossPaisa, deductionsPaisa: calc.deductionsPaisa, netPayablePaisa: calc.netPayablePaisa } }, 201);
+      ok(res, { ...po, calculation }, 201);
     } catch (e) {
       next(e);
     }

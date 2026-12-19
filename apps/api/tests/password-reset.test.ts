@@ -92,4 +92,26 @@ describe("password reset via SMS code", () => {
     expect(sixth.status).toBe(429);
     expect(sixth.body.error.code).toBe("RATE_LIMITED");
   });
+
+  // AUTH-2: the reset limiters key on (address, phone), and each reissued
+  // code resets the per-challenge attempt cap, so rotating source addresses
+  // gave an attacker an unbounded number of guesses against one account. The
+  // account itself now caps how many reset codes it is issued per hour.
+  it("caps reset codes issued to one account per hour, whatever the address (AUTH-2)", async () => {
+    const f = await registerFarmer();
+    const { prisma } = await import("../src/lib/prisma.js");
+    // Five codes already issued this hour (as if from five other addresses).
+    for (let i = 0; i < 5; i++) {
+      await prisma.otpChallenge.create({
+        data: { userId: f.user.id, phone: f.phone, codeHash: `x${i}`, purpose: "PASSWORD_RESET", consumedAt: new Date(), expiresAt: new Date(Date.now() + 300_000) },
+      });
+    }
+    const res = await request(app).post("/api/v1/auth/password/forgot").send({ phone: f.phone });
+    // Same neutral answer as an unknown number: no oracle, but no new code.
+    expect(res.status).toBe(200);
+    expect(res.body.data.sent).toBe(true);
+    expect(res.body.data.devCode).toBeUndefined();
+    expect(await prisma.otpChallenge.count({ where: { userId: f.user.id, purpose: "PASSWORD_RESET" } })).toBe(5);
+  });
 });
+

@@ -7,10 +7,12 @@ import { validate } from "../../middleware/validate.js";
 import { notFound, forbidden, unprocessable, conflict } from "../../shared/errors/index.js";
 import { ok } from "../../middleware/context.js";
 import { audit } from "../../middleware/audit.js";
-import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
+import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE, perBighaPricePaisa } from "../../lib/money.js";
 import { notify } from "../../providers/notification/service.js";
 import { actorRegionLimit, assertSubjectInRegion } from "../../lib/territory.js";
 import { getAuth } from "../../shared/auth-context.js";
+import { acceptIdempotencyKeyHeader } from "../../middleware/idempotency.js";
+import { createBookingOnce } from "./service.js";
 import { voidPendingIntents } from "../../lib/pendingIntents.js";
 import { dhakaDateLabel } from "../../shared/utils/dhakaMonth.js";
 
@@ -95,10 +97,13 @@ const bookingCreate = z.object({
   providerId: z.string().optional(),
   scheduledFor: z.coerce.date(),
   areaBigha: z.number().positive().max(10000),
+  // PLT-12: client idempotency key (the Idempotency-Key header lands here too).
+  clientRequestId: z.string().min(8).max(100).optional(),
 });
 
 bookingsRouter.post(
   "/",
+  acceptIdempotencyKeyHeader,
   validate({ body: bookingCreate }),
   async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
     try {
@@ -123,11 +128,11 @@ bookingsRouter.post(
       // job, so it is charged once (×1) regardless of the booked area.
       const isPerBigha = service.priceUnit.toUpperCase() === "PER_BIGHA";
       const estimatedPricePaisa = isPerBigha
-        ? Math.round(service.basePricePaisa * b.areaBigha)
+        ? perBighaPricePaisa(service.basePricePaisa, b.areaBigha)
         : service.basePricePaisa;
 
-      const booking = await prisma.booking.create({
-        data: {
+      const { row: booking, replayed } = await createBookingOnce({
+          clientRequestId: b.clientRequestId,
           bookingNo: refNo("BKG"),
           userId: getAuth(req).userId,
           farmId: farm.id,
@@ -137,8 +142,11 @@ bookingsRouter.post(
           areaBigha: b.areaBigha,
           estimatedPricePaisa,
           status: providerId ? "ASSIGNED" : "REQUESTED",
-        },
       });
+      if (replayed) {
+        ok(res, booking);
+        return;
+      }
 
       await notify({
         userId: getAuth(req).userId,
@@ -261,9 +269,11 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     if (isAdmin) {
       scope = {};
     } else if (hasPermission(role, "bookings:manage:own")) {
-      const provider = await prisma.serviceProvider.findFirst({ where: { userId: getAuth(req).userId }, select: { id: true } });
-      if (!provider) throw notFound("Provider profile");
-      scope = { providerId: provider.id };
+      // PAY-26: one account may hold a ServiceProvider row per service, so the
+      // scope is every row it owns, not whichever findFirst returned.
+      const providers = await prisma.serviceProvider.findMany({ where: { userId: getAuth(req).userId }, select: { id: true } });
+      if (providers.length === 0) throw notFound("Provider profile");
+      scope = { providerId: { in: providers.map((p) => p.id) } };
     } else {
       scope = { userId: getAuth(req).userId };
     }
@@ -295,26 +305,34 @@ bookingsRouter.post("/:id/status", validate({ body: z.object({ status: z.enum(["
     if (status === "CANCELLED" && booking.status === "IN_PROGRESS" && !isAdmin && role !== "SERVICE_PROVIDER") {
       throw forbidden("Work is in progress; only the provider or an admin can cancel now");
     }
+    // A paid booking is cancelled by refunding its payment (PAY-08): the refund
+    // endpoint cancels the booking in the same transaction that claims the
+    // payment. Cancelling here would leave the money captured against a
+    // cancelled booking. The claim below repeats the predicate, so a payment
+    // that settles while this request is in flight also wins.
+    if (status === "CANCELLED" && booking.paymentStatus === "PAID") {
+      throw conflict("Booking cannot be cancelled — it is already paid; a paid booking is cancelled by refunding its payment");
+    }
 
     // Write only the fields belonging to the transition — never null out
     // history (completedAt / cancelReason) as a side effect of moving on.
     // Claim-atomic: the expected current status is part of the WHERE clause, so
     // two racing transitions cannot both apply — the loser updates 0 rows.
     const updated = await prisma.$transaction(async (tx) => {
-      // Cancelling voids a live payment intent for this booking first: the buyer
-      // may still be on the gateway's checkout page, and the void and the
-      // gateway's PENDING->SUCCEEDED claim are mutually exclusive on the same
-      // row, so a payment that already settled keeps the cancel from applying.
-      if (status === "CANCELLED") {
-        await voidPendingIntents(tx, {
-          purposeType: "BOOKING",
-          purposeId: booking.id,
-          userId: booking.userId,
-          reason: "booking_cancelled",
-        });
-      }
+      // Every transition leaves the payable states (REQUESTED/ASSIGNED — the
+      // only ones settlement applies a BOOKING payment to), so every
+      // transition voids a live intent first (PAY-13): the buyer may still be
+      // on the gateway's checkout page, and the void and the gateway's
+      // PENDING->SUCCEEDED claim are mutually exclusive on the same row. For a
+      // cancel, a payment that already settled keeps the cancel from applying.
+      await voidPendingIntents(tx, {
+        purposeType: "BOOKING",
+        purposeId: booking.id,
+        userId: booking.userId,
+        reason: `booking_${status.toLowerCase()}`,
+      });
       const claimed = await tx.booking.updateMany({
-        where: { id: booking.id, status: booking.status },
+        where: { id: booking.id, status: booking.status, ...(status === "CANCELLED" ? { paymentStatus: { not: "PAID" } } : {}) },
         data:
           status === "CANCELLED"
             ? { status, cancelReason: reason ?? null }

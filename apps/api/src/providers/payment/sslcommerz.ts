@@ -209,9 +209,9 @@ export class SSLCommerzProvider implements PaymentProvider {
     } catch (e) {
       const err = e as Error;
       logger.warn({ err: err.message }, "SSLCommerz createPayment failed, caller must handle");
-      // DEF-09: When the gateway is unreachable, surface a clear error so the
-      // caller (payments.service / checkout flow) can fall back to sandbox or
-      // surface a user-friendly message instead of a hard 500.
+      // DEF-09: rethrow; the intent route maps any failure here to
+      // PAYMENT_GATEWAY_UNAVAILABLE (502) rather than a 500. There is no
+      // sandbox fallback: a live order must never be settled by the simulator.
       throw err;
     }
   }
@@ -269,6 +269,13 @@ export class SSLCommerzProvider implements PaymentProvider {
     if (valId) {
       const verdict = await this.validateOrder(valId);
       if (verdict.status === "VALID" || verdict.status === "VALIDATED") {
+        // The signed webhook refuses a risk-flagged success (webhook.ts); the
+        // return/status reconciliation must not settle what the IPN would
+        // refuse (PAY-09). PENDING leaves it to the webhook and the operator.
+        if (verdict.riskLevel === 1) {
+          logger.warn({ orderNo: providerRef }, "SSLCom validator flagged the transaction as risky — staying PENDING");
+          return { status: "PENDING" };
+        }
         return { status: "SUCCEEDED", amountPaisa: verdict.amountPaisa };
       }
       if (verdict.status === "INVALID") {
@@ -295,6 +302,10 @@ export class SSLCommerzProvider implements PaymentProvider {
         const txStatus = (j.transactionStatus ?? j.status ?? "") as string;
 
         if (txStatus === "VALID" || txStatus === "VALIDATED" || txStatus === "Completed") {
+          if (Number(j.risk_level ?? 0) === 1) {
+            logger.warn({ orderNo: providerRef }, "SSLCom transaction query flagged the transaction as risky — staying PENDING");
+            return { status: "PENDING" };
+          }
           const amountPaisa = gatewayAmountToPaisa(j.amount);
           if (amountPaisa === undefined) {
             logger.warn({ orderNo: providerRef }, "SSLCom transaction query returned success without a usable amount — staying PENDING");

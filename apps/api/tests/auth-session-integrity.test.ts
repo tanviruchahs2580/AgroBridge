@@ -27,7 +27,9 @@ describe("refresh rotation with reuse detection", () => {
     expect(rotated.status).toBe(200);
     expect(rotated.body.data.refreshToken).not.toBe(tokenA);
 
-    // Theft signal: tokenA is replayed after rotation.
+    // Theft signal: tokenA is replayed well after rotation (outside the
+    // racing-tab grace window, AUTH-6).
+    await prisma.refreshToken.updateMany({ where: { userId: f.user.id, revokedAt: { not: null } }, data: { revokedAt: new Date(Date.now() - 5 * 60_000) } });
     const replay = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: tokenA });
     expect(replay.status).toBe(401);
     expect(replay.body.error.code).toBe("UNAUTHORIZED");
@@ -39,6 +41,22 @@ describe("refresh rotation with reuse detection", () => {
 
     const remaining = await prisma.refreshToken.count({ where: { userId: f.user.id, revokedAt: null } });
     expect(remaining).toBe(0);
+  });
+
+  // AUTH-6: two tabs refreshing with the same token race; the loser replays a
+  // token revoked milliseconds earlier. That used to revoke every session and
+  // clear the cookies the winner had just received. Inside the grace window
+  // the loser gets a 401 and nothing else changes.
+  it("a replay within the grace window answers 401 but keeps the winner's session and cookies (AUTH-6)", async () => {
+    const f = await registerFarmer();
+    const winner = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: f.refreshToken });
+    expect(winner.status).toBe(200);
+    const loser = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: f.refreshToken });
+    expect(loser.status).toBe(401);
+    const cleared = ((loser.headers["set-cookie"] as unknown as string[] | undefined) ?? []).join("\n");
+    expect(cleared).not.toMatch(/ab_rt=;/);
+    const next = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: winner.body.data.refreshToken });
+    expect(next.status).toBe(200);
   });
 
   it("a freshly issued token keeps working when NO reuse happened (rotation only)", async () => {

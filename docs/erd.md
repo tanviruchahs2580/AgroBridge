@@ -60,6 +60,7 @@ erDiagram
     boolean phoneVerified
     string totpSecret "base32 TOTP secret — set at enrolment, cleared on disable; demanded at login once totpEnabledAt is set (SEC-04)"
     datetime totpEnabledAt "enrolment confirmation time — login demands a 6-digit TOTP code when set"
+    int totpLastStep "last accepted TOTP time step (30 s) — only a strictly later step is accepted, so a code works once (AUTH-4)"
     string notificationPrefs "JSON (critical:boolean,action:boolean,info:boolean)"
     datetime createdAt
     datetime updatedAt
@@ -250,6 +251,7 @@ erDiagram
     string id PK
     string bookingNo
     string userId FK
+    string clientRequestId "client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)"
     string farmId FK
     string serviceId FK
     string providerId FK
@@ -268,6 +270,7 @@ erDiagram
     string id PK
     string poNo
     string userId FK
+    string clientRequestId "client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)"
     string farmId FK
     string cropName
     float quantityKg
@@ -291,7 +294,7 @@ erDiagram
     int amountPaisa
     string method "MOBILE_WALLET|CARD|BANK|WALLET_CREDIT"
     string providerRef
-    string status "PENDING|SUCCEEDED|FAILED|REFUNDED"
+    string status "PENDING|SUCCEEDED|FAILED|REFUNDED|CAPTURED_UNAPPLIED (PAY-12: gateway-verified capture on a voided intent, refundable)"
     datetime refundedAt
     string refundRef
     string metaStr
@@ -328,8 +331,10 @@ erDiagram
     string destination "masked payout destination (e.g., 017***4567)"
     string clientRequestId
     string note
-    string decidedBy
+    string decidedBy "who APPROVED or REJECTED it — never overwritten by MARK_PAID (DOM-5)"
     datetime decidedAt
+    string paidBy "who marked it PAID (DOM-5): approver and payer both stay on the record"
+    datetime paidAt
     datetime createdAt
     datetime updatedAt
   }
@@ -363,7 +368,7 @@ erDiagram
   Notification {
     string id PK
     string userId FK
-    string type "SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP"
+    string type "SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP|DISEASE_REVIEW"
     string category "CRITICAL|ACTION|INFO"
     string title
     string body
@@ -439,7 +444,7 @@ erDiagram
 
 | Model | Fields | Edges |
 |---|---|---|
-| `User` | 33 | 20 |
+| `User` | 34 | 20 |
 | `RefreshToken` | 8 | 1 |
 | `FarmerProfile` | 10 | 1 |
 | `Farm` | 19 | 6 |
@@ -455,12 +460,12 @@ erDiagram
 | `OrderItem` | 9 | 2 |
 | `Service` | 10 | 2 |
 | `ServiceProvider` | 11 | 3 |
-| `Booking` | 20 | 4 |
-| `ProcurementOrder` | 18 | 2 |
+| `Booking` | 21 | 4 |
+| `ProcurementOrder` | 19 | 2 |
 | `Payment` | 17 | 1 |
 | `Wallet` | 6 | 1 |
 | `WalletTransaction` | 9 | 1 |
-| `Withdrawal` | 14 | 1 |
+| `Withdrawal` | 16 | 1 |
 | `OtpChallenge` | 10 | 1 |
 | `AnalyticsEvent` | 7 | 1 |
 | `MembershipPlan` | 6 | 0 |

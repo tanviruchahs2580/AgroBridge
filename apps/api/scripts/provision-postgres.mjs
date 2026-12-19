@@ -19,10 +19,23 @@
  * readout in both test profiles.
  */
 import { execSync } from "node:child_process";
+import { isDisposableHost } from "./scratch-db-lib.mjs";
 
 const url = process.env.DATABASE_URL;
 if (!url?.startsWith("postgresql://") && !url?.startsWith("postgres://")) {
   console.error("Set DATABASE_URL to a postgresql:// connection string first.");
+  process.exit(1);
+}
+
+// PLT-5: this script migrates AND seeds demo admin accounts. It refuses any
+// host that is not local unless PROVISION_HOST_ALLOW names it, so a stale
+// DATABASE_URL can never put known demo credentials into a live database.
+if (!isDisposableHost(url, process.env.PROVISION_HOST_ALLOW)) {
+  console.error(
+    `REFUSED: "${new URL(url).hostname}" is not a local host and is not on PROVISION_HOST_ALLOW. ` +
+      "This script seeds demo admin accounts; point it only at a disposable database, or name that " +
+      "database's exact host in PROVISION_HOST_ALLOW.",
+  );
   process.exit(1);
 }
 

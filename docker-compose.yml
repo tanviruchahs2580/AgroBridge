@@ -34,6 +34,24 @@ services:
       timeout: 5s
       retries: 5
 
+  # One-shot schema migration (PLT-9). Without it the stack served an EMPTY
+  # database: /health answered, so the compose smoke and the ZAP baseline both
+  # passed against an API whose every data route failed. Built from the
+  # Dockerfile's `migrate` stage, it runs `prisma migrate deploy` and exits; the
+  # api waits for it to complete successfully. Idempotent on every `up`.
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+      target: migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # The owner role when one is configured (DDL); otherwise the app URL.
+      DATABASE_URL: ${MIGRATE_DATABASE_URL:-${API_DATABASE_URL:?set API_DATABASE_URL}}
+    restart: "no"
+
   api:
     build:
       context: .
@@ -48,6 +66,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       PORT: "4000"

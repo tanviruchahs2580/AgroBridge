@@ -13,6 +13,7 @@ erDiagram
   boolean phoneVerified
   string totpSecret
   datetime totpEnabledAt
+  int totpLastStep
   string notificationPrefs
   }
   RefreshToken {
@@ -235,6 +236,7 @@ erDiagram
   string id
   string bookingNo
   string userId
+  string clientRequestId
   string farmId
   string serviceId
   string providerId
@@ -257,6 +259,7 @@ erDiagram
   string id
   string poNo
   string userId
+  string clientRequestId
   string farmId
   string cropName
   float quantityKg
@@ -323,6 +326,8 @@ erDiagram
   string note
   string decidedBy
   datetime decidedAt
+  string paidBy
+  datetime paidAt
   datetime createdAt
   datetime updatedAt
   relation user

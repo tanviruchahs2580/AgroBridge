@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
-import { app, registerFarmer, getAdmin, createFarmWithCrop } from "./helpers.js";
+import { app, registerFarmer, getAdmin, createFarmWithCrop, createUserWithRole } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
 
 /**
@@ -146,6 +146,65 @@ describe("A cancelled order can no longer be paid (AUD-101)", () => {
       .set("Authorization", `Bearer ${f.accessToken}`);
     expect(late.status).toBe(409);
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).paymentStatus).toBe("UNPAID");
+  });
+
+  // PAY-13: the settlement side effect only applies to a REQUESTED/ASSIGNED
+  // booking, but only CANCELLED voided the intent. A provider starting work
+  // (or an admin settling cash on site) left the intent live, so a later
+  // capture succeeded while the booking stayed UNPAID.
+  it("starting work on a booking voids its pending intent (PAY-13)", async () => {
+    const f = await registerFarmer();
+    const sp = await createUserWithRole("SERVICE_PROVIDER");
+    const farm = await createFarmWithCrop(f.accessToken);
+    const services = await request(app).get("/api/v1/services").set("Authorization", `Bearer ${f.accessToken}`);
+    const svc = services.body.data[0];
+    const provider = await prisma.serviceProvider.create({ data: { serviceId: svc.id, userId: sp.userId, name: `PAY-13 ${Date.now()}` } });
+    const created = await request(app)
+      .post("/api/v1/bookings")
+      .set("Authorization", `Bearer ${f.accessToken}`)
+      .send({ farmId: farm.farmId, serviceId: svc.id, providerId: provider.id, scheduledFor: new Date(Date.now() + 3 * 86400000).toISOString(), areaBigha: 1 });
+    expect(created.status).toBe(201);
+    const bookingId = created.body.data.id as string;
+
+    const paymentId = await intentFor(f.accessToken, "BOOKING", bookingId);
+    const started = await request(app)
+      .post(`/api/v1/bookings/${bookingId}/status`)
+      .set("Authorization", `Bearer ${sp.accessToken}`)
+      .send({ status: "IN_PROGRESS" });
+    expect(started.status).toBe(200);
+
+    const voided = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    expect(voided.status).toBe("FAILED");
+    expect(constantReason(voided.metaStr)).toBe("booking_in_progress");
+  });
+
+  // PAY-13 (second half): the intent route read the purpose, then called the
+  // gateway, then inserted — an order cancelled in that window (its own void
+  // found nothing to void yet) still received a live PENDING intent.
+  it("an order cancelled while the intent is being opened gets no live intent (PAY-13)", async () => {
+    const f = await registerFarmer();
+    await stockProduct(f.accessToken, 5, 1);
+    const orderId = await checkout(f.accessToken);
+
+    const original = prisma.user.findUnique.bind(prisma.user);
+    const spy = vi.spyOn(prisma.user, "findUnique").mockImplementation(((args: Parameters<typeof prisma.user.findUnique>[0]) => {
+      const select = (args as { select?: Record<string, unknown> }).select;
+      if (select?.fullName && select?.phone && !select?.role) {
+        // The customer lookup runs after the purpose read: cancel now.
+        return prisma.order.update({ where: { id: orderId }, data: { status: "CANCELLED" } }).then(() => original(args));
+      }
+      return original(args);
+    }) as unknown as typeof prisma.user.findUnique);
+    try {
+      const res = await request(app)
+        .post("/api/v1/payments/intent")
+        .set("Authorization", `Bearer ${f.accessToken}`)
+        .send({ purposeType: "ORDER", purposeId: orderId });
+      expect(res.status).toBe(404);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await prisma.payment.count({ where: { purposeType: "ORDER", purposeId: orderId, status: "PENDING" } })).toBe(0);
   });
 });
 

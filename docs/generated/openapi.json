@@ -859,6 +859,9 @@
             }
           }
         },
+        "x-request-schema": {
+          "body": "z"
+        },
         "security": [
           {
             "bearerAuth": []
@@ -1307,7 +1310,7 @@
         "tags": [
           "farms"
         ],
-        "description": "requireAuth. Source: src/modules/farms/routes.ts (farmsRouter).",
+        "description": "requireAuth (file-level use on farmsRouter). Source: src/modules/farms/routes.ts (farmsRouter).",
         "responses": {
           "default": {
             "description": "Every response uses the shared ok/fail envelope (ADR-0022): `{ok:true, data, requestId}` on success — `data` is specific to this operation — and `{ok:false, error:{code, message, details?, reference}, requestId}` on failure.",
@@ -1814,7 +1817,7 @@
           }
         },
         "x-request-schema": {
-          "body": "prefsSchema"
+          "body": "prefsPatchSchema"
         },
         "security": [
           {
@@ -2200,6 +2203,45 @@
           }
         ],
         "x-idempotent": true
+      }
+    },
+    "/api/v1/organizations/{id}/leave": {
+      "post": {
+        "operationId": "post_organizations_api_v1_organizations_id_leave",
+        "tags": [
+          "organizations"
+        ],
+        "description": "requireAuth (file-level use on organizationsRouter). Source: src/modules/organizations/routes.ts (organizationsRouter).",
+        "responses": {
+          "default": {
+            "description": "Every response uses the shared ok/fail envelope (ADR-0022): `{ok:true, data, requestId}` on success — `data` is specific to this operation — and `{ok:false, error:{code, message, details?, reference}, requestId}` on failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-request-schema": {
+          "params": "z"
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/organizations/{id}/members": {
@@ -2648,7 +2690,7 @@
         "tags": [
           "marketplace"
         ],
-        "description": "requireAuth,requirePermission:products:manage. Source: src/modules/marketplace/routes.ts (productsRouter).",
+        "description": "requirePermission:products:manage. Source: src/modules/marketplace/routes.ts (productsRouter).",
         "responses": {
           "default": {
             "description": "Every response uses the shared ok/fail envelope (ADR-0022): `{ok:true, data, requestId}` on success — `data` is specific to this operation — and `{ok:false, error:{code, message, details?, reference}, requestId}` on failure.",

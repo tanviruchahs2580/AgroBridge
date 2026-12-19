@@ -1,5 +1,15 @@
-import "dotenv/config";
 import { z } from "zod";
+
+// Load ./.env when present (PLT-11). Node's built-in loader replaces
+// `dotenv/config`, which was a devDependency imported at runtime — it reached
+// the production image only through transitive hoisting. Like dotenv, it never
+// overrides a variable the environment already sets; a missing file is normal
+// (production reads the real environment).
+try {
+  process.loadEnvFile();
+} catch (e) {
+  if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+}
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -140,6 +150,13 @@ const schema = z.object({
   METRICS_TOKEN: z.string().optional(), // when set, /metrics requires Authorization: Bearer <token> in production
   /** When set, Vercel cron jobs send it as `Authorization: Bearer <token>`; the ops endpoints fail closed without it. */
   CRON_SECRET: z.string().optional(),
+  /**
+   * 32-byte key (64 hex chars) that seals TOTP secrets at rest with AES-256-GCM
+   * (AUTH-18). Unset = secrets are stored as plaintext base32, as before; set it
+   * in production. Legacy plaintext rows keep working and are sealed on their
+   * next accepted code. Rotating it strands sealed secrets (re-enrolment needed).
+   */
+  TOTP_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "TOTP_ENCRYPTION_KEY must be 64 hex characters (32 bytes)").optional(),
   /** pino level (debug|info|warn|error|silent); unset = info, silent in tests. */
   LOG_LEVEL: z.string().optional(),
   REDIS_URL: z.string().optional(), // when set, rate limiting uses Redis (multi-instance safe)
@@ -156,6 +173,13 @@ const schema = z.object({
   OPENAI_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
   OPENAI_MODEL: z.string().default("gpt-4o-mini"),
   AI_MONTHLY_BUDGET_PAISA: z.coerce.number().int().positive().default(500_00), // soft spend cap (৳500 default)
+  /**
+   * One account's monthly share of the hosted AI spend (AI-5). Without it the
+   * tenant budget above was a single pool, so one heavy account could exhaust
+   * it and lock every other farmer out for the month. Default ৳50: a tenth of
+   * the default tenant budget.
+   */
+  AI_USER_MONTHLY_BUDGET_PAISA: z.coerce.number().int().positive().default(50_00),
   /**
    * Advisory requests per hour PER USER (F-03). The quota is now charged to the
    * account rather than to the caller's address, so the fleet-wide ceiling is
@@ -350,6 +374,11 @@ if (parsed.data.NODE_ENV === "production") {
     }
     console.warn(`[env] Placeholder provider(s) EXPLICITLY ACCEPTED via ALLOW_PLACEHOLDER_PROVIDERS=1: ${placeholders.join("; ")}`);
   }
+  // AUTH-18: a warning, not a boot failure — failing closed would take the
+  // deployment down until the secret is provisioned, which is an operator step.
+  if (!parsed.data.TOTP_ENCRYPTION_KEY) {
+    console.warn("[env] TOTP_ENCRYPTION_KEY is not set — administrator TOTP secrets are stored unencrypted (AUTH-18)");
+  }
   if (parsed.data.WEATHER_PROVIDER === "openweather" && !parsed.data.OPENWEATHER_API_KEY) {
     throw new Error("OPENWEATHER_API_KEY missing for WEATHER_PROVIDER=openweather in production — startup aborted");
   }
@@ -383,7 +412,23 @@ if (parsed.data.NODE_ENV === "production") {
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === "production";
 export const isTest = env.NODE_ENV === "test";
-export const isDev = env.NODE_ENV === "development";
+
+/**
+ * Dev-only waivers need NODE_ENV to be SET, not defaulted (AUTH-12). The schema
+ * defaults an unset NODE_ENV to "development" so a bare checkout boots, but a
+ * deployment that forgot the variable must not thereby lose every rate limiter
+ * and start returning raw 500 messages. `.env.example` sets it explicitly.
+ */
+export function devWaiversEnabled(rawNodeEnv: string | undefined): boolean {
+  return rawNodeEnv === "development";
+}
+export function internalErrorsExposed(rawNodeEnv: string | undefined): boolean {
+  return rawNodeEnv === "development" || rawNodeEnv === "test";
+}
+/** Rate limiters skip themselves only for an explicitly-development process. */
+export const limitersWaived = devWaiversEnabled(process.env.NODE_ENV);
+/** The 500 handler returns the raw message only in explicit development/test. */
+export const exposeInternalErrors = internalErrorsExposed(process.env.NODE_ENV);
 
 /**
  * Whether the SEC-04 step-up gates (withdrawals, account deletion) enforce a

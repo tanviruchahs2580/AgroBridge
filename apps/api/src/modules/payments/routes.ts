@@ -2,27 +2,25 @@ import { Router } from "express";
 import type { Payment, Prisma } from "@prisma/client";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
-import { createHash } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission, hasPermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
-import { notFound, unprocessable, forbidden, phoneNotVerified, conflict, paymentGatewayUnconfigured, paymentGatewayUnavailable, otpExpired } from "../../shared/errors/index.js";
+import { notFound, unprocessable, forbidden, phoneNotVerified, conflict, paymentGatewayUnconfigured, paymentGatewayUnavailable, otpExpired, nothingToPay } from "../../shared/errors/index.js";
 import { ok, idempotencyKeyOf } from "../../middleware/context.js";
 import { acceptIdempotencyKeyHeader } from "../../middleware/idempotency.js";
 import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
-import { getActiveMembership } from "../../lib/membership.js";
+import { getActiveMembership } from "../membership/service.js";
 import { notify } from "../../providers/notification/service.js";
 import { audit } from "../../middleware/audit.js";
 import { paymentIntentsTotal } from "../../lib/metrics.js";
-import { logger } from "../../lib/logger.js";
 import { env, isProd } from "../../config/env.js";
 import { createRedisStore } from "../../lib/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 import { getPaymentProvider } from "../../providers/payment/index.js";
 import { assertMayActOnProcurementOffer, assertNotSelfDealing } from "../../lib/separationOfDuties.js";
 import { paymentMetaOf, idempotencyKeyOfMeta, voidPendingIntents } from "../../lib/pendingIntents.js";
-import { claimPendingPayment } from "./meta.js";
+import { claimAndApplyPayment, reconcileLiveVerdict } from "./settlement.js";
 import { maskPhone } from "../../shared/utils/mask.js";
 import { assertStepUpOk, consumeOtpChallenge } from "../../lib/otp.js";
 import { stepUpEnforced } from "../../config/env.js";
@@ -112,8 +110,12 @@ function paymentIntentEnvelope(payment: Payment, redirectUrl?: string) {
     paymentId: payment.id,
     refNo: payment.refNo,
     amountPaisa: payment.amountPaisa,
+    // PAY-12: a keyed replay can return an intent that has since been voided
+    // or settled. The status says so, and the checkout URL is offered only
+    // while the intent can still be paid — never a dead session.
+    status: payment.status,
     providerMode: env.PAYMENT_PROVIDER,
-    ...(redirectUrl ? { redirectUrl } : {}),
+    ...(redirectUrl && payment.status === "PENDING" ? { redirectUrl } : {}),
     messageBn: provider.mode === "sandbox" ? "স্যান্ডবক্স মোড — কোনো প্রকৃত অর্থ লেনদেন হবে না।" : undefined,
     messageEn: provider.mode === "sandbox" ? "Sandbox mode — no real money will move." : undefined,
   };
@@ -140,85 +142,32 @@ function apiPublicBaseUrl(req: import("express").Request): string {
 }
 
 /**
- * Business side effects of a successful payment. Called exactly once per
- * payment because callers must first win the PENDING->SUCCEEDED claim.
- * Side effects themselves are conditional where possible (defense in depth):
- * each predicate re-asserts the target is still PAYABLE, so a payment that
- * settles against an object someone already cancelled or refunded cannot
- * resurrect it.
- *
- * When a side effect finds nothing payable the money is at the gateway while
- * the object is closed. That is not an error to swallow — it is the
- * reconciliation case, so it is audited with the payment reference and left for
- * support (the refund endpoint accepts a SUCCEEDED ORDER payment for exactly
- * this shape).
+ * Re-asserts, inside the intent transaction, that an ORDER or BOOKING is still
+ * payable (PAY-13): the same predicate as the up-front read, applied as an
+ * update so the check and the row lock are one statement. Membership plans
+ * have no lifecycle and always pass.
  */
-export async function applyPaymentSideEffects(
+async function reclaimPayablePurpose(
   tx: Prisma.TransactionClient,
-  payment: { purposeType: string; purposeId: string; userId: string; id?: string; refNo?: string },
-) {
-  if (payment.purposeType === "ORDER") {
-    // CONFIRMED is part of the predicate, not decoration: cancellation sets
-    // CANCELLED and returns the stock to the pool, so flipping a cancelled
-    // order to PAID would leave the buyer's money captured against goods that
-    // are no longer committed to them.
-    const applied = await tx.order.updateMany({
-      where: { id: payment.purposeId, status: "CONFIRMED", paymentStatus: "UNPAID" },
-      data: { status: "PAID", paymentStatus: "PAID" },
+  purposeType: "ORDER" | "BOOKING" | "MEMBERSHIP",
+  purposeId: string,
+  userId: string,
+): Promise<boolean> {
+  if (purposeType === "ORDER") {
+    const r = await tx.order.updateMany({
+      where: { id: purposeId, userId, status: { in: ["CONFIRMED", "PENDING"] }, paymentStatus: "UNPAID" },
+      data: { paymentStatus: "UNPAID" },
     });
-    if (applied.count !== 1) {
-      await audit({
-        actorId: null,
-        action: "PAYMENT_NOT_PAYABLE",
-        entityType: "Payment",
-        entityId: payment.id ?? payment.purposeId,
-        meta: {
-          refNo: payment.refNo ?? null,
-          purposeType: payment.purposeType,
-          purposeId: payment.purposeId,
-          reason: "order no longer CONFIRMED+UNPAID when the payment settled — captured money needs a refund decision",
-        },
-      });
-    }
-  } else if (payment.purposeType === "BOOKING") {
-    const applied = await tx.booking.updateMany({
-      where: { id: payment.purposeId, status: { in: ["REQUESTED", "ASSIGNED"] }, paymentStatus: "UNPAID" },
-      data: { paymentStatus: "PAID" },
-    });
-    if (applied.count !== 1) {
-      await audit({
-        actorId: null,
-        action: "PAYMENT_NOT_PAYABLE",
-        entityType: "Payment",
-        entityId: payment.id ?? payment.purposeId,
-        meta: {
-          refNo: payment.refNo ?? null,
-          purposeType: payment.purposeType,
-          purposeId: payment.purposeId,
-          reason: "booking was cancelled or already settled when the payment settled — captured money needs a refund decision",
-        },
-      });
-    }
-  } else if (payment.purposeType === "MEMBERSHIP") {
-    // Both reads go through the TRANSACTION client (AUD-V3): the outer
-    // client read a different snapshot, so an expiry extension racing this
-    // claim could compute "extend from" on a stale base even though the
-    // writes correctly used tx.
-    const plan = await tx.membershipPlan.findUnique({ where: { tier: payment.purposeId } });
-    const durationDays = plan?.durationDays ?? 365;
-    const profile = await tx.farmerProfile.findUnique({
-      where: { userId: payment.userId },
-      select: { membershipExpiresAt: true },
-    });
-    // Extend from existing expiry when still active, else from now.
-    const base = profile?.membershipExpiresAt && profile.membershipExpiresAt > new Date() ? profile.membershipExpiresAt : new Date();
-    const expiresAt = new Date(base.getTime() + durationDays * 86_400_000);
-    await tx.farmerProfile.upsert({
-      where: { userId: payment.userId },
-      update: { membershipTier: payment.purposeId, membershipExpiresAt: expiresAt },
-      create: { userId: payment.userId, membershipTier: payment.purposeId, membershipExpiresAt: expiresAt },
-    });
+    return r.count === 1;
   }
+  if (purposeType === "BOOKING") {
+    const r = await tx.booking.updateMany({
+      where: { id: purposeId, userId, paymentStatus: "UNPAID", status: { in: ["REQUESTED", "ASSIGNED"] } },
+      data: { paymentStatus: "UNPAID" },
+    });
+    return r.count === 1;
+  }
+  return true;
 }
 
 /**
@@ -244,15 +193,23 @@ paymentsRouter.post(
       // made the validation contract lie (AUD-V3 L-7).
       purposeType: z.enum(["ORDER", "BOOKING", "MEMBERSHIP"]),
       purposeId: z.string().min(5),
+      // PAY-18: the body half of the key contract. Without it in the schema
+      // the parsed body dropped the key (and the header's mapped copy), so a
+      // body-key retry superseded the first intent instead of replaying it.
+      clientRequestId: z.string().min(8).max(100).optional(),
     }),
   }),
   async (req, res, next) => {
     try {
       // The body is validated by zod above; the cast narrows it to the same
       // union the schema enforces (voidPendingIntents is typed against it).
-      const { purposeType, purposeId } = req.body as { purposeType: "ORDER" | "BOOKING" | "MEMBERSHIP"; purposeId: string };
+      const { purposeType, purposeId, clientRequestId: bodyKey } = req.body as {
+        purposeType: "ORDER" | "BOOKING" | "MEMBERSHIP";
+        purposeId: string;
+        clientRequestId?: string;
+      };
       const userId = getAuth(req).userId;
-      const clientKey = idempotencyKeyOf(req);
+      const clientKey = idempotencyKeyOf(req) ?? bodyKey;
 
       // Keyed replay fast path: this key already produced a payment (retry
       // after a lost response, duplicate submit) — return the ORIGINAL intent
@@ -286,6 +243,9 @@ paymentsRouter.post(
         if (!plan || !plan.isActive) throw notFound("Membership plan");
         amountPaisa = plan.pricePaisa;
       }
+      // PAY-21: nothing to collect means nothing to open — no gateway session
+      // and no PENDING row for a zero amount (the free BRONZE plan).
+      if (amountPaisa <= 0) throw nothingToPay();
 
       // One reference number is generated up front and used for BOTH the
       // gateway session (tran_id) and our Payment row, so the webhook can match
@@ -301,7 +261,10 @@ paymentsRouter.post(
       let gatewayRef: string;
       let gatewayMeta: Record<string, unknown> = { mode: env.PAYMENT_PROVIDER };
 
-      if (provider.mode === "live") {
+      // PAY-11: any real gateway opens a session — SSLCommerz in sandbox mode
+      // too (sandbox.sslcommerz.com). Only the in-process simulator mints a
+      // local reference; it is settled by the simulated confirm endpoint.
+      if (provider.name !== "sandbox") {
         const returnBaseUrl = apiPublicBaseUrl(req);
         let intent: Awaited<ReturnType<typeof provider.createPayment>>;
         try {
@@ -348,6 +311,14 @@ paymentsRouter.post(
           // membership tier), so an unscoped supersede would cancel other users'
           // in-flight checkouts. The void merges rather than replaces metaStr so
           // a superseded keyed intent still answers a keyed retry (F-23).
+          // PAY-13: the purpose was read before the gateway call; re-claim it
+          // here with the same predicate. The no-op write takes the row lock,
+          // so a cancel that committed in the meantime refuses the intent, and
+          // one still in flight waits and then voids the row inserted below.
+          if (!(await reclaimPayablePurpose(tx, purposeType, purposeId, userId))) {
+            throw notFound(purposeType === "ORDER" ? "Payable order" : "Payable booking");
+          }
+
           await voidPendingIntents(tx, { purposeType, purposeId, userId, reason: "superseded_by_new_intent" });
 
           const created = await tx.payment.create({
@@ -413,94 +384,6 @@ paymentsRouter.post(
 );
 
 /**
- * Claims a PENDING payment and applies its side effects exactly once. Both the
- * sandbox confirm path and the live gateway reconciliation path funnel through
- * here so the idempotency guarantee lives in one place.
- * Returns false when the payment was not claimable (already final, superseded).
- */
-export async function claimAndApplyPayment(
-  payment: { id: string; userId: string; refNo: string; purposeType: string; purposeId: string },
-  meta: Record<string, unknown>
-): Promise<boolean> {
-  let claimed = false;
-  await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    // The claim itself (claimPendingPayment) merges the row's current meta, so
-    // a client idempotency key survives settlement — a client retrying intent
-    // creation after a lost response still has to find THIS payment once it is
-    // no longer PENDING (F-02; the webhook calls the same helper).
-    claimed = await claimPendingPayment(tx, payment.id, meta);
-    if (!claimed) return;
-    await applyPaymentSideEffects(tx, payment);
-  }, { timeout: 15000, maxWait: 8000 });
-
-  if (claimed) {
-    await audit({ actorId: payment.userId, action: "PAYMENT_SUCCEEDED", entityType: "Payment", entityId: payment.id, meta });
-    await notify({
-      userId: payment.userId,
-      type: "PAYMENT",
-      category: "CRITICAL",
-      titleBn: `পেমেন্ট সফল (${payment.refNo})`,
-      titleEn: `Payment successful (${payment.refNo})`,
-      bodyBn: meta.sandbox ? "স্যান্ডবক্স লেনদেন।" : "পেমেন্ট নিশ্চিত হয়েছে।",
-      bodyEn: meta.sandbox ? "Sandbox transaction." : "Payment confirmed.",
-      refType: "PAYMENT",
-      refId: payment.id,
-    });
-    paymentIntentsTotal.inc({ purpose_type: payment.purposeType, status: "confirmed" });
-  }
-  return claimed;
-}
-
-/**
- * Reconciliation rule shared by every live-gateway confirmation path
- * (`GET /:id/status`, gateway return): the webhook's own standard — a verdict
- * from the gateway proves the SESSION succeeded, not that it belongs to THIS
- * charge — applied to the amount before any PENDING→SUCCEEDED claim. A
- * mismatched, missing, or non-finite amount leaves the payment PENDING (the
- * signed webhook remains the final authority) and is audited so a partial
- * payment can be reconciled by an operator instead of silently dropping.
- */
-export async function reconcileLiveVerdict(
-  payment: { id: string; userId: string; refNo: string; purposeType: string; purposeId: string; amountPaisa: number },
-  verdict: { status: "SUCCEEDED" | "FAILED" | "PENDING"; amountPaisa?: number }
-): Promise<{ reconciled: boolean; reason?: "amount_mismatch" }> {
-  if (verdict.status === "FAILED") {
-    const failed = await prisma.payment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { status: "FAILED" } });
-    // The PaymentFailures alert watches this series; before this line no code
-    // path emitted it, so a critical alert could never fire. Only a GENUINE
-    // gateway verdict counts — superseded intents are cancellations, not
-    // failures, and must not page anyone.
-    if (failed.count === 1) {
-      paymentIntentsTotal.inc({ purpose_type: payment.purposeType, status: "failed" });
-    }
-    return { reconciled: false };
-  }
-  if (verdict.status !== "SUCCEEDED") return { reconciled: false };
-
-  if (verdict.amountPaisa !== payment.amountPaisa) {
-    logger.warn(
-      { paymentId: payment.id, refNo: payment.refNo, expectedPaisa: payment.amountPaisa, verdictPaisa: verdict.amountPaisa ?? null },
-      "live-gateway reconciliation amount mismatch — payment left PENDING"
-    );
-    await audit({
-      actorId: payment.userId,
-      action: "PAYMENT_RECONCILE_AMOUNT_MISMATCH",
-      entityType: "Payment",
-      entityId: payment.id,
-      meta: { expectedPaisa: payment.amountPaisa, verdictPaisa: verdict.amountPaisa ?? null },
-    });
-    return { reconciled: false, reason: "amount_mismatch" };
-  }
-
-  const claimed = await claimAndApplyPayment(payment, {
-    mode: env.PAYMENT_PROVIDER,
-    verified: true,
-    amountPaisa: verdict.amountPaisa,
-  });
-  return claimed ? { reconciled: true } : { reconciled: false };
-}
-
-/**
  * Sandbox confirm: simulates the gateway return path. Only available when the
  * sandbox provider is actually in use, and — in production — only for a
  * deployment that explicitly opted in (ALLOW_SANDBOX_PAYMENTS_IN_PRODUCTION).
@@ -544,7 +427,8 @@ paymentsRouter.get("/:id/status", validate({ params: idParams }), async (req, re
     }
 
     const provider = getPaymentProvider();
-    if (provider.mode !== "live") {
+    // PAY-11: the simulator has no gateway to ask; every real gateway does.
+    if (provider.name === "sandbox") {
       ok(res, { status: payment.status, reconciled: false, providerMode: env.PAYMENT_PROVIDER });
       return;
     }
@@ -599,6 +483,22 @@ paymentsRouter.get("/", async (req, res, next) => {
 // ---------------- Refunds (platform-initiated, orders only in v1) ----------------
 
 /**
+ * The booking side of a BOOKING refund (PAY-08), inside the payment claim's
+ * transaction. A refunded booking that has not been delivered cannot proceed,
+ * so it is cancelled with the refund reason; a completed one keeps its history
+ * and only its payment side changes. A booking that was cancelled before the
+ * money settled (the PAYMENT_NOT_PAYABLE case) is UNPAID and left as it is —
+ * the payment row alone records the refund.
+ */
+async function refundBooking(tx: Prisma.TransactionClient, bookingId: string, reason: string): Promise<void> {
+  await tx.booking.updateMany({
+    where: { id: bookingId, paymentStatus: "PAID", status: { in: ["REQUESTED", "ASSIGNED", "IN_PROGRESS"] } },
+    data: { status: "CANCELLED", paymentStatus: "REFUNDED", cancelReason: reason },
+  });
+  await tx.booking.updateMany({ where: { id: bookingId, paymentStatus: "PAID" }, data: { paymentStatus: "REFUNDED" } });
+}
+
+/**
  * `gatewayRef` is the reference the LIVE gateway returned when the operator
  * issued the refund in its dashboard. This endpoint never calls the gateway —
  * with a live provider it records the already-issued refund bookkeeping-style,
@@ -644,7 +544,7 @@ paymentsRouter.post(
       if (payment.purposeType === "MEMBERSHIP") {
         throw unprocessable("Membership purchases are non-refundable while active (see Terms)");
       }
-      if (payment.purposeType !== "ORDER") {
+      if (payment.purposeType !== "ORDER" && payment.purposeType !== "BOOKING") {
         throw unprocessable(`Refunds for ${payment.purposeType} are not supported yet`);
       }
 
@@ -656,16 +556,30 @@ paymentsRouter.post(
         // Atomic claim: only one refund can transition SUCCEEDED -> REFUNDED.
         // Live mode stores the operator-supplied gateway reference verbatim;
         // sandbox generates its own RFND- ref (unchanged).
-        const claimed = await tx.payment.updateMany({
-          where: { id: payment.id, status: "SUCCEEDED" },
-          data: { status: "REFUNDED", refundedAt: new Date(), refundRef: liveRefundRef ?? refNo("RFND") },
-        });
+        // PAY-12: a CAPTURED_UNAPPLIED row (money verified against a voided
+        // intent) is refundable too; the claim repeats the status it was read
+        // with, so a concurrent change still loses.
+        const refundable = payment.status === "SUCCEEDED" || payment.status === "CAPTURED_UNAPPLIED";
+        const claimed = refundable
+          ? await tx.payment.updateMany({
+              where: { id: payment.id, status: payment.status },
+              data: { status: "REFUNDED", refundedAt: new Date(), refundRef: liveRefundRef ?? refNo("RFND") },
+            })
+          : { count: 0 };
         if (claimed.count !== 1) throw conflict(`Payment already ${payment.status}`);
 
-        await tx.order.updateMany({
-          where: { id: payment.purposeId, paymentStatus: "PAID" },
-          data: { status: "REFUNDED", paymentStatus: "REFUNDED" },
-        });
+        // A captured-unapplied payment never paid its order or booking, so
+        // their state is left as it is.
+        if (payment.status === "SUCCEEDED") {
+          if (payment.purposeType === "ORDER") {
+            await tx.order.updateMany({
+              where: { id: payment.purposeId, paymentStatus: "PAID" },
+              data: { status: "REFUNDED", paymentStatus: "REFUNDED" },
+            });
+          } else {
+            await refundBooking(tx, payment.purposeId, reason);
+          }
+        }
 
         // Compensating ledger entry. Balance may go negative on deliberate
         // refunds exceeding wallet balance — documented ops behaviour.
@@ -1062,33 +976,3 @@ membershipRouter.get("/plans", async (_req, res, next) => {
     next(e);
   }
 });
-
-/**
- * SSLCommerz IPN signature validation — the algorithm the gateway documents
- * (developer.sslcommerz.com/docs.html, IPN section, retrieved 2026-11-22,
- * ADR-0023): hash ONLY the parameters named in `verify_key` (comma-separated)
- * together with `store_passwd` as the lowercase MD5 of the store password,
- * key-sorted, joined as `key=value&…`, MD5'd. The retired in-house recipe
- * hashed every posted parameter, so real IPNs could never verify and the tests
- * only proved self-consistency (PAY-01/TST-01). A missing `verify_key` is the
- * documented `false`: "" can never pass the webhook's length check.
- */
-export function sslcommerzSignature(params: Record<string, string>, storePassword: string): string {
-  if (!params.verify_key) return "";
-  const named = params.verify_key
-    .split(",")
-    .map((k) => k.trim())
-    .filter(Boolean);
-  const data = new Map<string, string>();
-  for (const k of named) {
-    if (typeof params[k] === "string") data.set(k, params[k]);
-  }
-  data.set("store_passwd", createHash("md5").update(storePassword, "utf8").digest("hex"));
-  const hashString = [...data.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([k, v]) => `${k}=${v}`)
-    .join("&");
-  // PHP md5() yields lowercase; the webhook normalises both sides to upper
-  // case for the constant-time compare, so hex case is equivalence here.
-  return createHash("md5").update(hashString, "utf8").digest("hex").toUpperCase();
-}

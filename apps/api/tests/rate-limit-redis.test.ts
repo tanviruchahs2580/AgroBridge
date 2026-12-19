@@ -137,11 +137,18 @@ vi.mock("ioredis", () => ({ Redis: fake.FakeRedis }));
 
 import { createRedisStore } from "../src/infrastructure/rateLimitRedis.js";
 
+let connectionSeq = 0;
+let url = "";
+
 describe("createRedisStore — Redis-backed rate-limit store", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     fake.FakeRedis.instances.length = 0;
+    // A fresh URL per test: connections are shared per URL (AUTH-13), so a
+    // reused URL would hand this test the previous test's client.
+    connectionSeq += 1;
+    url = `redis://unused:6379/${connectionSeq}`;
   });
 
   afterEach(() => {
@@ -149,7 +156,7 @@ describe("createRedisStore — Redis-backed rate-limit store", () => {
   });
 
   it("counts hits per key inside one fixed window, without resetting its TTL", async () => {
-    const store = createRedisStore("redis://unused:6379", 60_000);
+    const store = createRedisStore(url, 60_000);
     expect(fake.FakeRedis.instances).toHaveLength(1);
     const client = fake.FakeRedis.instances[0]!;
 
@@ -173,7 +180,7 @@ describe("createRedisStore — Redis-backed rate-limit store", () => {
   });
 
   it("takes the window from init() when none was passed to the factory", async () => {
-    const store = createRedisStore("redis://unused:6379");
+    const store = createRedisStore(url);
     await store.init!({ windowMs: 30_000 } as Options);
 
     await store.increment("k");
@@ -181,7 +188,7 @@ describe("createRedisStore — Redis-backed rate-limit store", () => {
   });
 
   it("falls back to a 15-minute window before init() runs", async () => {
-    const store = createRedisStore("redis://unused:6379");
+    const store = createRedisStore(url);
 
     await store.increment("k");
     expect(fake.FakeRedis.instances[0]!.evalCalls).toEqual([{ key: "rl:default:k", seconds: 900 }]);
@@ -193,7 +200,7 @@ describe("createRedisStore — Redis-backed rate-limit store", () => {
    * the account is no longer locked out of its own login bucket forever.
    */
   it("heals a TTL-less orphan key by re-attaching a window", async () => {
-    const store = createRedisStore("redis://unused:6379", 60_000);
+    const store = createRedisStore(url, 60_000);
     const client = fake.FakeRedis.instances[0]!;
 
     // Simulate the orphan directly: a counter with no expiry.
@@ -206,7 +213,7 @@ describe("createRedisStore — Redis-backed rate-limit store", () => {
   });
 
   it("expires the window: past windowMs the counter restarts at 1 with a fresh TTL", async () => {
-    const store = createRedisStore("redis://unused:6379", 60_000);
+    const store = createRedisStore(url, 60_000);
     await store.increment("k");
     await store.increment("k");
     expect((await store.increment("k")).totalHits).toBe(3);
@@ -224,7 +231,7 @@ describe("createRedisStore — Redis-backed rate-limit store", () => {
   });
 
   it("decrement and resetKey act on the same namespaced counter", async () => {
-    const store = createRedisStore("redis://unused:6379", 60_000);
+    const store = createRedisStore(url, 60_000);
     const client = fake.FakeRedis.instances[0]!;
 
     await store.increment("k");
@@ -243,40 +250,39 @@ describe("createRedisStore — Redis-backed rate-limit store", () => {
    * limiter the tighter budget silently governs the looser one — that is what
    * made four auth limiters share a single bucket before this was fixed.
    *
-   * The fake gives each store its own client, so this asserts the property that
-   * actually differs between the two limiters: the Redis key they write. Same
-   * logical key, same server, different namespaces — hence different counters.
+   * Since AUTH-13 both limiters share one connection, so this asserts the
+   * property that actually differs between them: the Redis key they write.
+   * Same logical key, same server, different namespaces — different counters.
    */
   it("namespaces counters per limiter, so two limiters never share a bucket", async () => {
-    const otpRequest = createRedisStore("redis://unused:6379", 60_000, "auth-otp-request");
-    const otpVerify = createRedisStore("redis://unused:6379", 60_000, "auth-otp-verify");
-    const requestClient = fake.FakeRedis.instances[0];
-    const verifyClient = fake.FakeRedis.instances[1];
-    if (!requestClient || !verifyClient) throw new Error("expected one fake Redis client per store");
+    const otpRequest = createRedisStore(url, 60_000, "auth-otp-request");
+    const otpVerify = createRedisStore(url, 60_000, "auth-otp-verify");
+    const client = fake.FakeRedis.instances[0];
+    if (!client) throw new Error("expected one fake Redis client");
 
     // The same logical key, counted by two limiters.
     expect((await otpRequest.increment("u:42")).totalHits).toBe(1);
     expect((await otpRequest.increment("u:42")).totalHits).toBe(2);
     expect((await otpVerify.increment("u:42")).totalHits).toBe(1);
 
-    expect(requestClient.peek("rl:auth-otp-request:u:42")).toBe(2);
-    expect(verifyClient.peek("rl:auth-otp-verify:u:42")).toBe(1);
-
-    // The verify limiter never touches the request limiter's key, and the two
-    // key sets are disjoint — the collision the prefix exists to prevent.
-    expect(verifyClient.peek("rl:auth-otp-request:u:42")).toBeUndefined();
-    const requestKeys = requestClient.keys().filter((k) => k.endsWith(":u:42"));
-    const verifyKeys = verifyClient.keys().filter((k) => k.endsWith(":u:42"));
-    expect(requestKeys.filter((k) => verifyKeys.includes(k))).toEqual([]);
+    expect(client.peek("rl:auth-otp-request:u:42")).toBe(2);
+    expect(client.peek("rl:auth-otp-verify:u:42")).toBe(1);
 
     // Resetting one limiter's window leaves the other's counter intact.
     await otpRequest.resetKey("u:42");
-    expect(requestClient.peek("rl:auth-otp-request:u:42")).toBeUndefined();
-    expect(verifyClient.peek("rl:auth-otp-verify:u:42")).toBe(1);
+    expect(client.peek("rl:auth-otp-request:u:42")).toBeUndefined();
+    expect(client.peek("rl:auth-otp-verify:u:42")).toBe(1);
+  });
+
+  it("opens one connection per Redis URL, however many limiters use it (AUTH-13)", () => {
+    for (const prefix of ["global", "auth-login", "auth-otp", "financial", "ai-advisory"]) createRedisStore(url, 60_000, prefix);
+    expect(fake.FakeRedis.instances).toHaveLength(1);
+    createRedisStore(`${url}-other`, 60_000, "global");
+    expect(fake.FakeRedis.instances).toHaveLength(2);
   });
 
   it("fails open on Redis errors instead of throwing into the request path", async () => {
-    const store = createRedisStore("redis://unused:6379", 60_000);
+    const store = createRedisStore(url, 60_000);
     const client = fake.FakeRedis.instances[0]!;
     client.failure = new Error("ECONNREFUSED");
 

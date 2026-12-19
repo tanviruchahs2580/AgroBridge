@@ -76,6 +76,7 @@ user-facing claim rests on the guess.
 | --- | --- | --- | --- |
 | Advisory rate limit | 30 / hour / account (per-account key, not per-IP) | `AI_HOURLY_LIMIT` | **Deliberate** |
 | Monthly spend breaker | ৳500 (50 000 paisa); in production the hosted provider returns 429 `AI_BUDGET_EXCEEDED`, non-prod falls back to the offline engine | `AI_MONTHLY_BUDGET_PAISA` | **Deliberate**; production startup refuses `AI_PROVIDER=openai-compatible` with `AI_COST_PER_1K_TOKENS_PAISA=0` |
+| Per-account share | ৳50 (5 000 paisa) per account per month; past it that account gets 429 `AI_USER_BUDGET_EXCEEDED` in production, the offline engine elsewhere (AI-5) | `AI_USER_MONTHLY_BUDGET_PAISA` | **Guessed** — a tenth of the default tenant budget; the operator tunes it |
 | Cost estimate | paisa per 1k tokens | `AI_COST_PER_1K_TOKENS_PAISA` | **Guessed** — the operator sets the real tariff |
 | Usage log fields | provider, model, kbVersion, requestId, latencyMs, success, tokens in/out, cost estimate | `AiUsageLog` | **Structural**; no raw question/answer in the log table (they live in the owner-scoped advisory rows) |
 

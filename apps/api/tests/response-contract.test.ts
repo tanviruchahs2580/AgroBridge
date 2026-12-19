@@ -177,11 +177,14 @@ describe("API response shapes consumed by the web app", () => {
     // code is still inside the ±1 verification window.
     const totpAdmin = await createUserWithRole("ADMIN");
     const totpAuth = { Authorization: `Bearer ${totpAdmin.accessToken}` };
-    const totpEnroll = await request(app).post("/api/v1/auth/totp/enroll").set(totpAuth);
+    const totpEnroll = await request(app).post("/api/v1/auth/totp/enroll").set(totpAuth).send({ otp: await requestStepUpCode(totpAdmin.accessToken) });
     const totpSecret = totpEnroll.body?.data?.secret as string | undefined;
-    const totpCode = totpSecret ? totpAt(totpSecret, Math.floor(Date.now() / 30_000)) : "000000";
-    const totpActivate = await request(app).post("/api/v1/auth/totp/activate").set(totpAuth).send({ code: totpCode });
-    const totpDisable = await request(app).post("/api/v1/auth/totp/disable").set(totpAuth).send({ code: totpCode });
+    // Two successive steps: a code is accepted once (AUTH-4), so the disable
+    // probe needs a later step than the activation consumed.
+    const totpStep = Math.floor(Date.now() / 30_000);
+    const totpCodeAt = (s: number) => (totpSecret ? totpAt(totpSecret, s) : "000000");
+    const totpActivate = await request(app).post("/api/v1/auth/totp/activate").set(totpAuth).send({ code: totpCodeAt(totpStep - 1) });
+    const totpDisable = await request(app).post("/api/v1/auth/totp/disable").set(totpAuth).send({ code: totpCodeAt(totpStep) });
 
     // A real element for GET /disease/cases (F-68); the upload response is the same
     // case element and is probed too. The stored image is removed after the run.
