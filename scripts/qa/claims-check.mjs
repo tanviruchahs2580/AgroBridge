@@ -9,7 +9,9 @@
  *  2. the version in version.json equals the version in every workspace
  *     manifest and the root manifest (single source, ADR-0006);
  *  3. no hardcoded test-count claims return to the current-state documents
- *     ("# 150 tests" style) — counts live in run output, never in prose.
+ *     ("# 150 tests" style) — counts live in run output, never in prose;
+ *  4. the documents that say what ships (README.md, docs/STATUS.md) carry no
+ *     product overclaim (scripts/qa/product-claims.mjs).
  *
  * F-47: the gate used to own only README.md, CONTRIBUTING.md and
  * docs/testing.md — the documents carrying the load-bearing governance claims
@@ -27,6 +29,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
+import { overclaims } from "./product-claims.mjs";
 
 const root = execSync("git rev-parse --show-toplevel", { encoding: "utf8" }).trim();
 const tracked = new Set(
@@ -98,8 +101,20 @@ for (const doc of docFiles) {
   if (countClaim.test(text)) failures.push(`${doc}: hardcoded test count in prose (counts move — reference the run output instead)`);
 }
 
+// --- 4. product-truth claims (MP-PRD-07) -----------------------------------
+// The two documents that say what ships must not describe the advisor or the
+// disease intake as more than they are. The phrase list and its reason live in
+// product-claims.mjs; legal and store-listing text is the owner's to change,
+// so it is not checked here.
+for (const doc of ["README.md", "docs/STATUS.md"]) {
+  if (!tracked.has(doc)) continue;
+  for (const phrase of overclaims(readFileSync(join(root, doc), "utf8"))) {
+    failures.push(`${doc}: overclaim "${phrase}" — the advisor is a pilot knowledge base under agronomist review`);
+  }
+}
+
 if (failures.length) {
   console.error("claims-check failed:\n" + failures.map((f) => ` - ${f}`).join("\n"));
   process.exit(1);
 }
-console.log("claims-check clean: documented scripts resolve, one version source, no count claims");
+console.log("claims-check clean: documented scripts resolve, one version source, no count claims, no overclaims");
