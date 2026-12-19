@@ -1,6 +1,6 @@
 # AI Agro Agent
 
-> **Owner:** engineering · **Purpose:** AI provider contract, grounding and evaluation · **Last verified:** 2026-10-19 (branch `audit/v2-remediation`; re-verify with the claims/link checks in CI).
+> **Owner:** engineering · **Purpose:** AI provider contract, grounding and evaluation · **Last verified:** 2026-12-20 (branch `wp/1.2-product-truth-guards`; re-verify with the claims/link checks in CI).
 
 
 See also: the request flow is drawn in `docs/architecture.md` ("AI advisory" sequence diagram);
@@ -11,9 +11,10 @@ prompt-injection controls and their tests are catalogued in `docs/threat-model.m
 Question → sanitize (strip code fences, role prefixes, [INST]-style markers, angle brackets; ≤1000 chars)
         → context extraction (farmer, active crop + stage, district)
         → provider gateway
-             ├── offline-agro-engine (default): grounded retrieval over curated KB
-             └── openai-compatible adapter: KB entries injected as clearly-delimited
+     ├── offline-agro-engine (default): grounded retrieval over the pilot KB
+     └── openai-compatible adapter: KB entries injected as clearly-delimited
                  reference data, hardened system prompt, refuse-if-insufficient instruction
+        → unsourced treatment removed (AI_UNSOURCED_TREATMENT_MODE, see below)
         → confidence scoring → low-confidence ⇒ expert-verification note appended
         → persistence (AdvisoryQuery) + usage telemetry (AiUsageLog)
 ```
@@ -68,6 +69,19 @@ Every `knowledge.ts` entry carries a sources ledger (`sourceName`, `sourceUrl`, 
 sign-off has been recorded. Provenance and re-use rights are pending owner + agronomist review —
 the fields exist so that gap is visible and must not be filled with invented citations.
 
+### What an unsourced entry may serve (`AI_UNSOURCED_TREATMENT_MODE`)
+
+None of the entries is agronomist-reviewed, and several carry fertiliser or pesticide guidance.
+`withhold` (the default; decision D-12 in the master plan — a warning does not undo a wrong dose)
+removes every sentence of an `UNSOURCED` entry that names or doses a fertiliser or pesticide and
+serves the rest; nothing is reworded or added (`src/providers/ai/treatment.ts`). An entry that is
+all treatment leaves nothing to serve, so the answer is the abstention with no citation. On the
+hosted adapter the model never sees the withheld sentences, and an answer that repeats a dose from
+memory loses those sentences the same way. A partly-withheld answer is reported in the
+low-confidence band whatever the retrieval score. `warn` serves the entry unchanged with the
+review-pending note. A `REVIEWED` entry — real `sourceName`, `sourceUrl` and `reviewedAt` — is
+served whole in both modes. Pinned by `tests/ai-unsourced-treatment-mode.test.ts`.
+
 ## Versioning (`kbVersion` / `promptVersion`) — A2-04 / A3-07 / A4-06
 - `KB_VERSION` (exported from `src/providers/ai/knowledge.ts`) is `sha256` of a stable
   serialization of the KB, first 12 hex chars, computed once at module load. Any content edit
@@ -76,7 +90,7 @@ the fields exist so that gap is visible and must not be filled with invented cit
 - **Every advisory response carries `kbVersion`** (both engines). The offline engine reports the
   version of the corpus it actually retrieved from — an evaluation-only corpus override gets its
   own hash and can never masquerade as the production KB.
-- The hosted adapter adds `promptVersion` (`PROMPT_VERSION = "v1"` in `openai-compat.ts`, bumped
+- The hosted adapter adds `promptVersion` (`PROMPT_VERSION = "v2"` in `openai-compat.ts`, bumped
   whenever the prompt template changes materially) to its responses. **The offline engine omits
   `promptVersion`**: it has no prompt, and its `model` id (`kb-retrieval-v1`) is the template
   identity. The gateway logs both values in its existing usage/telemetry path (a structured

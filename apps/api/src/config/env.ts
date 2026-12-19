@@ -169,6 +169,14 @@ const schema = z.object({
    */
   WEATHER_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().default(600),
   AI_PROVIDER: z.enum(["offline", "openai-compatible"]).default("offline"),
+  /**
+   * What an UNSOURCED knowledge-base entry may serve. `withhold` removes every
+   * sentence that names or doses a fertiliser or pesticide and appends the
+   * expert-verification referral; `warn` serves the entry unchanged with the
+   * review-pending note. The default withholds: a warning does not undo a
+   * wrong dose.
+   */
+  AI_UNSOURCED_TREATMENT_MODE: z.enum(["withhold", "warn"]).default("withhold"),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
   OPENAI_MODEL: z.string().default("gpt-4o-mini"),

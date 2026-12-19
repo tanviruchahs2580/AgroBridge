@@ -2,6 +2,7 @@ import { retrieve, KbEntry, KB_VERSION, kbVersionOf, sourceRefOf } from "./knowl
 import {
   AiContext,
   AiAnswer,
+  abstainAnswer,
   expertVerificationNote,
   unreviewedTreatmentNote,
   unreviewedTreatmentRequired,
@@ -9,6 +10,8 @@ import {
   AiProvider,
 } from "./types.js";
 import { retrievalConfidence } from "./scoring.js";
+import { servedGuidance, UnsourcedTreatmentMode } from "./treatment.js";
+import { env } from "../../config/env.js";
 
 /**
  * Deterministic, grounded, offline AI engine.
@@ -29,10 +32,13 @@ export class OfflineAgroEngine implements AiProvider {
   private readonly kbVersion: string;
 
   /**
-   * `corpus` is an evaluation-only override (degradation runs); production
-   * constructs the engine with no arguments and retrieves from the built-in KB.
+   * `corpus` and `treatmentMode` are evaluation-only overrides (degradation
+   * runs); production constructs the engine with no arguments, retrieves from
+   * the built-in KB and follows AI_UNSOURCED_TREATMENT_MODE.
    */
-  constructor(private readonly opts: { corpus?: KbEntry[] } = {}) {
+  constructor(
+    private readonly opts: { corpus?: KbEntry[]; treatmentMode?: UnsourcedTreatmentMode } = {}
+  ) {
     this.kbVersion = opts.corpus ? kbVersionOf(opts.corpus) : KB_VERSION;
   }
 
@@ -42,13 +48,8 @@ export class OfflineAgroEngine implements AiProvider {
     const { entries, scores } = retrieve(q, ctx.cropName, this.opts.corpus);
 
     if (entries.length === 0) {
-      const answer =
-        (ctx.lang === "bn"
-          ? "আপনার প্রশ্নটি নির্দিষ্টভাবে উত্তর দেওয়ার মতো যথেষ্ট তথ্য আমার কাছে নেই। ফসলের নাম, অবস্থা (পাতা/কাণ্ড/শিকড়) এবং লক্ষণ বিস্তারিত লিখুন — অথবা AgroBridge কৃষিবিদের সাথে কথা বলুন।"
-          : "I do not have grounded information to answer this confidently. Please mention the crop name, affected part (leaf/stem/root), and symptoms in detail — or consult an AgroBridge agronomist.") +
-        expertVerificationNote(ctx.lang);
       return {
-        answer,
+        answer: abstainAnswer(ctx.lang),
         confidence: 0.3,
         provider: this.name,
         model: this.model,
@@ -66,7 +67,23 @@ export class OfflineAgroEngine implements AiProvider {
     // advisor). The resolved source row below the answer still carries both
     // titles, so nothing is lost for a Bengali reader.
     const primaryTitle = ctx.lang === "bn" ? primary.titleBn ?? primary.titleEn : primary.titleEn;
-    const answer = (ctx.lang === "bn" ? primary.answerBn : primary.answerEn) + "\n\n— " + primaryTitle;
+    // An unsourced entry serves its non-treatment sentences only (treatment.ts).
+    const guidance = servedGuidance(primary, ctx.lang, this.opts.treatmentMode ?? env.AI_UNSOURCED_TREATMENT_MODE);
+    // An entry that is all treatment leaves nothing to serve: the answer is the
+    // abstention, and nothing from the entry is cited.
+    if (guidance.withheld && !guidance.text) {
+      return {
+        answer: abstainAnswer(ctx.lang),
+        confidence: 0.3,
+        provider: this.name,
+        model: this.model,
+        lowConfidenceFlag: true,
+        groundedRefs: [],
+        groundedSources: [],
+        kbVersion: this.kbVersion,
+      };
+    }
+    const answer = guidance.text + "\n\n— " + primaryTitle;
 
     // Calibrated confidence: an entry's stored confidence is only earned by
     // multi-hit / phrase matches; a single keyword hit lands in "probably right
@@ -74,8 +91,11 @@ export class OfflineAgroEngine implements AiProvider {
     // advertised off-topic answers at 85% just because one keyword matched.
     // Scores are TOPICAL: the farm-context hint only breaks ranking ties and is
     // excluded here, so farm state cannot inflate the reported confidence.
-    const confidence = Number(retrievalConfidence(entries, scores).toFixed(2));
-    const lowConfidenceFlag = confidence < LOW_CONFIDENCE_THRESHOLD;
+    const topical = Number(retrievalConfidence(entries, scores).toFixed(2));
+    // Guidance with its treatment removed is not the reviewed answer, whatever
+    // the topical score, so it is reported in the low-confidence band.
+    const confidence = guidance.withheld ? Math.min(topical, LOW_CONFIDENCE_THRESHOLD - 0.05) : topical;
+    const lowConfidenceFlag = guidance.withheld || topical < LOW_CONFIDENCE_THRESHOLD;
 
     let text = answer;
     if (lowConfidenceFlag) {
@@ -86,7 +106,7 @@ export class OfflineAgroEngine implements AiProvider {
     // currently UNSOURCED, so chemical guidance carries the review-pending note
     // regardless of the (heuristic) confidence band. Shared with the hosted
     // adapter via `unreviewedTreatmentRequired` (F-44).
-    if (unreviewedTreatmentRequired(answer, entries)) {
+    if (unreviewedTreatmentRequired(guidance.withheld ? guidance.text : answer, entries)) {
       text += unreviewedTreatmentNote(ctx.lang);
     }
 

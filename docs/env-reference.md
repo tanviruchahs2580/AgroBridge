@@ -42,6 +42,7 @@ The first table is the API's contract: every variable is parsed and validated by
 | `OPENWEATHER_API_KEY` | string | — (optional) | no | — | `` |
 | `WEATHER_CACHE_TTL_SECONDS` | number | `600` | no | How long a successful weather fetch is reused, keyed by rounded location. 0 disables caching. Provider failures are never served from cache as "current" — a failure is an honest error, not stale data. | `600` |
 | `AI_PROVIDER` | enum(offline \| openai-compatible) | `"offline"` | no | offline \| openai-compatible | `offline` |
+| `AI_UNSOURCED_TREATMENT_MODE` | enum(withhold \| warn) | `"withhold"` | no | What an UNSOURCED knowledge-base entry may serve. `withhold` removes every sentence that names or doses a fertiliser or pesticide and appends the expert-verification referral; `warn` serves the entry unchanged with the review-pending note. The default withholds: a warning does not undo a wrong dose. | `withhold` (commented) |
 | `OPENAI_API_KEY` | string | — (optional) | no | — | `` |
 | `OPENAI_BASE_URL` | string (url) | `"https://api.openai.com/v1"` | no | — | `https://api.openai.com/v1` |
 | `OPENAI_MODEL` | string | `"gpt-4o-mini"` | no | — | `gpt-4o-mini` |
