@@ -30,6 +30,8 @@ describe("account deletion completion (B-24)", () => {
     expect(patched.status).toBe(200);
     await prisma.user.update({ where: { id: f.user.id }, data: { region: "DHAKA_NORTH" } });
     await prisma.farmerProfile.update({ where: { userId: f.user.id }, data: { nidLast4: "1234" } });
+    // AUTH-18: a pending TOTP enrolment leaves a shared secret on the row.
+    await prisma.user.update({ where: { id: f.user.id }, data: { totpSecret: "JBSWY3DPEHPK3PXP" } });
 
     // Upload one photo through the real endpoint (stores to local uploads dir).
     const up = await uploadImage(f.accessToken, jpegWithExif(), "image/jpeg", "home.jpg");
@@ -71,6 +73,9 @@ describe("account deletion completion (B-24)", () => {
     expect(stored.farmerProfile?.district).toBeNull();
     expect(stored.farmerProfile?.upazila).toBeNull();
     expect(stored.farmerProfile?.nidLast4).toBeNull();
+    // AUTH-18: the TOTP shared secret is credential material; it goes too.
+    expect(stored.totpSecret).toBeNull();
+    expect(stored.totpEnabledAt).toBeNull();
   });
 
   it("still reports deleted:true when storage cleanup fails (best-effort)", async () => {

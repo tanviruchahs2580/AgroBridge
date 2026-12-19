@@ -2,7 +2,12 @@ import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 
-export type NotificationType = "SYSTEM" | "ORDER" | "BOOKING" | "PROCUREMENT" | "PAYMENT" | "WEATHER" | "AI" | "MEMBERSHIP";
+/**
+ * DISEASE_REVIEW (AI-10): a disease photo is reviewed by a human agronomist and
+ * is never an AI diagnosis, so its notifications are not typed "AI".
+ */
+export type NotificationType =
+  | "SYSTEM" | "ORDER" | "BOOKING" | "PROCUREMENT" | "PAYMENT" | "WEATHER" | "AI" | "MEMBERSHIP" | "DISEASE_REVIEW";
 export type NotificationCategory = "CRITICAL" | "ACTION" | "INFO";
 
 /**

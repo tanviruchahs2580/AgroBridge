@@ -738,11 +738,10 @@ jobs:
     timeout-minutes: 20
     needs: [api-quality, api-postgres]
     # id-token + attestations sign the provenance below; contents is the
-    # checkout; packages: write is what the push-to-registry form of that
-    # attestation would need (and what the release workflow uses against GHCR).
+    # checkout. No packages: write (PLT-8): this job pushes nothing to a
+    # registry (push: false), so the scope was unused authority on every PR.
     permissions:
       contents: read
-      packages: write
       id-token: write
       attestations: write
     steps:
@@ -814,7 +813,11 @@ jobs:
       # built with push:false and never exist in a registry, so there is no
       # image digest a consumer could verify. `gh attestation verify
       # agrobridge-api.sbom.cdx.json --repo <owner>/<repo>` checks it later.
+      # Only for main (PLT-8): a pull-request build is not a release candidate,
+      # and attesting it put a signed "built by this repo" statement on
+      # unreviewed code. Fork PRs cannot mint the OIDC token at all.
       - name: Attest SBOM provenance
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # pin v4.2.2
         with:
           subject-path: agrobridge-api.sbom.cdx.json
@@ -897,7 +900,7 @@ jobs:
           echo "prod compose refuses to render without the image tags and the TLS certificate directory"
 
       - name: Build and start db + api
-        run: docker compose -f docker-compose.yml up -d --build db api
+        run: docker compose -f docker-compose.yml up -d --build db migrate api
 
       - name: API must answer /health on the published port
         run: |
@@ -911,6 +914,23 @@ jobs:
           docker compose -f docker-compose.yml logs --no-color api db || true
           echo "::error::the composed API never answered /health on :4000"
           exit 1
+
+      # PLT-9: /health only proves the process runs. The stack must also be
+      # serving the reviewed schema, or every scan and smoke below would pass
+      # against an empty database. /ready reports `schema.latest`; it must be
+      # the newest migration in the PostgreSQL chain this checkout ships.
+      - name: API must serve the newest migration
+        run: |
+          set -euo pipefail
+          REQUIRED=$(ls apps/api/prisma/postgres/migrations | grep -v '\.toml$' | sort | tail -n 1)
+          body=$(curl -fsS http://localhost:4000/ready)
+          latest=$(printf '%s' "$body" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{process.stdout.write(String(JSON.parse(s).schema?.latest||''))}catch{process.stdout.write('')}})")
+          if [ "$latest" != "$REQUIRED" ]; then
+            docker compose -f docker-compose.yml logs --no-color migrate api || true
+            echo "::error::the composed API reports schema '$latest', expected '$REQUIRED' — the migrate service did not run"
+            exit 1
+          fi
+          echo "schema: the composed API serves $latest"
 
       # always(): a failed wait above must not leave containers and the volume
       # behind on the runner.

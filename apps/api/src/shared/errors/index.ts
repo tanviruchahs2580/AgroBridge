@@ -56,6 +56,13 @@ export const paymentGatewayUnconfigured = () =>
     "Payment gateway is not configured on this deployment; the order is saved and remains unpaid"
   );
 
+/** PAY-20: a derived total (price × quantity, order total) is past the single-payment cap. */
+export const amountTooLarge = (maxPaisa: number) =>
+  new AppError(422, "AMOUNT_TOO_LARGE", "This order is larger than a single payment can be; split it into smaller orders", { maxPaisa });
+
+/** PAY-21: the item costs nothing (the free BRONZE plan), so there is no payment to open. */
+export const nothingToPay = () => new AppError(422, "NOTHING_TO_PAY", "Nothing to pay for this item");
+
 /** The configured gateway could not be reached — retryable, nothing was charged. */
 export const paymentGatewayUnavailable = (details?: unknown) =>
   new AppError(502, "PAYMENT_GATEWAY_UNAVAILABLE", "Payment gateway is temporarily unavailable; nothing was charged", details);

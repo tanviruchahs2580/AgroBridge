@@ -337,7 +337,7 @@ production).
 4. **Transactional consistency** where it matters: checkout decrements stock and creates the order in
    a single Prisma transaction; procurement payout updates payment + wallet + ledger + PO atomically.
 5. **Server-side authorization**: role→permission map in `middleware/rbac.ts`; resource ownership is
-   enforced per-query (farmers' queries are always scoped to their own rows). **Multi-tenancy:** `Organization` + `OrganizationMember` join; farms carry `organizationId`; CORPORATE/COOPERATIVE see `OR(ownerId, organizationId in members)`; cross-tenant leakage proven absent by `apps/api/tests/tenant-isolation.test.ts`.
+   enforced per-query (farmers' queries are always scoped to their own rows). **Multi-tenancy:** `Organization` + `OrganizationMember` join; farms carry `organizationId`; every organisation member (any account role) sees `OR(ownerId, organizationId in members)` and what they may do with an org farm follows `ORG_MEMBER_CAPABILITIES` (VIEWER read, MEMBER write incl. events, ADMIN delete); cross-tenant leakage proven absent by `apps/api/tests/tenant-isolation.test.ts`.
 6. **AI safety**: input sanitization, grounded retrieval, confidence thresholds with mandatory expert-
    verification notes, no direct action execution by the AI (orders/payments require explicit user flows).
    The offline fallback to `OfflineAgroEngine` is a non-production path only; production surfaces

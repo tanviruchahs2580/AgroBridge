@@ -93,12 +93,18 @@ Added 2026-10-18 (AUD-130). Authenticated, rate-limited to **5 requests/hour per
 returns `Content-Disposition: attachment; filename="agrobridge-export-<userId>.json"` with
 **only the caller's data**:
 
-- profile (every `User` field **except `passwordHash`**), farmer profile;
+- profile (every `User` field **except `passwordHash` and `totpSecret`**; the 2FA state is
+  exported as `twoFactorEnabled`), farmer profile;
 - farms + plots + crop cycles + farm events;
 - orders + items, payments (status/amount/reference fields), wallet + wallet transactions;
 - bookings, procurement offers, disease-case metadata (storage key only — never file bytes);
 - notifications (latest 200), advisory history (latest 200, refs re-filtered against the
-  live knowledge base), organization memberships.
+  live knowledge base), organization memberships;
+- withdrawals (payout requests), the cart, sessions (device, created, expiry, revocation —
+  never the token hash; latest 200), AI usage (latest 500) and analytics events (latest 500)
+  — added 2026-12-12 (AUTH-17).
+
+Account deletion also clears the TOTP secret and enrolment time (AUTH-18).
 
 The response is generated on demand and **never persisted server-side**; each export writes
 a `USER_DATA_EXPORTED` audit row. Scoping (no cross-user rows) is covered by
@@ -153,11 +159,18 @@ covered by `apps/api/tests/retention-job.test.ts` (old rows go, window rows surv
 |---|---|---|
 | Auth refresh tokens (expired or revoked) | **30 days** | session-archaeology value ends with the token; rotation already revokes |
 | OTP challenges (consumed or expired) | **24 hours** | dead auth secrets, stored hashed — no retention value |
+| `User.totpSecret` | until 2FA is disabled or the account is deleted (both null it) | sealed with AES-256-GCM under `TOTP_ENCRYPTION_KEY` when the key is set (AUTH-18); legacy plaintext rows are sealed on their next accepted code |
 | `AuditLog` rows | **180 days** | security-trail window (security events only; no message bodies) |
+| `AuditLog` money-path rows (`WITHDRAWAL_*`, `PAYMENT_*`, `PROCUREMENT_*`, `WALLET_*`, `ORDER_*`) | **not purged** until a ledger-retention policy is set | the record of who approved, paid or refunded money (DOM-5); the withdrawal row also keeps approver (`decidedBy`) and payer (`paidBy`) separately |
 | `PendingUploadPurge` rows | **30 days, after one final drain attempt** | the queue is retried through the existing purge job before the row is dropped, so the last failure reason is not discarded without trying |
 
 The job runs an idempotent purge-queue drain first, then deletes the aged queue rows; a failed
-drain is logged and exits non-zero (the deletion still proceeds by policy).
+drain is logged and exits non-zero (the deletion still proceeds by policy). A dropped row is the
+last record of an object that was never deleted, so the scheduled run (`GET /api/v1/ops/retention`)
+returns those keys as `abandonedPurgeKeys`, logs them at error level under event
+`retention.purge_abandoned`, and counts them in `agrobridge_retention_abandoned_purges_total`.
+The `RetentionAbandonedPurges` alert fires on any increase; the operator deletes the listed
+objects by hand (DOM-4).
 
 ## Consent capture at registration (2026-10-19, PRD-05 / AUD-150)
 

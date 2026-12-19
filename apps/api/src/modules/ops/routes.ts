@@ -8,6 +8,7 @@ import { forbidden, serviceUnavailable, walletReconciliationMismatch } from "../
 import { runRetention } from "../../shared/retention.js";
 import { audit } from "../../middleware/audit.js";
 import { logger } from "../../lib/logger.js";
+import { retentionAbandonedPurgesTotal } from "../../infrastructure/metrics.js";
 // @ts-expect-error -- plain-JS production script with no type declarations (the
 // same import tests/reconciliation.test.ts already makes). The specifier
 // resolves to apps/api/scripts/reconcile-wallet.mjs from BOTH src/modules/ops/
@@ -58,8 +59,18 @@ opsRouter.get("/retention", async (req, res, next) => {
     assertCronSecret(req, env.CRON_SECRET, "retention");
 
     const result = await runRetention(prisma, { log: (m) => logger.info(m) });
-    logger.info({ result }, "ops: scheduled retention run complete");
-    await audit({ action: "RETENTION_JOB_RUN", entityType: "System", entityId: "retention", meta: { ...result } });
+    const { abandonedPurgeKeys, ...counts } = result;
+    logger.info({ result: counts }, "ops: scheduled retention run complete");
+    if (abandonedPurgeKeys.length > 0) {
+      // DOM-4: the keys are server-generated storage keys, kept so an operator
+      // can delete the objects by hand; they carry no account identifier.
+      retentionAbandonedPurgesTotal.inc(abandonedPurgeKeys.length);
+      logger.error(
+        { event: "retention.purge_abandoned", count: abandonedPurgeKeys.length, keys: abandonedPurgeKeys.slice(0, 50) },
+        "ops: retention dropped upload-purge rows whose objects were never deleted",
+      );
+    }
+    await audit({ action: "RETENTION_JOB_RUN", entityType: "System", entityId: "retention", meta: { ...counts, abandonedPurges: abandonedPurgeKeys.length } });
     ok(res, { ran: true, ...result });
   } catch (e) {
     next(e);

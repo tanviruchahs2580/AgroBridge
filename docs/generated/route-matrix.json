@@ -1,6 +1,6 @@
 {
   "generatedFrom": "src/modules/**/routes.ts",
-  "total": 92,
+  "total": 93,
   "summary": {
     "requirePermission:admin:metrics": 3,
     "requirePermission:audit:read": 1,
@@ -8,20 +8,21 @@
     "requirePermission:users:read": 1,
     "requirePermission:finance:withdrawals": 2,
     "requireAuth (file-level use on aiRouter)": 3,
-    "requireAuth": 14,
+    "requireAuth": 12,
     "PUBLIC": 9,
     "requireAuth (file-level use on diseaseRouter)": 4,
     "requirePermission:disease:review": 1,
-    "requireAuth (file-level use on farmsRouter)": 3,
+    "requireAuth (file-level use on farmsRouter)": 4,
     "requireAuth (file-level use on cropsRouter)": 3,
     "requireAuth (file-level use on eventsRouter)": 2,
     "requireAuth (file-level use on plotsRouter)": 3,
     "requireAuth (file-level use on ordersRouter)": 5,
-    "requirePermission:products:manage": 1,
-    "requireAuth (file-level use on cartRouter)": 3,
+    "requirePermission:products:manage": 2,
     "requireAuth (file-level use on productsRouter)": 1,
+    "requireAuth (file-level use on cartRouter)": 3,
     "requireAuth (file-level use on notificationsRouter)": 4,
     "requirePermission:farm:read:org": 1,
+    "requireAuth (file-level use on organizationsRouter)": 1,
     "requirePermission:org:manage": 3,
     "requirePermission:org:read": 2,
     "requireAuth (file-level use on paymentsRouter)": 4,
@@ -317,7 +318,10 @@
       "method": "POST",
       "path": "/totp/enroll",
       "router": "authRouter",
-      "auth": "requireAuth"
+      "auth": "requireAuth",
+      "schemas": {
+        "body": "z"
+      }
     },
     {
       "module": "disease",
@@ -450,7 +454,7 @@
       "method": "GET",
       "path": "/",
       "router": "farmsRouter",
-      "auth": "requireAuth"
+      "auth": "requireAuth (file-level use on farmsRouter)"
     },
     {
       "module": "farms",
@@ -534,17 +538,6 @@
     {
       "module": "marketplace",
       "file": "src/modules/marketplace/routes.ts",
-      "method": "POST",
-      "path": "/items",
-      "router": "cartRouter",
-      "auth": "requireAuth (file-level use on cartRouter)",
-      "schemas": {
-        "body": "addItemSchema"
-      }
-    },
-    {
-      "module": "marketplace",
-      "file": "src/modules/marketplace/routes.ts",
       "method": "GET",
       "path": "/",
       "router": "productsRouter",
@@ -552,25 +545,6 @@
       "schemas": {
         "query": "listQuery"
       }
-    },
-    {
-      "module": "marketplace",
-      "file": "src/modules/marketplace/routes.ts",
-      "method": "POST",
-      "path": "/",
-      "router": "productsRouter",
-      "auth": "requireAuth,requirePermission:products:manage",
-      "schemas": {
-        "body": "productBody"
-      }
-    },
-    {
-      "module": "marketplace",
-      "file": "src/modules/marketplace/routes.ts",
-      "method": "GET",
-      "path": "/",
-      "router": "cartRouter",
-      "auth": "requireAuth (file-level use on cartRouter)"
     },
     {
       "module": "marketplace",
@@ -590,6 +564,36 @@
       "schemas": {
         "params": "z"
       }
+    },
+    {
+      "module": "marketplace",
+      "file": "src/modules/marketplace/routes.ts",
+      "method": "POST",
+      "path": "/items",
+      "router": "cartRouter",
+      "auth": "requireAuth (file-level use on cartRouter)",
+      "schemas": {
+        "body": "addItemSchema"
+      }
+    },
+    {
+      "module": "marketplace",
+      "file": "src/modules/marketplace/routes.ts",
+      "method": "POST",
+      "path": "/",
+      "router": "productsRouter",
+      "auth": "requirePermission:products:manage",
+      "schemas": {
+        "body": "productBody"
+      }
+    },
+    {
+      "module": "marketplace",
+      "file": "src/modules/marketplace/routes.ts",
+      "method": "GET",
+      "path": "/",
+      "router": "cartRouter",
+      "auth": "requireAuth (file-level use on cartRouter)"
     },
     {
       "module": "notifications",
@@ -618,7 +622,7 @@
       "router": "notificationsRouter",
       "auth": "requireAuth (file-level use on notificationsRouter)",
       "schemas": {
-        "body": "prefsSchema"
+        "body": "prefsPatchSchema"
       }
     },
     {
@@ -655,6 +659,17 @@
       "path": "/:id/farms",
       "router": "organizationsRouter",
       "auth": "requirePermission:farm:read:org",
+      "schemas": {
+        "params": "z"
+      }
+    },
+    {
+      "module": "organizations",
+      "file": "src/modules/organizations/routes.ts",
+      "method": "POST",
+      "path": "/:id/leave",
+      "router": "organizationsRouter",
+      "auth": "requireAuth (file-level use on organizationsRouter)",
       "schemas": {
         "params": "z"
       }

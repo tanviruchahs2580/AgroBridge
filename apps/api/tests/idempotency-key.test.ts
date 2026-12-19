@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, getAdmin, registerFarmer } from "./helpers.js";
 import { prisma } from "../src/lib/prisma.js";
-import { sslcommerzSignature } from "../src/modules/payments/routes.js";
+import { sslcommerzSignature } from "../src/modules/payments/settlement.js";
 import { env } from "../src/config/env.js";
 
 /**
@@ -185,6 +185,29 @@ describe("Idempotency-Key header — checkout", () => {
 });
 
 describe("Idempotency-Key header — payment intent", () => {
+  // PAY-18: the body contract (clients that cannot set headers) used to be
+  // stripped by the route's Zod schema, so the second request superseded the
+  // first instead of replaying it.
+  it("a body clientRequestId replays the SAME payment, like the header (PAY-18)", async () => {
+    const f = await registerFarmer();
+    const orderId = await createOrder(f.accessToken);
+    const bodyKey = key();
+    const send = () =>
+      request(app)
+        .post("/api/v1/payments/intent")
+        .set("Authorization", `Bearer ${f.accessToken}`)
+        .send({ purposeType: "ORDER", purposeId: orderId, clientRequestId: bodyKey });
+
+    const first = await send();
+    expect(first.status).toBe(201);
+    const retry = await send();
+    expect(retry.status).toBe(200);
+    expect(retry.body.data.paymentId).toBe(first.body.data.paymentId);
+    const rows = await prisma.payment.findMany({ where: { userId: f.user.id, purposeType: "ORDER", purposeId: orderId } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe("PENDING");
+  });
+
   it("same header twice: 201 then a 200 replay of the SAME payment, no supersede", async () => {
     const f = await registerFarmer();
     const orderId = await createOrder(f.accessToken);

@@ -67,12 +67,16 @@ truncated. This applies to `GET /orders`, `GET /payments`, `GET /wallet` and `GE
   limited to 5/hour/user, audit-logged. Never includes `passwordHash` or any other user's rows.
 
 ## Farms (`/farms`)
-- `GET /farms` · `POST /farms` · `PATCH /farms/:id` · `DELETE /farms/:id`
-- `POST/GET /farms/:id/plots`, `PATCH /farms/:id/plots/:plotId`
+- `GET /farms` (owned farms plus the farms of every organisation the caller belongs to) · `POST /farms` ·
+  `PATCH /farms/:id` · `DELETE /farms/:id`
+- `POST/GET /farms/:id/plots?cursor=`, `PATCH /farms/:id/plots/:plotId`
 - `POST /farms/crops` (auto stage + PLANTING event), `GET /farms/crops` (with calendar tasks),
   `PATCH /farms/crops/:cropId` (stage/status/yield)
-- `GET /farms/:id/events?limit=` · `POST /farms/:id/events` — supports `clientUuid` idempotent replay
-  for offline sync.
+- `GET /farms/:id/events?limit=&cursor=` · `POST /farms/:id/events` (anyone with `write` on the farm;
+  the event's `actorId` is the caller) — supports `clientUuid` idempotent replay for offline sync.
+- **Paging (DOM-13):** plots, farm events and notifications return one capped page. When more rows
+  exist the response carries an `X-Next-Cursor` header; pass its value back as `?cursor=` for the
+  next page. A cursor from outside the list's scope is a 400.
 
 ## Weather (`/weather`)
 - `GET /weather?lat&lng&cropStage?` → `{provider, source, fetchedAt, cached, current, forecast[3],
@@ -123,11 +127,13 @@ truncated. This applies to `GET /orders`, `GET /payments`, `GET /wallet` and `GE
 ## Services & bookings
 - `GET /services` (with active providers) · `POST /services` (`services:manage`)
   · `POST /services/providers` (`providers:manage`)
-- `POST /bookings` (future-dated, price = base × area) · `GET /bookings`
+- `POST /bookings` (future-dated, price = base × area; idempotent on `Idempotency-Key` / `clientRequestId` —
+  a repeat replays the first booking with 200, PLT-12) · `GET /bookings`
 - `POST /bookings/:id/assign` (`bookings:assign`) · `POST /bookings/:id/status` · `POST /bookings/:id/rating`
 
 ## Procurement (`/procurement`)
-- `POST /procurement/offers` — auditable calc: grade multiplier (A/B/C) + moisture deductions.
+- `POST /procurement/offers` — auditable calc: grade multiplier (A/B/C) + moisture deductions; idempotent on
+  `Idempotency-Key` / `clientRequestId` like bookings (PLT-12).
 - `GET /procurement`
 - `POST /procurement/:id/review` (`procurement:review`) — actions: `QC_PASS → ISSUE_PO → COLLECT` or `REJECT`.
 
@@ -200,7 +206,7 @@ truncated. This applies to `GET /orders`, `GET /payments`, `GET /wallet` and `GE
   activation/funnel KPIs; self-hosted, nothing is sent to third parties.
 
 ## Notifications
-- `GET /notifications` → `{items, unread}` · `POST /notifications/read` `{ids?} | {all:true}`
+- `GET /notifications?category=&cursor=` → `{items, unread, counts}` (100 per page, `X-Next-Cursor`) · `POST /notifications/read` `{ids?} | {all:true}`
 
 ## Admin (`/admin`, elevated roles)
 - `GET /admin/metrics` — live counters (farmers, farms, orders, revenue…).

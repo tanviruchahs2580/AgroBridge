@@ -28,9 +28,6 @@ import { execFileSync } from "node:child_process";
 const GATED = new Set(["files", "dependencies", "unlisted", "binaries", "unresolved", "exports", "nsExports"]);
 
 const KNOWN = new Set([
-  // Staged WP-23 dependency PR: busboy is added before the multipart implementation
-  // consumes it. Removal trigger: the WP-23 application change imports busboy.
-  "busboy",
   // Vercel build commands — referenced from vercel.json `buildCommand`, invisible
   // to knip's dependency graph. Removal trigger: the Vercel build moves into CI.
   "scripts/vercel-build-api.mjs",
@@ -87,10 +84,6 @@ const KNOWN_EXPORTS = new Set([
   "apps/api/src/providers/ai/scoring.ts::matchQualityOf",
   "apps/api/src/providers/ai/scoring.ts::tokenizeForSupport",
   "apps/api/src/providers/ai/scoring.ts::answerSupportRatio",
-  // in-file used: sandbox confirm/status call it; exported for the webhook
-  // unification the money stream owns (F-02). Removal trigger: nothing imports
-  // it after that refactor lands.
-  "apps/api/src/modules/payments/routes.ts::claimAndApplyPayment",
   // in-file used: login throttling keys on it from the same module.
   "apps/api/src/middleware/rateLimitKeys.ts::accountRateKeyPhone",
   // NOTE: separationOfDuties::assertNotSelfDealing was removed from this baseline

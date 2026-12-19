@@ -1,12 +1,13 @@
 import { Router } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { randomBytes, randomInt, createHash } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { unauthorized, invalidCredentials, conflict, unprocessable, otpInvalid, otpExpired, forbidden, AppError } from "../../shared/errors/index.js";
 import { requireAuth, signAccessToken } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { audit } from "../../middleware/audit.js";
-import { isDev, isTest, env, devAuthShortcuts } from "../../config/env.js";
+import { limitersWaived, isTest, env, devAuthShortcuts } from "../../config/env.js";
 import { ok } from "../../middleware/context.js";
 import rateLimit from "express-rate-limit";
 import type { Store } from "express-rate-limit";
@@ -16,12 +17,14 @@ import { logger } from "../../lib/logger.js";
 import { normalizeBdPhone } from "../../shared/utils/phone.js";
 import { verifyPasswordAgainst, storedHashIsCheaper } from "./password.js";
 import { bcryptCost, bcryptHash } from "./bcryptPool.js";
-import { accountOrIpKey, userOrIpKey, refreshKey } from "../../middleware/rateLimitKeys.js";
+import { accountOrIpKey, ipKey, userOrIpKey, refreshKey } from "../../middleware/rateLimitKeys.js";
 import { collectUserData } from "./dataExport.js";
 import { removeStoredUpload } from "../../providers/storage/cleanup.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "./accountThrottle.js";
 import { otpSmsText, sendSms } from "../../providers/notification/sms.js";
-import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, otpHash, totpOtpauthUrl, verifyTotp, OTP_MAX_ATTEMPTS } from "../../lib/otp.js";
+import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecret, totpOtpauthUrl } from "../../lib/otp.js";
+import { sealSecret } from "../../lib/secretBox.js";
+import { consumeTotp, issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, revokeOtherSessions, rotateRefreshToken } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
 import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
@@ -46,6 +49,7 @@ const forgotStore = redisStoreFor("auth-pw-forgot", 60 * 60 * 1000);
 const resetStore = redisStoreFor("auth-pw-reset", 60 * 60 * 1000);
 const registerStore = redisStoreFor("auth-register", 60 * 60 * 1000);
 const exportStore = redisStoreFor("auth-me-export", 60 * 60 * 1000);
+const addressCeilingStore = redisStoreFor("auth-address-ceiling", env.RATE_LIMIT_WINDOW_MINUTES * 60 * 1000);
 
 export const authRouter = Router();
 
@@ -62,9 +66,31 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: accountOrIpKey,
-  skip: () => isDev,
+  skip: () => limitersWaived,
   store: loginStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many login attempts. Please try again later." } },
+  handler: rateLimitHandler,
+});
+
+// Address ceiling for the endpoints that establish a credential (AUTH-1). The
+// per-account limiters above stop guessing at ONE account; spraying one common
+// password across MANY accounts is stopped only by a per-address budget. The
+// global limiter used to provide it, but it keys a signed-in caller by account,
+// so an attacker presenting their own access token moved their guesses off the
+// address entirely. This limiter ignores every credential and is mounted on the
+// routes themselves, so no spelling of the path avoids it. Same budget and
+// window as the global limiter, so a caller who presents no token — every
+// legitimate login — meets exactly the limit it always met; carrier-grade NAT is
+// no worse off than before.
+const addressCeilingLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
+  limit: env.RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  skip: () => limitersWaived,
+  store: addressCeilingStore,
+  message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
   handler: rateLimitHandler,
 });
 
@@ -83,7 +109,7 @@ const refreshLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: refreshKey,
-  skip: () => isDev,
+  skip: () => limitersWaived,
   store: refreshStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many session refreshes. Please try again shortly." } },
   handler: rateLimitHandler,
@@ -100,7 +126,7 @@ const otpLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: userOrIpKey,
-  skip: () => isDev || isTest,
+  skip: () => limitersWaived || isTest,
   store: otpRequestStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many OTP requests. Please try again later." } },
   handler: rateLimitHandler,
@@ -146,7 +172,7 @@ const registerLimiter = rateLimit({
   limit: env.REGISTER_RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: () => isDev || isTest,
+  skip: () => limitersWaived || isTest,
   store: registerStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many registration attempts. Please try again later." } },
   handler: rateLimitHandler,
@@ -305,7 +331,7 @@ authRouter.post("/register", registerLimiter, validate({ body: registerSchema })
   }
 });
 
-authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (req, res, next) => {
+authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: loginSchema }), async (req, res, next) => {
   try {
     const { phone: rawPhone, password } = req.body as z.infer<typeof loginSchema>;
     // Same canonical form as registration: every valid spelling of the
@@ -339,7 +365,6 @@ authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (
       await recordLoginFailure(throttleKey);
       throw invalidCredentials();
     }
-    await clearLoginFailures(throttleKey);
 
     // SEC-04: TOTP for the administrator tier. Demanded only AFTER the password
     // has proven possession — a wrong-password attempt never learns whether
@@ -351,7 +376,7 @@ authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (
     if (user.totpEnabledAt && user.totpSecret) {
       const code = (req.body as { totp?: string }).totp ?? "";
       try {
-        assertTotpLogin(user.totpSecret, code);
+        assertTotpLogin(code, await consumeTotp(user.id, user.totpSecret, code));
       } catch (e) {
         if (e instanceof AppError && e.code === "TOTP_INVALID") {
           await audit({
@@ -366,6 +391,10 @@ authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (
         throw e;
       }
     }
+    // Cleared only once every factor has passed (AUTH-3): clearing on the
+    // password alone reset the counter before each TOTP guess, so someone
+    // holding the password could guess codes forever without locking.
+    await clearLoginFailures(throttleKey);
 
     // Transparent cost upgrade (F-02 option c): a hash stored at a cheaper
     // factor than this environment uses is re-hashed at the current one, so an
@@ -427,22 +456,17 @@ authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshT
       throw unauthorized("Refresh token invalid or expired");
     }
 
-    // Rotation with reuse detection: the claim must win exactly once. If a
-    // REVOKED token is replayed, assume theft and kill the whole family.
-    const claimed = await prisma.refreshToken.updateMany({
-      where: { id: stored.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (claimed.count !== 1) {
-      await prisma.refreshToken.updateMany({
-        where: { userId: stored.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-      clearSessionCookies(res);
+    // Rotation with reuse detection (AUTH-6, see rotateRefreshToken): the
+    // claim and the successor commit together. A replay inside the grace
+    // window is a racing tab — 401, and the cookies the winner just received
+    // are left alone. Outside it, assume theft: every session is revoked.
+    const rotation = await rotateRefreshToken(stored);
+    if (rotation.kind !== "rotated") {
+      logger.warn({ event: rotation.kind === "raced" ? "auth.refresh_raced" : "auth.refresh_reused", userId: stored.userId }, "refresh token replayed");
+      if (rotation.kind === "reused") clearSessionCookies(res);
       throw unauthorized("Refresh token invalid or expired");
     }
-
-    const newRaw = await issueRefreshToken(stored.userId, stored.deviceInfo ?? undefined);
+    const newRaw = rotation.refreshToken;
     setSessionCookies(res, newRaw, newCsrfToken());
 
     ok(res, {
@@ -454,19 +478,38 @@ authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshT
   }
 });
 
-authRouter.post("/logout", requireAuth, validate({ body: z.object({ refreshToken: z.string().min(20).max(500).optional() }) }), async (req, res, next) => {
+/**
+ * AUTH-9: logout authenticates with EITHER the access token OR the cookie pair
+ * plus the CSRF double-submit. The web client keeps its access token in
+ * memory, so after a reload or an expiry the cookies are all it holds; behind
+ * requireAuth alone that logout answered 401 and left the refresh token live.
+ * The CSRF check proves for logout what it proves for refresh: the request
+ * came from the page that holds the cookies.
+ */
+function requireAuthOrCsrfCookie(req: Request, res: Response, next: NextFunction): void {
+  const viaCookie = readCookie(req, REFRESH_COOKIE) && csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE));
+  if (viaCookie) {
+    next();
+    return;
+  }
+  void requireAuth(req, res, next);
+}
+
+authRouter.post("/logout", requireAuthOrCsrfCookie, validate({ body: z.object({ refreshToken: z.string().min(20).max(500).optional() }) }), async (req, res, next) => {
   try {
     // SEC-02: revoke whichever transport carried the token — the body value, or
     // the HttpOnly cookie when the client no longer stores tokens. The cookies
-    // are cleared on every logout regardless (requireAuth's Bearer gate already
-    // proves the caller is the session owner, so no CSRF header is needed
-    // here: a cross-site forger cannot produce the Authorization header).
+    // are cleared on every logout regardless. The gate above admits either a
+    // valid access token (a cross-site forger cannot produce the Authorization
+    // header) or the cookie pair with a matching CSRF header (AUTH-9).
     const bodyToken = (req.body as { refreshToken?: string }).refreshToken;
     const cookieToken = readCookie(req, REFRESH_COOKIE);
     const target = bodyToken ?? cookieToken;
     if (target) {
+      // With an access token the revocation is scoped to its owner. On the
+      // cookie path the token itself is the proof of ownership, as on /refresh.
       await prisma.refreshToken.updateMany({
-        where: { tokenHash: sha256(target), userId: getAuth(req).userId },
+        where: { tokenHash: sha256(target), ...(req.auth ? { userId: req.auth.userId } : {}) },
         data: { revokedAt: new Date() },
       });
     }
@@ -562,55 +605,6 @@ authRouter.patch("/me", requireAuth, validate({ body: profileSchema }), async (r
 
 // ---------------- Phone OTP verification ----------------
 
-const OTP_TTL_MINUTES = 5;
-// OTP_MAX_ATTEMPTS and the peppered hash live in lib/otp.ts (SEC-03): the
-// single implementation shared with the STEP_UP gates in lib/otp's consumers.
-
-/**
- * Create a fresh challenge for one purpose, invalidating the user's earlier
- * unconsumed challenges OF THAT PURPOSE (a new code always retires the old).
- * Purposes stay separate so a phone-verification challenge can never be
- * consumed by the password-reset flow or vice versa.
- */
-async function issueOtpChallenge(
-  user: { id: string; phone: string },
-  purpose: "PHONE_VERIFY" | "PASSWORD_RESET" | "STEP_UP",
-): Promise<{ code: string; challenge: { expiresAt: Date } }> {
-  // Supersede-then-create, retried once on the unique-index race: the partial
-  // index OtpChallenge_user_purpose_live_key (one live challenge per user and
-  // purpose) means two concurrent requests cannot both leave a live row —
-  // the loser's create hits P2002, re-supersedes whatever won, and retries
-  // exactly once (AUD-V3; previously both could go live and verification
-  // picked a row nondeterministically).
-  let challenge;
-  let code = "";
-  for (let attempt = 0; ; attempt++) {
-    await prisma.otpChallenge.updateMany({
-      where: { userId: user.id, purpose, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
-    code = String(randomInt(100000, 999999));
-    try {
-      challenge = await prisma.otpChallenge.create({
-        data: {
-          userId: user.id,
-          // Already canonical `01[3-9]XXXXXXXX` (normalised at registration),
-          // so hashOtp and every verify lookup compare the same string.
-          phone: user.phone,
-          codeHash: otpHash(user.phone, code),
-          purpose,
-          expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000),
-        },
-      });
-      break;
-    } catch (e) {
-      if ((e as { code?: string })?.code === "P2002" && attempt === 0) continue;
-      throw e;
-    }
-  }
-  return { code, challenge };
-}
-
 /**
  * Request an OTP for the authenticated user's own phone. The code is stored
  * hashed and delivered through the SMS provider (sandbox/none log only).
@@ -641,39 +635,15 @@ authRouter.post("/otp/request", requireAuth, otpLimiter, async (req, res, next) 
 
 authRouter.post("/otp/verify", requireAuth, otpVerifyLimiter, validate({ body: z.object({ code: z.string().regex(/^\d{6}$/) }) }), async (req, res, next) => {
   try {
-    const challenge = await prisma.otpChallenge.findFirst({
-      where: { userId: getAuth(req).userId, purpose: "PHONE_VERIFY", consumedAt: null, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: "desc" },
-    });
-    if (!challenge) throw unprocessable("No active verification code. Please request a new one.");
-    // Consume an attempt ATOMICALLY before comparing (SEC-03): the old
-    // check-then-increment let two parallel wrong guesses both pass the
-    // pre-read attempt check and exceed the cap. The conditional updateMany
-    // wins or loses on the stored attempts value itself, and the row write is
-    // serialized by both SQLite and PostgreSQL, so attempts can never pass the
-    // cap — including the success path, which counts as the final attempt.
-    const attempt = await prisma.otpChallenge.updateMany({
-      where: { id: challenge.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
-      data: { attempts: { increment: 1 } },
-    });
-    if (attempt.count === 0) {
-      // Lost the conditional update: either the cap is spent or the challenge
-      // was consumed/expired between the read and the write — tell those apart.
-      const now = await prisma.otpChallenge.findUnique({ where: { id: challenge.id } });
-      if (!now || now.consumedAt || now.expiresAt <= new Date()) {
-        throw unprocessable("No active verification code. Please request a new one.");
-      }
-      throw unprocessable("Too many attempts. Please request a new code.");
-    }
-
-    if (challenge.codeHash !== otpHash(challenge.phone, (req.body as { code: string }).code)) {
-      throw unprocessable("Incorrect verification code");
-    }
-
-    await prisma.$transaction([
-      prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } }),
-      prisma.user.update({ where: { id: getAuth(req).userId }, data: { phoneVerified: true } }),
-    ]);
+    const userId = getAuth(req).userId;
+    // Attempt cap and single use are enforced inside consumeOtpChallenge
+    // (SEC-03, AUTH-8); the phone is marked verified in the consuming write.
+    const outcome = await consumeOtpChallenge(userId, "PHONE_VERIFY", (req.body as { code: string }).code, (tx) =>
+      tx.user.update({ where: { id: userId }, data: { phoneVerified: true } }),
+    );
+    if (outcome === "no_active") throw unprocessable("No active verification code. Please request a new one.");
+    if (outcome === "too_many") throw unprocessable("Too many attempts. Please request a new code.");
+    if (outcome === "invalid") throw unprocessable("Incorrect verification code");
     await audit({ actorId: getAuth(req).userId, action: "PHONE_VERIFIED", entityType: "User", entityId: getAuth(req).userId });
     ok(res, { phoneVerified: true });
   } catch (e) {
@@ -690,11 +660,15 @@ authRouter.post("/otp/verify", requireAuth, otpVerifyLimiter, validate({ body: z
  * tests (that echo is the only deliberate difference, and it does not exist in
  * production).
  */
-authRouter.post("/password/forgot", forgotLimiter, validate({ body: z.object({ phone: bdPhoneSchema }) }), async (req, res, next) => {
+authRouter.post("/password/forgot", addressCeilingLimiter, forgotLimiter, validate({ body: z.object({ phone: bdPhoneSchema }) }), async (req, res, next) => {
   try {
     const { phone } = req.body as { phone: string };
     const user = await prisma.user.findUnique({ where: { phone } });
-    if (user && user.status === "ACTIVE") {
+    // AUTH-2: past the account's hourly reset-code budget the answer is the
+    // same neutral 200 an unknown number gets — no oracle, and no new code.
+    if (user && user.status === "ACTIVE" && !(await resetCodeBudgetLeft(user.id))) {
+      await audit({ actorId: user.id, action: "PASSWORD_RESET_THROTTLED", entityType: "User", entityId: user.id, ip: req.ip });
+    } else if (user && user.status === "ACTIVE") {
       const { code } = await issueOtpChallenge(user, "PASSWORD_RESET");
       await sendSms(user.phone, otpSmsText(code));
       await audit({ actorId: user.id, action: "PASSWORD_RESET_REQUESTED", entityType: "User", entityId: user.id, ip: req.ip });
@@ -714,38 +688,25 @@ authRouter.post("/password/forgot", forgotLimiter, validate({ body: z.object({ p
  */
 authRouter.post(
   "/password/reset",
+  addressCeilingLimiter,
   resetLimiter,
   validate({ body: z.object({ phone: bdPhoneSchema, otp: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(72) }) }),
   async (req, res, next) => {
     try {
       const { phone, otp, newPassword } = req.body as { phone: string; otp: string; newPassword: string };
       const user = await prisma.user.findUnique({ where: { phone } });
-      const challenge = user
-        ? await prisma.otpChallenge.findFirst({
-            where: { userId: user.id, purpose: "PASSWORD_RESET", consumedAt: null, expiresAt: { gt: new Date() } },
-            orderBy: { createdAt: "desc" },
-          })
-        : null;
-      if (!user || user.status !== "ACTIVE" || !challenge) throw otpExpired();
-      // Same atomic attempt consumption as /otp/verify (SEC-03): the cap is
-      // enforced by the conditional update itself, not by a pre-read that
-      // parallel guesses can race past.
-      const attempt = await prisma.otpChallenge.updateMany({
-        where: { id: challenge.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
-        data: { attempts: { increment: 1 } },
-      });
-      if (attempt.count === 0) throw otpExpired("Too many attempts. Request a new code.");
-
-      if (challenge.codeHash !== otpHash(challenge.phone, otp)) {
-        throw otpInvalid();
-      }
-
+      if (!user || user.status !== "ACTIVE") throw otpExpired();
+      // The hash is computed before the code is checked so a wrong guess and a
+      // right one cost the same; it is written only if this request spends the
+      // code (AUTH-8), together with revoking every session.
       const passwordHash = await bcryptHash(newPassword);
-      await prisma.$transaction([
-        prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } }),
-        prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
-        prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
-      ]);
+      const outcome = await consumeOtpChallenge(user.id, "PASSWORD_RESET", otp, async (tx) => {
+        await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+        await tx.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      });
+      if (outcome === "no_active") throw otpExpired();
+      if (outcome === "too_many") throw otpExpired("Too many attempts. Request a new code.");
+      if (outcome === "invalid") throw otpInvalid();
       await clearLoginFailures(phone);
       await audit({ actorId: user.id, action: "PASSWORD_RESET", entityType: "User", entityId: user.id, ip: req.ip });
       // The reset revoked every refresh token — the browser's session cookies
@@ -795,15 +756,31 @@ authRouter.post("/otp/stepup", requireAuth, otpLimiter, async (req, res, next) =
 // until an admin opts in.
 const TOTP_TIER_ROLES = ["ADMIN", "SUPER_ADMIN"];
 
-authRouter.post("/totp/enroll", requireAuth, otpLimiter, async (req, res, next) => {
+/** The refresh token whose session survives a factor change (AUTH-5): body first, then the cookie. */
+function presentedRefreshToken(req: import("express").Request): string | undefined {
+  return (req.body as { refreshToken?: string } | undefined)?.refreshToken ?? readCookie(req, REFRESH_COOKIE) ?? undefined;
+}
+const keepSessionField = z.string().min(20).max(500).optional();
+
+authRouter.post("/totp/enroll", requireAuth, otpLimiter, validate({ body: z.object({ otp: z.string().regex(/^\d{6}$/).optional() }) }), async (req, res, next) => {
   try {
     if (!TOTP_TIER_ROLES.includes(getAuth(req).role)) throw forbidden("TOTP enrolment is available to administrator accounts only");
     const user = await prisma.user.findUnique({ where: { id: getAuth(req).userId } });
     if (!user) throw unauthorized();
     if (user.totpEnabledAt) throw conflict("TOTP is already enabled — disable it before re-enrolling");
+    // AUTH-5: issuing a secret binds a new factor to the account, so it demands
+    // the same fresh SMS step-up as deletion — an access token alone (stolen,
+    // or on an unlocked device) must not be able to enrol someone else's
+    // authenticator and lock the owner out of their next login.
+    if (stepUpEnforced) {
+      const stepUpOtp = (req.body as { otp?: string }).otp;
+      if (!stepUpOtp) throw otpExpired("Request a verification code first — it arrives by SMS");
+      assertStepUpOk(await consumeOtpChallenge(user.id, "STEP_UP", stepUpOtp));
+    }
 
     const secret = generateTotpSecret();
-    await prisma.user.update({ where: { id: user.id }, data: { totpSecret: secret } });
+    // A new secret starts a new step history (AUTH-4).
+    await prisma.user.update({ where: { id: user.id }, data: { totpSecret: sealSecret(secret), totpLastStep: null } });
     await audit({ actorId: user.id, action: "TOTP_ENROLL_STARTED", entityType: "User", entityId: user.id });
     ok(res, { secret, otpauthUrl: totpOtpauthUrl(user.phone, secret) });
   } catch (e) {
@@ -815,7 +792,7 @@ authRouter.post(
   "/totp/activate",
   requireAuth,
   otpLimiter,
-  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/) }) }),
+  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/), refreshToken: keepSessionField }) }),
   async (req, res, next) => {
     try {
       if (!TOTP_TIER_ROLES.includes(getAuth(req).role)) throw forbidden("TOTP enrolment is available to administrator accounts only");
@@ -824,11 +801,12 @@ authRouter.post(
       if (user.totpEnabledAt) throw conflict("TOTP is already enabled");
       if (!user.totpSecret) throw unprocessable("No pending enrolment — start enrolment first");
 
-      if (!verifyTotp(user.totpSecret, (req.body as { code: string }).code)) {
+      if (!(await consumeTotp(user.id, user.totpSecret, (req.body as { code: string }).code))) {
         throw new AppError(400, "TOTP_INVALID", "That code is not valid — check your authenticator and try again");
       }
       await prisma.user.update({ where: { id: user.id }, data: { totpEnabledAt: new Date() } });
-      await audit({ actorId: user.id, action: "TOTP_ENABLED", entityType: "User", entityId: user.id });
+      const revokedSessions = await revokeOtherSessions(user.id, presentedRefreshToken(req));
+      await audit({ actorId: user.id, action: "TOTP_ENABLED", entityType: "User", entityId: user.id, meta: { revokedSessions } });
       ok(res, { enabled: true });
     } catch (e) {
       next(e);
@@ -840,7 +818,7 @@ authRouter.post(
   "/totp/disable",
   requireAuth,
   otpLimiter,
-  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/) }) }),
+  validate({ body: z.object({ code: z.string().regex(/^\d{6}$/), refreshToken: keepSessionField }) }),
   async (req, res, next) => {
     try {
       if (!TOTP_TIER_ROLES.includes(getAuth(req).role)) throw forbidden("TOTP enrolment is available to administrator accounts only");
@@ -848,11 +826,12 @@ authRouter.post(
       if (!user || !user.totpEnabledAt || !user.totpSecret) throw unprocessable("TOTP is not enabled for this account");
       // Disabling the second factor demands a valid code from it: possession
       // of the session alone must not be enough to shed the factor.
-      if (!verifyTotp(user.totpSecret, (req.body as { code: string }).code)) {
+      if (!(await consumeTotp(user.id, user.totpSecret, (req.body as { code: string }).code))) {
         throw new AppError(400, "TOTP_INVALID", "That code is not valid — check your authenticator and try again");
       }
-      await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null } });
-      await audit({ actorId: user.id, action: "TOTP_DISABLED", entityType: "User", entityId: user.id });
+      await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null } });
+      const revokedSessions = await revokeOtherSessions(user.id, presentedRefreshToken(req));
+      await audit({ actorId: user.id, action: "TOTP_DISABLED", entityType: "User", entityId: user.id, meta: { revokedSessions } });
       ok(res, { enabled: false });
     } catch (e) {
       next(e);
@@ -989,6 +968,10 @@ authRouter.delete(
           status: "DISABLED",
           notificationPrefs: null,
           region: null,
+          // AUTH-18: the TOTP shared secret is credential material.
+          totpSecret: null,
+          totpEnabledAt: null,
+          totpLastStep: null,
         },
       });
     }, { timeout: 15000, maxWait: 8000 });

@@ -46,7 +46,8 @@ async function orderIdFor(token: string): Promise<string> {
 function lastCall(): [string | URL | Request, RequestInit | undefined] {
   const call = fetchMock.mock.calls.at(-1);
   if (!call) throw new Error("no fetch call captured");
-  return call;
+  const [input, init] = call;
+  return [input, init];
 }
 
 function lastCallBody(): URLSearchParams {
@@ -146,5 +147,98 @@ describe("SSLCommerz session request — callback prefix and v4 fields (F-04/F-0
     const body = lastCallBody();
     expect(body.get("success_url")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/v1\/payments\/gateway\/return\/success$/);
     expect(body.get("notify_url")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/v1\/payments\/webhook\/sslcommerz$/);
+  });
+});
+
+/**
+ * PAY-11: SSLCommerz with SSLCOMMERZ_SANDBOX=true is a real gateway (sandbox.sslcommerz.com),
+ * but the intent route branched on `mode === "live"`, so it minted a fake SBX- reference and
+ * opened no session. The simulated confirm endpoint is gated on PAYMENT_PROVIDER=sandbox, so
+ * such a payment could never settle: no checkout page, no IPN, no confirm. The route now
+ * branches on the provider, and the status poll verifies against the sandbox validator too.
+ */
+describe("SSLCommerz sandbox mode opens a real sandbox session (PAY-11)", () => {
+  async function withSandboxGateway<T>(run: () => Promise<T>): Promise<T> {
+    const prev = { provider: env.PAYMENT_PROVIDER, storeId: env.SSLCOMMERZ_STORE_ID, sandbox: env.SSLCOMMERZ_SANDBOX };
+    try {
+      env.PAYMENT_PROVIDER = "sslcommerz";
+      env.SSLCOMMERZ_STORE_ID = "test-store-id";
+      env.SSLCOMMERZ_SANDBOX = "true";
+      return await run();
+    } finally {
+      env.PAYMENT_PROVIDER = prev.provider;
+      env.SSLCOMMERZ_STORE_ID = prev.storeId;
+      env.SSLCOMMERZ_SANDBOX = prev.sandbox;
+    }
+  }
+
+  it("the intent requests a session from the sandbox host and returns its checkout URL", async () => {
+    const f = await registerFarmer();
+    const orderId = await orderIdFor(f.accessToken);
+    const res = await withSandboxGateway(async () => {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ GatewayPageURL: "https://sandbox.sslcommerz.com/pay/S1", sessionkey: "S1" }));
+      return request(app)
+        .post("/api/v1/payments/intent")
+        .set("Authorization", `Bearer ${f.accessToken}`)
+        .send({ purposeType: "ORDER", purposeId: orderId });
+    });
+    expect(res.status).toBe(201);
+    expect(String(lastCall()[0])).toBe("https://sandbox.sslcommerz.com/gwprocess/v4/api.php");
+    expect(res.body.data.redirectUrl).toBe("https://sandbox.sslcommerz.com/pay/S1");
+    const row = await prisma.payment.findUniqueOrThrow({ where: { id: res.body.data.paymentId } });
+    expect(row.providerRef).not.toMatch(/^SBX-/);
+  });
+
+  // PAY-12: a keyed replay handed back the stored checkout URL with no status,
+  // so a client could send the buyer to pay a session whose intent had been
+  // voided. The envelope now carries the status, and a checkout URL only
+  // while the intent is still PENDING.
+  it("a keyed replay of a voided intent carries its status and no checkout URL (PAY-12)", async () => {
+    const f = await registerFarmer();
+    const orderId = await orderIdFor(f.accessToken);
+    const keyA = `pay12-a-${Date.now()}`;
+    const open = (key: string, url: string) =>
+      withSandboxGateway(async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ GatewayPageURL: url, sessionkey: url.slice(-2) }));
+        return request(app)
+          .post("/api/v1/payments/intent")
+          .set("Authorization", `Bearer ${f.accessToken}`)
+          .set("Idempotency-Key", key)
+          .send({ purposeType: "ORDER", purposeId: orderId });
+      });
+    const first = await open(keyA, "https://sandbox.sslcommerz.com/pay/A1");
+    expect(first.status).toBe(201);
+    expect(first.body.data.status).toBe("PENDING");
+    expect(first.body.data.redirectUrl).toBe("https://sandbox.sslcommerz.com/pay/A1");
+    const second = await open(`pay12-b-${Date.now()}`, "https://sandbox.sslcommerz.com/pay/B1");
+    expect(second.status).toBe(201);
+
+    const replay = await open(keyA, "https://sandbox.sslcommerz.com/pay/unused");
+    expect(replay.status).toBe(200);
+    expect(replay.body.data.paymentId).toBe(first.body.data.paymentId);
+    expect(replay.body.data.status).toBe("FAILED");
+    expect(replay.body.data.redirectUrl).toBeUndefined();
+  });
+
+  it("the status poll asks the sandbox gateway instead of returning unreconciled", async () => {
+    const f = await registerFarmer();
+    const orderId = await orderIdFor(f.accessToken);
+    const paymentId = await withSandboxGateway(async () => {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ GatewayPageURL: "https://sandbox.sslcommerz.com/pay/S2", sessionkey: "S2" }));
+      const intent = await request(app)
+        .post("/api/v1/payments/intent")
+        .set("Authorization", `Bearer ${f.accessToken}`)
+        .send({ purposeType: "ORDER", purposeId: orderId });
+      return intent.body.data.paymentId as string;
+    });
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(jsonResponse({ APIConnect: "DONE", no_of_trans_found: 0, element: [] }));
+    const res = await withSandboxGateway(() =>
+      request(app).get(`/api/v1/payments/${paymentId}/status`).set("Authorization", `Bearer ${f.accessToken}`),
+    );
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(String(lastCall()[0])).toMatch(/^https:\/\/sandbox\.sslcommerz\.com\//);
+    expect(res.body.data.status).toBe("PENDING");
   });
 });

@@ -174,4 +174,18 @@ describe("retention job (SEC-06)", () => {
     // exactly one deletion, and the fresh-row survival is implied by the
     // count query being 1-per-table after two creations.
   });
+
+  // DOM-4: dropping a 30-day-old purge row is policy, but the row is the only record of a blob
+  // that never got deleted. The run must name what it abandoned so the leak is visible.
+  it("reports the keys of purge rows it drops while their blob is still undeleted", async () => {
+    seed = seed || randomBytes(4).toString("hex");
+    const key = `retention-${seed}-abandoned-key`;
+    await prisma.pendingUploadPurge.create({
+      data: { key, context: "retention test", attempts: 30, lastError: "storage unreachable", createdAt: day(31) },
+    });
+    const result = await runRetention(prisma, { drain: async () => false, log: () => {} });
+    expect(result.drained).toBe(false);
+    expect(result.abandonedPurgeKeys).toContain(key);
+    expect(await prisma.pendingUploadPurge.count({ where: { key } })).toBe(0);
+  });
 });

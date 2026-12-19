@@ -32,9 +32,13 @@ them) and `docs/slo.md` (alert mapping). This page remains the control inventory
 - **Injection prevention:** Prisma parameterized queries only; no raw string SQL from user input.
 - **Upload safety:** MIME allowlist + magic-byte sniffing + 8 MB cap for disease images.
 - **Rate limiting:** per-route policy, all fail-closed except the store itself. Quotas are keyed to
-  the *caller*, not to the address they share (`middleware/rateLimitKeys.ts`): the global cap on a
-  truncated SHA-256 of the presented bearer token (address for anonymous callers), login/refresh on
-  the normalised account named in the body, authenticated routes on the authenticated user. The
+  the *caller*, not to the address they share (`middleware/rateLimitKeys.ts`): the global cap on the
+  account an access token this API signed names (address for anyone else — a forged string or a
+  rotated token mints no bucket), login on the normalised account named in the body, refresh on a
+  hash of the presented refresh token, authenticated routes on the authenticated user. Login,
+  password forgot and password reset also carry a credential-ignoring **address** ceiling (same
+  budget and window as the global cap): it is the only control against one password sprayed across
+  many accounts, and a presented token must not move a caller off it. The
   keying is a security property as much as a fairness one — an address-keyed quota lets one
   neighbour spend another user's brute-force budget, and it is what silently broke the AI feature
   for every user behind a carrier-NAT address (10 000 distinct users shared one exhausted quota).
@@ -136,8 +140,10 @@ Code facts only — status statements, not claims of coverage:
   CycloneDX SBOM generation (`ci.yml:415-434`, `:487-541`), secret scanning, the security-baseline
   test suites, and the deploy gate's live-header assertions. A baseline scan is a smoke-level pass
   over the classes it covers — not a penetration test, and not a coverage claim.
-- **Build attestation:** `ci.yml`'s `docker-build` job calls `actions/attest-build-provenance` for
-  the built API image, so provenance attestation IS produced for that artefact. Release integrity
+- **Build attestation:** `ci.yml`'s `docker-build` job calls `actions/attest-build-provenance` (on pushes
+  to `main` only — pull-request builds are not attested, PLT-8) for the API image's CycloneDX SBOM file.
+  The images are built with `push: false` and never reach a registry, so there is no image digest to
+  attest; the SBOM is the artefact that leaves the job and carries the provenance. Release integrity
   otherwise rests on SHA-pinned actions, the SBOM artifact, the apksigner/jarsigner signature checks
   (`android-release.yml:115-144`), and the deploy gate that compares the running commit and applied
   schema with the repository (ADR-0007).

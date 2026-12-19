@@ -33,9 +33,8 @@ export class LocalStorageProvider implements StorageProvider {
    * `delete` does; keys outside the shared prefix remain plain filesystem paths.
    */
   async get(p: string): Promise<Buffer | null> {
-    const full = p.startsWith(UPLOAD_PREFIX)
-      ? path.join(this.baseDir, "disease", path.basename(p.slice(UPLOAD_PREFIX.length)))
-      : path.resolve(p);
+    const full = this.resolveKey(p);
+    if (!full) return null;
     try {
       return await readFile(full);
     } catch {
@@ -51,14 +50,29 @@ export class LocalStorageProvider implements StorageProvider {
    * idempotent by contract.
    */
   async delete(key: string): Promise<void> {
-    const full = key.startsWith(UPLOAD_PREFIX)
-      ? path.join(this.baseDir, "disease", path.basename(key.slice(UPLOAD_PREFIX.length)))
-      : path.resolve(key);
+    const full = this.resolveKey(key);
+    // Thrown, not ignored: the purge queue keeps the row and retries, and the
+    // retention run reports it if it never clears (DOM-4).
+    if (!full) throw new Error("refusing to delete a key outside the upload directory");
     try {
       await unlink(full);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
       throw e;
     }
+  }
+
+  /**
+   * The filesystem path for a key, or null when it falls outside `baseDir`
+   * (AI-12). Prefixed keys resolve under `baseDir/disease` by basename; an
+   * unprefixed key (legacy rows) is honoured only if it resolves inside
+   * `baseDir`, so no key can reach `../` or an absolute path elsewhere.
+   */
+  private resolveKey(key: string): string | null {
+    if (key.startsWith(UPLOAD_PREFIX)) {
+      return path.join(this.baseDir, "disease", path.basename(key.slice(UPLOAD_PREFIX.length)));
+    }
+    const full = path.resolve(key);
+    return full.startsWith(this.baseDir + path.sep) ? full : null;
   }
 }

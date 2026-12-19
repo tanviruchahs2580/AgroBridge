@@ -33,5 +33,7 @@ process.env.LOGIN_RATE_LIMIT_MAX = process.env.LOGIN_RATE_LIMIT_MAX ?? "500";
 // CI/local environment happens to run (production waives them while SMS is a
 // placeholder — see stepUpEnforcementEnabled in config/env.ts).
 process.env.STEP_UP_ENFORCEMENT = process.env.STEP_UP_ENFORCEMENT ?? "1";
+// AUTH-18: every TOTP suite runs with sealed secrets (a fixed, test-only key).
+process.env.TOTP_ENCRYPTION_KEY = process.env.TOTP_ENCRYPTION_KEY ?? "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
 export {};

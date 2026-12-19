@@ -28,7 +28,20 @@ export interface CachedWeatherPayload {
   fetchedAt: number;
 }
 
+/**
+ * DOM-7: the route accepts any coordinates, so the number of distinct keys is
+ * caller-chosen. The map is bounded: at capacity, expired entries go first,
+ * then the least recently used (a Map iterates in insertion order, and a hit
+ * re-inserts its key). 5 000 payloads of ~1 KB each is a few MB.
+ */
+export const WEATHER_CACHE_MAX_ENTRIES = 5000;
+
 const entries = new Map<string, CachedWeatherPayload>();
+
+/** Test helper and gauge input: current number of cached locations. */
+export function weatherCacheSize(): number {
+  return entries.size;
+}
 
 export function weatherCacheKey(lat: number, lng: number): string {
   return `${lat.toFixed(2)},${lng.toFixed(2)}`;
@@ -54,7 +67,22 @@ export function getCachedWeather(
     entries.delete(key);
     return null;
   }
+  // Most recently used moves to the end of the eviction order.
+  entries.delete(key);
+  entries.set(key, hit);
   return hit;
+}
+
+function makeRoom(now: number, ttlSeconds: number): void {
+  if (entries.size < WEATHER_CACHE_MAX_ENTRIES) return;
+  for (const [key, payload] of entries) {
+    if (now - payload.fetchedAt >= ttlSeconds * 1000) entries.delete(key);
+  }
+  while (entries.size >= WEATHER_CACHE_MAX_ENTRIES) {
+    const oldest = entries.keys().next().value;
+    if (oldest === undefined) break;
+    entries.delete(oldest);
+  }
 }
 
 /** Stores a successful payload. Never called with a failed fetch — see above. */
@@ -63,9 +91,13 @@ export function setCachedWeather(
   lng: number,
   payload: CachedWeatherPayload,
   ttlSeconds: number = env.WEATHER_CACHE_TTL_SECONDS,
+  now: number = Date.now(),
 ): void {
   if (ttlSeconds <= 0) return;
-  entries.set(weatherCacheKey(lat, lng), payload);
+  const key = weatherCacheKey(lat, lng);
+  entries.delete(key);
+  makeRoom(now, ttlSeconds);
+  entries.set(key, payload);
 }
 
 /** Test helper: drop every entry (and any in-flight load) so tests start clean. */

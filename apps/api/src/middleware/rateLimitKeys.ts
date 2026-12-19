@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Request } from "express";
 import { normalizeBdPhone } from "../shared/utils/phone.js";
+import { verifiedAccessSubject } from "./auth.js";
+import { readCookie, REFRESH_COOKIE } from "../lib/sessionCookies.js";
 
 /**
  * Rate-limit key strategies (F-03 / F-04 from the 10k-concurrency audit).
@@ -18,20 +20,28 @@ import { normalizeBdPhone } from "../shared/utils/phone.js";
  *  - a request that names an account (login, refresh) → that account, so one
  *    account's brute-force budget is its own and a NAT neighbour cannot spend it
  *    (`accountOrIpKey`);
- *  - everything else → a hash of the presented credential when there is one,
+ *  - everything else → the account a presented access token was signed for,
  *    else the address (`credentialOrIpKey`).
  *
- * Keys are opaque strings and are never the raw secret: the limiter store is not
- * a credential store, so a token contributes only a truncated SHA-256.
+ * Keys never hold a raw secret: the limiter store is not a credential store, so
+ * a refresh token contributes only a truncated SHA-256.
  */
 
-/** Truncated SHA-256 of the presented bearer token — unforgeable without a real token. */
-function tokenFingerprint(req: Request): string | null {
+function fingerprint(prefix: string, secret: string): string {
+  return `${prefix}:${createHash("sha256").update(secret).digest("hex").slice(0, 32)}`;
+}
+
+/**
+ * The account a presented access token was signed for. The bucket belongs to
+ * the account, not to the token: a per-token key let a client mint a bucket per
+ * request with a random string, and an account mint one per /refresh with
+ * genuinely signed tokens. An expired token still counts — it was issued under
+ * login's limits, and refreshing clients routinely present one.
+ */
+function tokenSubject(req: Request): string | null {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
-  const token = header.slice(7).trim();
-  if (token.length < 16) return null;
-  return `t:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
+  return verifiedAccessSubject(header.slice(7).trim(), { allowExpired: true });
 }
 
 /**
@@ -66,28 +76,31 @@ export function accountOrIpKey(req: Request): string {
 /**
  * Refresh endpoint (SEC-01): the presented refresh token IS the session the
  * request acts on, so the rotation budget belongs to that token — not to the
- * address. A refresh body carries no phone, so the login limiter this route
- * used to share always fell back to `ip:`; with 15-minute access tokens and
- * carrier-grade NAT as the norm, a few dozen users on one address could spend
- * each other's refresh window and log each other out mid-session. The
- * truncated SHA-256 keeps the store keyless-credential-safe (a forged token
- * only ever mints a bucket for itself); address-level flood control stays on
- * the global limiter.
+ * address — in both transports (body, or the `ab_rt` cookie a second tab
+ * uses). Refresh tokens are opaque, so a forged one does mint a bucket here;
+ * that is bounded by the global limiter, which keys a request without a signed
+ * access token by address.
  */
 export function refreshKey(req: Request): string {
-  const raw = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
-  if (typeof raw === "string" && raw.length >= 10) {
-    return `rt:${createHash("sha256").update(raw).digest("hex").slice(0, 32)}`;
-  }
+  const fromBody = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
+  const raw = typeof fromBody === "string" ? fromBody : readCookie(req, REFRESH_COOKIE);
+  if (typeof raw === "string" && raw.length >= 10) return fingerprint("rt", raw);
   return `ip:${req.ip ?? "unknown"}`;
 }
 
 /**
- * Global limiter: a signed-in caller is accounted per credential, an anonymous
- * one per address. The credential is hashed, so a forged header cannot mint
- * arbitrary buckets — an attacker must present a token that login itself had to
- * issue under its own limits.
+ * Global limiter: a caller presenting an access token this API signed is
+ * accounted per account, everyone else per address. The endpoints that
+ * establish a credential (login, password reset) do not rely on this key for
+ * their address ceiling — a token says nothing about who is guessing a
+ * password — and carry their own address-keyed limiter (`ipKey`).
  */
 export function credentialOrIpKey(req: Request): string {
-  return tokenFingerprint(req) ?? `ip:${req.ip ?? "unknown"}`;
+  const subject = tokenSubject(req);
+  return subject ? `u:${subject}` : ipKey(req);
+}
+
+/** The caller's address, ignoring any credential the request carries. */
+export function ipKey(req: Request): string {
+  return `ip:${req.ip ?? "unknown"}`;
 }

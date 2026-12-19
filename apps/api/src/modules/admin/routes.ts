@@ -11,6 +11,7 @@ import { notify } from "../../providers/notification/service.js";
 import { assertNotSelfDealing } from "../../lib/separationOfDuties.js";
 import { getAuth } from "../../shared/auth-context.js";
 import { ciContains } from "../../shared/utils/ciContains.js";
+import { normalizeBdPhone } from "../../shared/utils/phone.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -86,6 +87,17 @@ const userQuery = z.object({
 });
 
 /**
+ * Search terms for the user directory. Phones are stored canonically, so a
+ * query that normalizes to a full Bangladeshi mobile number (+880…, 880…,
+ * spaced, dashed, Bengali digits) also matches that number exactly (DOM-18);
+ * names and partial digits keep the substring match.
+ */
+function userSearchTerms(search: string) {
+  const phone = normalizeBdPhone(search);
+  return [{ fullName: ciContains(search) }, { phone: ciContains(search) }, ...(phone ? [{ phone }] : [])];
+}
+
+/**
  * User directory. Paged PII (name, phone, email, membership tier), so it needs
  * the users:read permission — the router-level role gate alone would have let
  * REGIONAL_MANAGER / AREA_MANAGER / PROCUREMENT_MANAGER read every account.
@@ -96,7 +108,7 @@ adminRouter.get("/users", requirePermission("users:read"), validate({ query: use
     const where = {
       ...(q.role ? { role: q.role } : {}),
       ...(q.status ? { status: q.status } : {}),
-      ...(q.search ? { OR: [{ fullName: ciContains(q.search) }, { phone: ciContains(q.search) }] } : {}),
+      ...(q.search ? { OR: userSearchTerms(q.search) } : {}),
     };
     const [items, total] = await Promise.all([
       prisma.user.findMany({
@@ -298,6 +310,13 @@ adminRouter.post(
       const existing = await prisma.withdrawal.findUnique({ where: { id: req.params.id }, select: { userId: true } });
       if (!existing) throw notFound("Withdrawal");
       assertNotSelfDealing(getAuth(req).userId, existing.userId, getAuth(req).role, "This withdrawal");
+      // DOM-5: the decision's audit row commits WITH the decision. The shared
+      // audit() writer is best-effort (a failure is only a warning), which is
+      // fine for most events but not for who moved money.
+      const recordDecision = (tx: import("@prisma/client").Prisma.TransactionClient, withdrawalId: string) =>
+        tx.auditLog.create({
+          data: { actorId: getAuth(req).userId, action: `WITHDRAWAL_${action}`, entityType: "Withdrawal", entityId: withdrawalId },
+        });
       const w = await prisma.$transaction(async (tx: import("@prisma/client").Prisma.TransactionClient) => {
         if (action === "APPROVE") {
           // APPROVE debits the wallet now and releases the request-time hold.
@@ -309,6 +328,7 @@ adminRouter.post(
           });
           if (claimed.count !== 1) throw badRequest("Withdrawal not in PENDING state");
           const wd = await tx.withdrawal.findUniqueOrThrow({ where: { id: req.params.id } });
+          await recordDecision(tx, wd.id);
           await tx.wallet.updateMany({
             where: { userId: wd.userId },
             data: { heldPaisa: { decrement: wd.amountPaisa } },
@@ -338,6 +358,7 @@ adminRouter.post(
           });
           if (claimed.count !== 1) throw badRequest("Withdrawal not in PENDING state");
           const wd = await tx.withdrawal.findUniqueOrThrow({ where: { id: req.params.id } });
+          await recordDecision(tx, wd.id);
           // Release the request-time hold so the funds become withdrawable again.
           await tx.wallet.updateMany({
             where: { userId: wd.userId },
@@ -345,16 +366,17 @@ adminRouter.post(
           });
           return wd;
         }
-        // MARK_PAID: after the manual bKash/Nagad/bank transfer completes.
+        // MARK_PAID: after the manual bKash/Nagad/bank transfer completes. The
+        // payer goes in its own columns: `decidedBy` stays the approver (DOM-5).
         const claimed = await tx.withdrawal.updateMany({
           where: { id: req.params.id, status: "APPROVED" },
-          data: { status: "PAID", decidedBy: getAuth(req).userId, decidedAt: new Date(), note },
+          data: { status: "PAID", paidBy: getAuth(req).userId, paidAt: new Date(), note },
         });
         if (claimed.count !== 1) throw badRequest("Withdrawal not in APPROVED state");
+        await recordDecision(tx, req.params.id);
         return tx.withdrawal.findUniqueOrThrow({ where: { id: req.params.id } });
       }, { timeout: 15000, maxWait: 8000 });
 
-      await audit({ actorId: getAuth(req).userId, action: `WITHDRAWAL_${action}`, entityType: "Withdrawal", entityId: w.id });
       await notify({
         userId: w.userId,
         type: "PAYMENT",
@@ -384,24 +406,35 @@ adminRouter.get("/analytics/summary", requirePermission("admin:metrics"), async 
     const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
     const since = new Date(Date.now() - days * 86_400_000);
 
-    const [byName, dau] = await Promise.all([
+    // DOM-8: the event-name breakdown is capped (names are client-chosen), and
+    // active days are counted as one bounded count per UTC day over the last
+    // seven. Grouping by the raw createdAt made one group per event: the read
+    // grew with traffic and the figure counted timestamps, not days.
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const dayStarts = Array.from({ length: 7 }, (_, d) => new Date(today.getTime() - d * 86_400_000));
+    const [byName, perDay] = await Promise.all([
       prisma.analyticsEvent.groupBy({
         by: ["name"],
         where: { createdAt: { gte: since } },
         _count: { _all: true },
         orderBy: { _count: { name: "desc" } },
+        take: 100,
       }),
-      prisma.analyticsEvent.groupBy({
-        by: ["createdAt"],
-        where: { createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) }, userId: { not: null } },
-        _count: { _all: true },
-      }),
+      Promise.all(
+        dayStarts.map((start) =>
+          prisma.analyticsEvent.count({
+            where: { createdAt: { gte: start, lt: new Date(start.getTime() + 86_400_000) }, userId: { not: null } },
+          }),
+        ),
+      ),
     ]);
+    const activeDays = perDay.filter((n) => n > 0).length;
 
 ok(res, {
       windowDays: days,
       events: byName.map((b: { name: string; _count: { _all: number } }) => ({ name: b.name, count: b._count._all })),
-      activeDaysSample: dau.length,
+      activeDaysSample: activeDays,
     });
   } catch (e) {
     next(e);

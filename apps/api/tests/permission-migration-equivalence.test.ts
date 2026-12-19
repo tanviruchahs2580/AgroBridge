@@ -170,7 +170,7 @@ describe("F-08 migration: every converted inline role list keeps its decision", 
     expect(sorted(rolesWhere((role) => hasPermission(role, "org:read")))).toEqual(sorted(orgTier));
     expect(sorted(rolesWhere((role) => hasPermission(role, "farm:read:org")))).toEqual(sorted(orgTier));
     // Before the change every authenticated role reached the handler…
-    const beforeGate = () => true;
+    const beforeGate = (_role: string) => true;
     // …so the delta is exactly the roles outside the tier, and it is a
     // narrowing (nothing outside `beforeGate` could have been granted).
     const tightened = ROLES.filter((role) => beforeGate(role) && !hasPermission(role, "org:read"));
@@ -273,9 +273,7 @@ describe("GET /procurement: the 13-role access matrix is unchanged (F-08, last s
     const observed: Record<string, { status: number; seesForeign: boolean; seesOwn: boolean }> = {};
     for (const role of ROLES) {
       const user = await createUserWithRole(role);
-      // `createUserWithRole` returns { userId, accessToken }; `registerFarmer`
-      // returns { user, accessToken }. Normalise to the id.
-      const ownerId = "userId" in user ? user.userId : user.user.id;
+      const ownerId = user.userId;
       const own = await prisma.procurementOrder.create({
         data: {
           poNo: refNo("PO"), userId: ownerId, farmId: foreignFarmId,

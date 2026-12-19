@@ -495,6 +495,8 @@ export interface Booking {
   id: string;
   bookingNo: string;
   userId: string;
+  /** Client idempotency key the booking was created with, if any (PLT-12). */
+  clientRequestId: string | null;
   farmId: string;
   serviceId: string;
   providerId: string | null;
@@ -523,6 +525,8 @@ export interface ProcurementOrder {
   id: string;
   poNo: string;
   userId: string;
+  /** Client idempotency key the offer was created with, if any (PLT-12). */
+  clientRequestId: string | null;
   farmId: string;
   cropName: string;
   quantityKg: number;
@@ -589,8 +593,12 @@ export interface Withdrawal {
   channel: string;
   destination: string | null;
   note: string | null;
+  /** Who approved or rejected it — kept when it is later marked PAID (DOM-5). */
   decidedBy: string | null;
   decidedAt: IsoDateTime | null;
+  /** Who marked it PAID, and when (DOM-5). */
+  paidBy: string | null;
+  paidAt: IsoDateTime | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }
@@ -604,7 +612,7 @@ export interface Payment {
   amountPaisa: number;
   method: string;
   providerRef: string | null;
-  /** PENDING | SUCCEEDED | FAILED | REFUNDED */
+  /** PENDING | SUCCEEDED | FAILED | REFUNDED | CAPTURED_UNAPPLIED (PAY-12) */
   status: string;
   refundedAt: IsoDateTime | null;
   refundRef: string | null;
@@ -629,11 +637,16 @@ export interface MembershipPlan {
   isActive: boolean;
 }
 
-/** POST /payments/intent — `data`. `redirectUrl` appears only with a live gateway. */
+/**
+ * POST /payments/intent — `data`. `redirectUrl` appears only with a real
+ * gateway session and only while `status` is PENDING (a keyed replay of a
+ * voided or settled intent carries its status and no checkout URL, PAY-12).
+ */
 export interface PaymentIntent {
   paymentId: string;
   refNo: string;
   amountPaisa: number;
+  status: string;
   providerMode: string;
   redirectUrl?: string;
   messageBn?: string;

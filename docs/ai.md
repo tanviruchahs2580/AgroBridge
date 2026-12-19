@@ -49,6 +49,9 @@ on them.
    and increments `agrobridge_ai_requests_total{status="budget_fallback"}`
    (the budget guard in `apps/api/src/providers/ai/gateway.ts`). The window is the calendar month and the sum
    covers hosted-provider rows only.
+   Each account also has its own monthly share, `AI_USER_MONTHLY_BUDGET_PAISA` (default ৳50), so one
+   heavy account cannot exhaust the tenant budget for everyone (AI-5). Past its share, that account
+   alone gets `429 AI_USER_BUDGET_EXCEEDED` in production and the offline engine elsewhere.
 5. **Injection resistance.** Code fences, role prefixes, `[INST]/[SYS]` markers and angle brackets
    are stripped from user text; the LLM prompt keeps the user turn in the user role and fences all
    retrieved KB text as untrusted reference data the model must not follow as instructions.

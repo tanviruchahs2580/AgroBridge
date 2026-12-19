@@ -6,7 +6,7 @@ import * as helmetModule from "helmet";
 import * as rateLimitModule from "express-rate-limit";
 const helmet = helmetModule.default;
 const rateLimit = rateLimitModule.default;
-import { corsAllowedOrigins, env, isDev, isProd } from "./config/env.js";
+import { corsAllowedOrigins, env, isProd, limitersWaived } from "./config/env.js";
 import { requestContext } from "./middleware/context.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { prisma } from "./lib/prisma.js";
@@ -92,7 +92,7 @@ export function createApp() {  const app = express();
       // Custom response headers the web client reads: the correlation ids
       // (request id + W3C trace context) and the list totals that make
       // truncation visible. Without this, cross-origin callers see neither.
-      exposedHeaders: ["X-Request-Id", "traceparent", "X-Total-Count"],
+      exposedHeaders: ["X-Request-Id", "traceparent", "X-Total-Count", "X-Next-Cursor"],
     })
   );
   // Correlation FIRST, before any parser that can fail (F-73). `express.json()`
@@ -113,7 +113,7 @@ export function createApp() {  const app = express();
     limit: env.RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
-    // Keyed per credential when one is presented, per address otherwise (F-04):
+    // Keyed per signed-in account when one is presented, per address otherwise (F-04):
     // an IP-keyed global quota is a quota shared with every stranger behind the
     // same carrier NAT, which is how a village loses its marketplace to the
     // first few users of the window. See middleware/rateLimitKeys.ts.
@@ -125,7 +125,7 @@ export function createApp() {  const app = express();
     // confirmations. Exact-route only: anything else under the prefix keeps
     // the global budget. Signature verification remains the webhook's real
     // gate, and it carries its own generous flood cap (payments-webhook).
-    skip: (req) => isDev || req.path === "/v1/payments/webhook/sslcommerz",
+    skip: (req) => limitersWaived || req.path === "/v1/payments/webhook/sslcommerz",
     store: sharedStore,
     message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
     handler: rateLimitHandler,

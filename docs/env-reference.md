@@ -35,6 +35,7 @@ The first table is the API's contract: every variable is parsed and validated by
 | `TRUST_PROXY` | number | `1` | no | Number of trusted proxy hops in front of the API (nginx=1; "false" disables). | `1` |
 | `METRICS_TOKEN` | string | — (optional) | no | Prometheus metrics exposed at /metrics (METRICS_TOKEN is REQUIRED in production — a private address proves nothing behind the platform's load balancer) | `change-me-metrics-token` (commented) |
 | `CRON_SECRET` | string | — (optional) | no | When set, Vercel cron jobs send it as `Authorization: Bearer <token>`; the ops endpoints fail closed without it. | `change-me-cron-secret` (commented) |
+| `TOTP_ENCRYPTION_KEY` | string | — (optional) | no | 32-byte key (64 hex chars) that seals TOTP secrets at rest with AES-256-GCM (AUTH-18). Unset = secrets are stored as plaintext base32, as before; set it in production. Legacy plaintext rows keep working and are sealed on their next accepted code. Rotating it strands sealed secrets (re-enrolment needed). | `` (commented) |
 | `LOG_LEVEL` | string | — (optional) | no | pino level (debug\|info\|warn\|error\|silent); unset = info, silent in tests. | `info` |
 | `REDIS_URL` | string | — (optional) | no | Shared rate-limit windows across pods. Leave empty for single instance. | `` |
 | `WEATHER_PROVIDER` | enum(mock \| openweather) | `"mock"` | no | mock \| openweather | `mock` |
@@ -45,6 +46,7 @@ The first table is the API's contract: every variable is parsed and validated by
 | `OPENAI_BASE_URL` | string (url) | `"https://api.openai.com/v1"` | no | — | `https://api.openai.com/v1` |
 | `OPENAI_MODEL` | string | `"gpt-4o-mini"` | no | — | `gpt-4o-mini` |
 | `AI_MONTHLY_BUDGET_PAISA` | number | `500_00` | no | Monthly AI spend cap, in integer paisa. 50000 = ৳500, which is also the code default in apps/api/src/config/env.ts — keep the two equal, or a deployment that copies this template silently runs a different cap than an unset one (the pair diverged by 10x until 2026-11-10, audit F-82). Raising this is a spend decision, not a config tidy-up. | `50000` |
+| `AI_USER_MONTHLY_BUDGET_PAISA` | number | `50_00` | no | One account's monthly share of the hosted AI spend (AI-5). Without it the tenant budget above was a single pool, so one heavy account could exhaust it and lock every other farmer out for the month. Default ৳50: a tenth of the default tenant budget. | `5000` |
 | `AI_HOURLY_LIMIT` | number | `30` | no | Advisory requests per hour PER USER (F-03). The quota is now charged to the account rather than to the caller's address, so the fleet-wide ceiling is (active users x this) — the monthly budget breaker above guards spend, and this is the per-user fairness knob. | `30` |
 | `AI_COST_PER_1K_TOKENS_PAISA` | number | `0` | no | REQUIRED (> 0) when AI_PROVIDER=openai-compatible in production: the monthly spend breaker multiplies usage by this price, so 0 makes the guard inert and production startup refuses to boot (A7-05). Set the provider's real per-1K-token price in paisa. | `0` |
 | `PAYMENT_PROVIDER` | enum(sandbox \| sslcommerz) | `"sandbox"` | no | sandbox \| sslcommerz | `sandbox` |

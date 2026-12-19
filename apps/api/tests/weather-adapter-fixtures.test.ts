@@ -86,14 +86,16 @@ describe("weather adapter — provider response fixtures (A5-03)", () => {
     expect(days.map((d) => d.date)).toEqual(["2026-06-15", "2026-06-16"]);
 
     // Day 1: 00:00Z/03:00Z/06:00Z (all pre-18:00Z) — min 27.9, max 34.5, rain 2.4.
-    expect(days[0]).toMatchObject({ minC: 27.9, maxC: 34.5, rainMm: 2.4, humidityPct: 84 });
-    expect(days[0]?.windKmh ?? -1).toBeCloseTo(6.48, 10);
+    // DOM-19: humidity is the day's mean (84, 76, 61 → 74) and wind the day's
+    // peak (the figure spray advice needs), not the first slot's 84 % / 6.48.
+    expect(days[0]).toMatchObject({ minC: 27.9, maxC: 34.5, rainMm: 2.4, humidityPct: 74 });
+    expect(days[0]?.windKmh ?? -1).toBeCloseTo(15.84, 10);
 
     // Day 2 starts with the 18:00Z slot (Dhaka midnight) — and is where the
     // missing `rain` field on the last slot must contribute 0, not NaN.
-    expect(days[1]).toMatchObject({ minC: 26.4, maxC: 34.9, humidityPct: 88 });
+    expect(days[1]).toMatchObject({ minC: 26.4, maxC: 34.9, humidityPct: 80 }); // mean of 88, 90, 92, 74, 58
     expect(days[1]?.rainMm ?? -1).toBeCloseTo(29.9, 10); // 5.7 + 8.1 + 14.2 + 1.9 + 0
-    expect(days[1]?.windKmh ?? -1).toBeCloseTo(7.92, 10);
+    expect(days[1]?.windKmh ?? -1).toBeCloseTo(19.08, 10); // the day's peak, not the 18:00Z slot
   });
 
   it("a 429 is a rate limit: retried once, then surfaced with its status — exactly two attempts", async () => {

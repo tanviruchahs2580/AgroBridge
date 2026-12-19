@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
@@ -8,15 +9,18 @@ import { ok } from "../../middleware/context.js";
 import { audit } from "../../middleware/audit.js";
 import { isPlatformAdmin } from "../../shared/authorization.js";
 import { getAuth } from "../../shared/auth-context.js";
+import { cursorQuery, NEXT_CURSOR_HEADER } from "../../shared/utils/cursor.js";
+import { listEventsPage, listPlotsPage } from "./service.js";
 
 export const farmsRouter = Router();
 
 /**
  * Nesting caps for farm-list responses (ARC-15/API-05). Pagination contract:
  * these bound ONE response — a farm's nested plots, a plot's crop cycles and
- * an events page — never the data itself; callers get more by using the
- * dedicated list endpoints (e.g. `GET /farms/:id/plots`) or, for events,
- * `?limit=` up to `eventsPerRequest`. Without the caps the nested includes were
+ * an events page — never the data itself. `GET /farms/:id/plots` and
+ * `GET /farms/:id/events` page past the cap with `?cursor=` (the next cursor is
+ * the `X-Next-Cursor` response header, DOM-13); events also take `?limit=` up
+ * to `eventsPerRequest`. Without the caps the nested includes were
  * unbounded, so a farm with thousands of plots (or a plot with years of
  * cycles) could return an arbitrarily large body from one request.
  */
@@ -89,20 +93,13 @@ export async function assertFarmAccess(farmId: string, userId: string, role: str
 farmsRouter.get("/", async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
     const userId = getAuth(req).userId;
-    const role = getAuth(req).role;
-    // Corporate/cooperative see org farms; farmers see owned; admins see owned (but could see all via admin panel)
+    // The list is what the caller may `read` (DOM-14): owned farms plus the
+    // farms of every organisation they belong to, whatever their account role —
+    // the same rule GET /farms/:id and GET /farms/crops apply. Platform admins
+    // see their own farms here; the fleet view lives in the admin panel.
     const orgMemberships = await prisma.organizationMember.findMany({ where: { userId }, select: { organizationId: true } });
     const orgIds = orgMemberships.map((m: { organizationId: string }) => m.organizationId);
-    const where: Record<string, unknown> = {};
-    // authorization-exempt: a VIEW-narrowing predicate, not the gate — the route is requireAuth and this decides which farms are visible (owned + org membership), never whether the caller may act.
-    if (["CORPORATE", "COOPERATIVE"].includes(role) && orgIds.length > 0) { // authorization-exempt
-      where.OR = [{ ownerId: userId }, { organizationId: { in: orgIds } }];
-    } else if (isPlatformAdmin(role)) {
-      // admins via this endpoint still see own farms; full view via admin metrics
-      where.ownerId = userId;
-    } else {
-      where.ownerId = userId;
-    }
+    const where = orgIds.length > 0 ? { OR: [{ ownerId: userId }, { organizationId: { in: orgIds } }] } : { ownerId: userId };
     const farms = await prisma.farm.findMany({
       where,
       include: {
@@ -148,14 +145,30 @@ farmsRouter.post("/", validate({ body: farmBody }), async (req: import("express"
   }
 });
 
-farmsRouter.patch("/:id", validate({ body: farmBody.partial() }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
+farmsRouter.patch("/:id", validate({ body: farmBody.partial().extend({ organizationId: z.string().min(5).nullable().optional() }) }), async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
   try {
-    await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
-    // organizationId is NOT patchable by owners — org linking is an
-    // admin/organization flow; otherwise a farmer could attach their farm to
-    // an arbitrary org and leak visibility.
-    const { organizationId: _blocked, ...data } = req.body as Record<string, unknown>;
-    const farm = await prisma.farm.update({ where: { id: req.params.id }, data });
+    const current = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
+    // Linking stays an admin/organisation flow — otherwise a farmer could
+    // attach their farm to an arbitrary org and leak visibility — so a string
+    // organizationId is ignored. Unlinking (organizationId: null) is the
+    // owner's own call and only theirs (DOM-3): a link that could never be
+    // undone left the farm under the org's control indefinitely.
+    const { organizationId, ...data } = req.body as Record<string, unknown>;
+    const unlink = organizationId === null;
+    if (unlink && current.ownerId !== getAuth(req).userId) throw forbidden("Only the farm owner can unlink it from an organisation");
+    // DOM-15: a new total must still hold the farm's plots; checked under the
+    // farm row's lock, in the same transaction as the write.
+    const farm = await prisma.$transaction(async (tx) => {
+      const updated = await tx.farm.update({ where: { id: req.params.id }, data: unlink ? { ...data, organizationId: null } : data });
+      if (typeof data.totalAreaBigha === "number") {
+        const plots = await tx.plot.aggregate({ where: { farmId: updated.id }, _sum: { areaBigha: true } });
+        if ((plots._sum.areaBigha ?? 0) > data.totalAreaBigha + 1e-9) throw badRequest("The farm's total area cannot be smaller than its plots");
+      }
+      return updated;
+    });
+    if (unlink && current.organizationId) {
+      await audit({ actorId: getAuth(req).userId, action: "FARM_ORG_UNLINKED", entityType: "Farm", entityId: farm.id, meta: { organizationId: current.organizationId } });
+    }
     ok(res, farm);
   } catch (e) {
     next(e);
@@ -183,28 +196,43 @@ const plotBody = z.object({
   irrigationType: z.string().trim().max(60).optional(),
 });
 
+/**
+ * DOM-15: the area rule and the write it guards commit together. The no-op
+ * farm update takes the farm row's lock first, so concurrent plot writes on one
+ * farm queue behind each other on PostgreSQL (SQLite serialises writers
+ * anyway) and each one sees the others' committed area.
+ */
+async function assertAreaFits(tx: Prisma.TransactionClient, farmId: string, total: number | null, area: number, excludePlotId?: string): Promise<void> {
+  await tx.farm.update({ where: { id: farmId }, data: { updatedAt: new Date() } });
+  if (total == null) return;
+  const others = await tx.plot.aggregate({
+    where: { farmId, ...(excludePlotId ? { id: { not: excludePlotId } } : {}) },
+    _sum: { areaBigha: true },
+  });
+  if (area + (others._sum.areaBigha ?? 0) > total + 1e-9) {
+    throw badRequest("Plot areas would exceed the farm's total area");
+  }
+}
+
 export function plotsRouter() {
   return Router({ mergeParams: true })
     .post("/plots", validate({ body: plotBody }), async (req, res, next) => {
       try {
         const body = req.body as z.infer<typeof plotBody>;
         const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
-        // Plots collectively must fit inside the farm's declared total area.
-        if (farm.totalAreaBigha != null) {
-          const area = body.areaBigha;
-          const others = await prisma.plot.aggregate({ where: { farmId: farm.id }, _sum: { areaBigha: true } });
-          if (area + (others._sum.areaBigha ?? 0) > farm.totalAreaBigha + 1e-9) {
-            throw badRequest("Plot areas would exceed the farm's total area");
-          }
-        }
-        const plot = await prisma.plot.create({
-          data: {
-            farmId: farm.id,
-            name: body.name,
-            areaBigha: body.areaBigha,
-            soilType: body.soilType,
-            irrigationType: body.irrigationType,
-          },
+        // Plots collectively must fit inside the farm's declared total area,
+        // checked in the same transaction as the insert (DOM-15).
+        const plot = await prisma.$transaction(async (tx) => {
+          await assertAreaFits(tx, farm.id, farm.totalAreaBigha, body.areaBigha);
+          return tx.plot.create({
+            data: {
+              farmId: farm.id,
+              name: body.name,
+              areaBigha: body.areaBigha,
+              soilType: body.soilType,
+              irrigationType: body.irrigationType,
+            },
+          });
         });
         ok(res, plot, 201);
       } catch (e) {
@@ -213,14 +241,12 @@ export function plotsRouter() {
     })
     .get("/plots", async (req: import("express").Request<{ id: string }>, res, next) => {
       try {
+        const cursor = cursorQuery.safeParse(req.query.cursor);
+        if (!cursor.success) throw badRequest("Invalid cursor");
         const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role);
-        const plots = await prisma.plot.findMany({
-          where: { farmId: farm.id },
-          take: FARM_LIST_CAPS.plotsPerFarm,
-          include: { cropCycles: { orderBy: { plantedAt: "desc" }, take: FARM_LIST_CAPS.cropCyclesPerPlot } },
-          orderBy: { createdAt: "asc" },
-        });
-        ok(res, plots);
+        const page = await listPlotsPage(farm.id, FARM_LIST_CAPS.plotsPerFarm, FARM_LIST_CAPS.cropCyclesPerPlot, cursor.data);
+        if (page.nextCursor) res.setHeader(NEXT_CURSOR_HEADER, page.nextCursor);
+        ok(res, page.items);
       } catch (e) {
         next(e);
       }
@@ -232,22 +258,19 @@ export function plotsRouter() {
         if (!existing) throw notFound("Plot");
         // Same shape as the validated plotBody.partial — every field optional.
         const body = req.body as Partial<z.infer<typeof plotBody>>;
-        if (body.areaBigha !== undefined && farm.totalAreaBigha != null) {
-          const others = await prisma.plot.aggregate({ where: { farmId: farm.id, id: { not: existing.id } }, _sum: { areaBigha: true } });
-          if ((others._sum.areaBigha ?? 0) + body.areaBigha > farm.totalAreaBigha + 1e-9) {
-            throw badRequest("Plot areas would exceed the farm's total area");
-          }
-        }
-        const plot = await prisma.plot.update({
-          where: { id: existing.id },
-          // An omitted field must stay unchanged in the database, so only the
-          // keys present in the parsed body are sent.
-          data: {
-            ...(body.name !== undefined ? { name: body.name } : {}),
-            ...(body.areaBigha !== undefined ? { areaBigha: body.areaBigha } : {}),
-            ...(body.soilType !== undefined ? { soilType: body.soilType } : {}),
-            ...(body.irrigationType !== undefined ? { irrigationType: body.irrigationType } : {}),
-          },
+        const plot = await prisma.$transaction(async (tx) => {
+          if (body.areaBigha !== undefined) await assertAreaFits(tx, farm.id, farm.totalAreaBigha, body.areaBigha, existing.id);
+          return tx.plot.update({
+            where: { id: existing.id },
+            // An omitted field must stay unchanged in the database, so only the
+            // keys present in the parsed body are sent.
+            data: {
+              ...(body.name !== undefined ? { name: body.name } : {}),
+              ...(body.areaBigha !== undefined ? { areaBigha: body.areaBigha } : {}),
+              ...(body.soilType !== undefined ? { soilType: body.soilType } : {}),
+              ...(body.irrigationType !== undefined ? { irrigationType: body.irrigationType } : {}),
+            },
+          });
         });
         ok(res, plot);
       } catch (e) {
@@ -404,6 +427,10 @@ export function cropsRouter() {
           // stage its outcome contradicts, which is exactly the kind of
           // out-of-order transition that corrupts the farm record ledger.
           // yieldKg stays correctable after harvest (measured weight fixes).
+          // DOM-15: an active cycle's stage moves forward only.
+          if (body.stage !== undefined && STAGES.indexOf(body.stage) < STAGES.indexOf(existing.stage as (typeof STAGES)[number])) {
+            throw conflict(`Crop stage cannot go back from ${existing.stage} to ${body.stage}`);
+          }
           if (existing.status !== "ACTIVE") {
             if (body.stage !== undefined) {
               throw conflict(`Crop cycle is already ${existing.status} — the stage can no longer change`);
@@ -444,6 +471,7 @@ const eventBody = z.object({
 
 const eventQuery = z.object({
   limit: z.coerce.number().int().min(1).max(FARM_LIST_CAPS.eventsPerRequest).optional(),
+  cursor: cursorQuery,
 });
 
 export function eventsRouter() {
@@ -459,12 +487,9 @@ export function eventsRouter() {
       const limitQ = eventQuery.safeParse(req.query);
       if (!limitQ.success) throw badRequest("Invalid query");
       const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role);
-      const events = await prisma.farmEvent.findMany({
-        where: { farmId: farm.id },
-        include: { plot: { select: { name: true } }, cropCycle: { select: { cropName: true } } },
-        orderBy: { occurredAt: "desc" },
-        take: limitQ.data.limit ?? 50,
-      });
+      const page = await listEventsPage(farm.id, limitQ.data.limit ?? 50, limitQ.data.cursor);
+      if (page.nextCursor) res.setHeader(NEXT_CURSOR_HEADER, page.nextCursor);
+      const events = page.items;
       ok(res, events);
     } catch (e) {
       next(e);
@@ -474,12 +499,11 @@ export function eventsRouter() {
   const postEventHandler = async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
     try {
       const body = req.body as z.infer<typeof eventBody>;
-      // The event author is the farm owner (the pre-F-06 predicate), but the
-      // access answer stays centralised in assertFarmAccess: an org VIEWER/MEMBER
-      // still learns nothing about a farm they are not a member of (same 404).
-      const accessible = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
-      const farm = accessible.ownerId === getAuth(req).userId ? accessible : null;
-      if (!farm) throw notFound("Farm");
+      // Event authorship follows the capability table (DOM-14): whoever holds
+      // `write` on the farm — owner, org MEMBER/ADMIN, platform admin — records
+      // events as themselves (`actorId`), exactly as crop-cycle create already
+      // wrote PLANTING events. A VIEWER or stranger gets the same 404.
+      const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "write");
 
       // Same-farm binding: an event could previously reference any plot or
       // crop-cycle id, letting a caller attach (and later read back) another

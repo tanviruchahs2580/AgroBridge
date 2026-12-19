@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
+import { uuid } from "../../lib/uuid";
 import { api } from "../../lib/api";
 import type { BookingWithRelations, FarmListItem, ServiceWithProviders } from "../../lib/api-types";
 import { invalidate, useResource } from "../../lib/useResource";
@@ -69,6 +70,7 @@ export default function Services() {
   const [selected, setSelected] = useState<ServiceWithProviders | null>(null);
   const [formErrs, setFormErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const bookingKey = useRef<{ serviceId: string; key: string } | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("ALL");
@@ -104,15 +106,21 @@ export default function Services() {
     setFormErrs(errs);
     if (Object.keys(errs).length > 0) return;
 
+    // PLT-12: one idempotency key per booking attempt for this service. A retry
+    // after a lost response replays the booking the server already made
+    // instead of creating a second one; a success spends the key.
+    if (bookingKey.current?.serviceId !== selected.id) bookingKey.current = { serviceId: selected.id, key: uuid() };
     setBusy(true);
     try {
       await api("POST", "/bookings", {
+        clientRequestId: bookingKey.current.key,
         farmId: fd.get("farm"),
         serviceId: selected.id,
         providerId: (fd.get("provider") as string) || undefined,
         scheduledFor: new Date(dateStr).toISOString(),
         areaBigha: area,
       });
+      bookingKey.current = null;
       track("booking_created", { serviceCategory: selected.category });
       toast.success(t("bookingReceivedToast", lang));
       setSelected(null);
@@ -399,7 +407,8 @@ export default function Services() {
                     {formatDateTime(b.scheduledFor, lang)} · {b.farm?.name} · {t("estimatedPrice", lang)}: <span className="font-semibold text-success-text">{formatBDT(b.estimatedPricePaisa, lang)}</span>
                   </p>
                 </div>
-                {(b.status === "REQUESTED" || b.status === "ASSIGNED") && (
+                {/* A paid booking is cancelled by a refund, not here — the API refuses it. */}
+                {(b.status === "REQUESTED" || b.status === "ASSIGNED") && b.paymentStatus !== "PAID" && (
                   <Button variant="danger" size="sm" loading={cancellingId === b.id} onClick={() => void cancelBooking(b)} className="min-h-[44px]">
                     {t("cancelBooking", lang)}
                   </Button>

@@ -23,8 +23,9 @@ Production runs on Vercel (PostgreSQL). Local development and tests use SQLite.
 
 ## 2. Runtime — pin it, do not inherit it
 
-- **Node 22** (`.nvmrc` = `22`, `engines.node` = `>=22`). Package manager: **npm** (`package-lock.json`).
-- This machine's ambient Node is **v24**, which satisfies `>=22` **but this project has only been built and
+- **Node 22** (`.nvmrc` = `22`, `engines.node` = `22.x` — an exact major, because Vercel resolves an open
+  range to its newest Node; `scripts/check-versions.mjs` fails if the two disagree). Package manager: **npm** (`package-lock.json`).
+- This machine's ambient Node is **v24**, which does **not** satisfy `22.x` (npm warns; nothing sets `engine-strict`) — **this project has only been built and
   tested on 22.** Before running anything, honour the project pin. If you ran on 24, say so in your receipt
   — the result is not transferable.
 - Other projects on this machine pin different runtimes. Never assume.
@@ -44,9 +45,12 @@ Production runs on Vercel (PostgreSQL). Local development and tests use SQLite.
 
 ## 4. Architecture boundaries — enforced, not advisory
 
-- **API modules are `apps/api/src/modules/<domain>/routes.ts`.** Cross-module internal imports are
-  forbidden and fail `tests/import-boundaries.test.ts`. Share through `src/lib/` or `src/shared/`, not by
-  reaching into another module's internals.
+- **API modules are `apps/api/src/modules/<domain>/`, with two public entry points: `routes.ts` (the
+  HTTP adapter) and `service.ts` (use cases, no Express types).** Importing any other file of another
+  module fails `tests/import-boundaries.test.ts`, and so does `lib/`, `shared/`, `infrastructure/` or
+  `config/` importing a module (a re-export there used to launder module internals). New data access
+  goes in the service: `tests/route-data-access-ratchet.test.ts` caps direct `prisma.` calls per
+  `routes.ts` and only lets the cap fall.
 - Current modules (`apps/api/src/modules/`, 15 directories): `auth`, `farms`, `weather`, `aiagent`,
   `disease`, `marketplace` (products/cart/orders), `services` (services/bookings), `procurement`,
   `payments` (+ wallet and webhook routes in the same module), `membership` (service only — no
@@ -164,8 +168,10 @@ to make a change pass.
 
 CI runs the above plus: API suite on **both SQLite and PostgreSQL**, the migration-drift job
 (`api-migration-drift`), web e2e (Playwright), Android debug APK, gitleaks, `npm audit` (moderate+ on
-production deps), Trivy, CodeQL, the IaC config scan, commitlint, Lighthouse CI (a11y ≥ 0.9; LCP 5 s,
-TBT 500 ms, CLS 0.1), ZAP baseline DAST, compose smoke, and the deploy-verification job. Generated-doc
+production deps), Trivy, CodeQL, the IaC config scan, commitlint, ZAP baseline DAST, compose smoke, and
+the deploy-verification job. Lighthouse CI is **not** a CI step (F-33, `ci.yml` comment): byte budgets
+are gated by `apps/web/scripts/preflight.mjs`, and LCP/TBT/CLS and axe accessibility by the required
+Playwright job (`e2e/perf-throttled.spec.ts`, `e2e/a11y.spec.ts`). Generated-doc
 freshness is two gates: `node apps/api/scripts/route-matrix.mjs --check` and
 `node apps/api/scripts/gen-erd.mjs --check` run in the `quality-gates` job, and
 `apps/api/tests/generated-docs-freshness.test.ts` byte-compares `docs/erd.md` and
@@ -187,8 +193,8 @@ There is **no `.pre-commit-config.yaml`** and **no semgrep** in this project as 
 ## 10. Android
 
 Capacitor 8, `appId com.agrobridge.app`, native project committed at `apps/web/android/`.
-`versionCode` comes from root `version.json` (currently `1.4.1` / `14001`) and is gated by `qa:versioncode`
-and a CI preflight.
+`versionCode` comes from root `version.json` (the single source; read it rather than trusting a copy
+here) and is gated by `qa:versioncode` and a CI preflight.
 
 **Builds are CI-only.** This machine has **no `java`, no `gradle`, and no `adb`** — you cannot build or
 install an APK locally. Workflows: `android-debug-apk.yml`, `android-release.yml`, `play-upload.yml`.

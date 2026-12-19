@@ -10,6 +10,8 @@ export interface ProviderHealth {
 }
 
 const health: Record<string, ProviderHealth> = {};
+/** Providers whose current status was set by a runtime failure, not by startup configuration. */
+const runtimeFailures = new Set<string>();
 
 function set(provider: string, status: HealthStatus, reason?: string) {
   health[provider] = { provider, status, reason, lastCheckedAt: new Date().toISOString() };
@@ -20,6 +22,7 @@ export function getHealthRegistry(): Record<string, ProviderHealth> {
 }
 
 export function initHealthRegistry() {
+  runtimeFailures.clear();
   // AI
   if (env.AI_PROVIDER === "offline") {
     set("ai", env.NODE_ENV === "production" ? "DOWN" : "DEGRADED", "AI_PROVIDER=offline (mock)");
@@ -55,9 +58,22 @@ export function initHealthRegistry() {
 }
 
 export function markDegraded(provider: string, reason: string) {
+  runtimeFailures.add(provider);
   set(provider, "DEGRADED", reason);
 }
 
 export function markDown(provider: string, reason: string) {
+  runtimeFailures.add(provider);
   set(provider, "DOWN", reason);
+}
+
+/**
+ * A call to the provider succeeded (AI-8). Clears a status a runtime failure
+ * set; a configuration fault seeded at startup is not cured by one success and
+ * stays as it is. A provider that is not marked failed is left untouched, so
+ * the success path can call this on every request.
+ */
+export function markRecovered(provider: string) {
+  if (!runtimeFailures.delete(provider)) return;
+  set(provider, "HEALTHY");
 }

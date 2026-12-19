@@ -1,11 +1,12 @@
 import { env, isProd } from "../../config/env.js";
+import { markDown, markRecovered } from "../health.js";
 import { dhakaMonthStart } from "../../shared/utils/dhakaMonth.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { aiRequestsTotal } from "../../lib/metrics.js";
 import { OfflineAgroEngine } from "./offline-engine.js";
 import { OpenAiCompatibleProvider, MAX_OUTPUT_TOKENS } from "./openai-compat.js";
-import { AiAnswer, AiContext, AiProvider } from "./types.js";
+import { AiAnswer, AiContext, AiProvider, AiProviderError } from "./types.js";
 
 export * from "./types.js";
 
@@ -56,6 +57,15 @@ export async function monthlySpendPaisa(now: Date = new Date()): Promise<number>
   return agg._sum.costEstimatePaisa ?? 0;
 }
 
+/** The same Dhaka-month sum, for one account (AI-5). */
+async function userMonthlySpendPaisa(userId: string, now: Date = new Date()): Promise<number> {
+  const agg = await prisma.aiUsageLog.aggregate({
+    where: { userId, createdAt: { gte: dhakaMonthStart(now) }, provider: "openai-compatible" },
+    _sum: { costEstimatePaisa: true },
+  });
+  return agg._sum.costEstimatePaisa ?? 0;
+}
+
 interface BudgetAdmission {
   /** `aiUsageLog` row holding this call's worst-case reservation. */
   id: string;
@@ -64,7 +74,7 @@ interface BudgetAdmission {
 
 type AdmissionResult =
   | { ok: true; reservation: BudgetAdmission | null }
-  | { ok: false; reason: "budget" | "metering" };
+  | { ok: false; reason: "budget" | "user_budget" | "metering" };
 
 /**
  * Reserve-then-check admission for the hosted provider.
@@ -112,6 +122,12 @@ async function admitHostedCall(p: { userId?: string; requestId?: string; questio
   if (spent >= env.AI_MONTHLY_BUDGET_PAISA) {
     await dropReservation(row.id, p.requestId);
     return { ok: false, reason: "budget" };
+  }
+  // AI-5: the account's own share, checked the same reserve-then-sum way. The
+  // sum includes this reservation, so the share is "spent before this call".
+  if (p.userId && (await userMonthlySpendPaisa(p.userId)) - reservedPaisa >= env.AI_USER_MONTHLY_BUDGET_PAISA) {
+    await dropReservation(row.id, p.requestId);
+    return { ok: false, reason: "user_budget" };
   }
   return { ok: true, reservation: { id: row.id, reservedPaisa } };
 }
@@ -252,12 +268,23 @@ async function recordUsage(
 
 /** A failed hosted call keeps its worst-case reservation: the provider may have
  *  consumed tokens before failing, and the guard must not learn about spend late. */
-async function recordFailure(reservation: BudgetAdmission | null, p: { provider: string; model: string; latencyMs: number; requestId?: string; userId?: string }): Promise<void> {
+/**
+ * AI-2: a failure the provider answered with an HTTP error status produced no
+ * completion and is not billed, so its reservation is released (cost 0). A
+ * timeout or a dropped connection may have been processed and billed, and a
+ * 200 the adapter then refused (truncated, filtered, empty) certainly was —
+ * those keep the worst-case reservation.
+ */
+function provablyUnbilled(err: unknown): boolean {
+  return err instanceof AiProviderError && typeof err.status === "number";
+}
+
+async function recordFailure(reservation: BudgetAdmission | null, p: { provider: string; model: string; latencyMs: number; requestId?: string; userId?: string; err?: unknown }): Promise<void> {
   try {
     if (reservation) {
       await prisma.aiUsageLog.update({
         where: { id: reservation.id },
-        data: { latencyMs: p.latencyMs, success: false, costEstimatePaisa: reservation.reservedPaisa },
+        data: { latencyMs: p.latencyMs, success: false, costEstimatePaisa: provablyUnbilled(p.err) ? 0 : reservation.reservedPaisa },
       });
       return;
     }
@@ -296,6 +323,7 @@ async function admitProvider(
   if (isProd) {
     const { AppError } = await import("../../shared/errors/index.js");
     if (admission.reason === "budget") throw new AppError(429, "AI_BUDGET_EXCEEDED", "AI monthly budget exceeded");
+    if (admission.reason === "user_budget") throw new AppError(429, "AI_USER_BUDGET_EXCEEDED", "Your monthly AI allowance is used up");
     throw new AppError(503, "AI_METERING_UNAVAILABLE", "AI usage metering unavailable");
   }
   // Non-production, non-critical path: fall back to the free offline engine
@@ -317,6 +345,7 @@ export async function askAgroAgent(
   try {
     const answer = await provider.ask(question, ctx);
     aiRequestsTotal.inc({ provider: answer.provider, status: "success" });
+    if (provider.name === "openai-compatible") markRecovered("ai");
     await recordUsage(reservation, {
       answer,
       latencyMs: Date.now() - started,
@@ -328,7 +357,7 @@ export async function askAgroAgent(
     await persistQuery(ctx.userId, question, answer, ctx.requestId);
     return answer;
   } catch (err) {
-    await recordFailure(reservation, { provider: provider.name, model: provider.model, latencyMs: Date.now() - started, requestId: ctx.requestId, userId: ctx.userId });
+    await recordFailure(reservation, { provider: provider.name, model: provider.model, latencyMs: Date.now() - started, requestId: ctx.requestId, userId: ctx.userId, err });
     // Error context names the prompt template version in play, so a
     // failing hosted-provider call is attributable to a prompt revision.
     logger.warn(
@@ -336,7 +365,6 @@ export async function askAgroAgent(
       "primary AI provider failed",
     );
     if (isProd) {
-      const { markDown } = await import("../health.js");
       markDown("ai", (err as Error).message);
       const { AppError } = await import("../../shared/errors/index.js");
       throw new AppError(502, "AI_PROVIDER_UNAVAILABLE", "AI provider unavailable");

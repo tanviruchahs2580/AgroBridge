@@ -24,6 +24,7 @@ model User {
   phoneVerified Boolean @default(false)
   totpSecret    String? // base32 TOTP secret — set at enrolment, cleared on disable; demanded at login once totpEnabledAt is set (SEC-04)
   totpEnabledAt DateTime? // enrolment confirmation time — login demands a 6-digit TOTP code when set
+  totpLastStep  Int? // last accepted TOTP time step (30 s) — only a strictly later step is accepted, so a code works once (AUTH-4)
   notificationPrefs String? // JSON {critical:boolean,action:boolean,info:boolean}
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -63,6 +64,8 @@ model RefreshToken {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
 }
 
 model FarmerProfile {
@@ -185,6 +188,7 @@ model AdvisoryQuery {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([createdAt])
 }
 
 model DiseaseCase {
@@ -250,6 +254,7 @@ model CartItem {
   product   Product  @relation(fields: [productId], references: [id])
 
   @@unique([cartId, productId])
+  @@index([productId])
 }
 
 model Order {
@@ -333,6 +338,7 @@ model Booking {
   id                 String    @id @default(cuid())
   bookingNo          String    @unique
   userId             String
+  clientRequestId String? // client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)
   farmId             String
   serviceId          String
   providerId         String?
@@ -351,6 +357,7 @@ model Booking {
   service            Service       @relation(fields: [serviceId], references: [id])
   provider           ServiceProvider? @relation(fields: [providerId], references: [id])
 
+  @@unique([userId, clientRequestId])
   @@index([userId])
   @@index([status])
   // F-58: FK indexes — every `include:` that walks these relations (farm
@@ -364,6 +371,7 @@ model ProcurementOrder {
   id                   String   @id @default(cuid())
   poNo                 String   @unique
   userId               String
+  clientRequestId String? // client idempotency key (Idempotency-Key header or body) — a repeat replays this row (PLT-12)
   farmId               String
   cropName             String
   quantityKg           Float
@@ -380,6 +388,7 @@ model ProcurementOrder {
   user                 User @relation(fields: [userId], references: [id], onDelete: Restrict)
   farm                 Farm @relation(fields: [farmId], references: [id])
 
+  @@unique([userId, clientRequestId])
   @@index([userId])
   @@index([status])
   // F-58: FK index — farm-scoped procurement history walks this relation.
@@ -395,7 +404,7 @@ model Payment {
   amountPaisa Int
   method      String   @default("MOBILE_WALLET") // MOBILE_WALLET|CARD|BANK|WALLET_CREDIT
   providerRef String?
-  status      String   @default("PENDING") // PENDING|SUCCEEDED|FAILED|REFUNDED
+  status      String   @default("PENDING") // PENDING|SUCCEEDED|FAILED|REFUNDED|CAPTURED_UNAPPLIED (PAY-12: gateway-verified capture on a voided intent, refundable)
   refundedAt  DateTime?
   refundRef   String?
   metaStr     String?
@@ -463,8 +472,10 @@ model Withdrawal {
   // for keyless requests, which stay unconstrained.
   clientRequestId String?
   note        String?
-  decidedBy   String?
+  decidedBy   String? // who APPROVED or REJECTED it — never overwritten by MARK_PAID (DOM-5)
   decidedAt   DateTime?
+  paidBy      String? // who marked it PAID (DOM-5): approver and payer both stay on the record
+  paidAt      DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -488,6 +499,8 @@ model OtpChallenge {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, consumedAt])
+  @@index([expiresAt])
+  @@index([consumedAt])
 }
 
 model AnalyticsEvent {
@@ -501,6 +514,7 @@ model AnalyticsEvent {
 
   @@index([name, createdAt])
   @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model MembershipPlan {
@@ -515,7 +529,7 @@ model MembershipPlan {
 model Notification {
   id       String    @id @default(cuid())
   userId   String
-  type     String // SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP
+  type     String // SYSTEM|ORDER|BOOKING|PROCUREMENT|PAYMENT|WEATHER|AI|MEMBERSHIP|DISEASE_REVIEW
   category String    @default("INFO") // CRITICAL|ACTION|INFO
   title    String
   body     String
@@ -526,6 +540,7 @@ model Notification {
   user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+  @@index([createdAt])
 }
 
 model AuditLog {

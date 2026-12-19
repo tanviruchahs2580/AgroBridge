@@ -7,8 +7,8 @@ owner asked for, written so each rule states what it protects and what a false p
 ## Context
 
 The API already enforces per-route budgets at the application layer (`docs/security.md` §Rate
-limiting): login 20/15 min per address, refresh per token, OTP per phone, webhook flood cap 600/15
-min. What the edge adds is protection for things the app cannot see: volumetric floods, scrapers,
+limiting): login 20/15 min per account plus an address ceiling, refresh per token, OTP per user,
+webhook flood cap 600/15 min. What the edge adds is protection for things the app cannot see: volumetric floods, scrapers,
 credential-stuffing at scale, and the LibreSSL/TLS handshake cost of junk traffic.
 
 ## Rules to apply (in priority order)
