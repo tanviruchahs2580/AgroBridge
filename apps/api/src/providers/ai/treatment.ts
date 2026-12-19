@@ -41,7 +41,7 @@ const NAMED_INPUT_RE =
   /\b(potash|nitrogen|triazole|tricyclazole|isothiolane|actives?|spray\w*|products?)\b|পটাশ|নাইট্রোজেন|ওষুধ|স্প্রে|ট্রায়াজল|ট্রাইসাইক্লাজল|আইসোপ্রথিওলেন/i;
 
 /** True for a sentence that names or doses a fertiliser or pesticide — treatment text. */
-export function isTreatmentSentence(sentence: string): boolean {
+function isTreatmentSentence(sentence: string): boolean {
   return containsAgrochemGuidance(sentence) || NAMED_INPUT_RE.test(sentence);
 }
 
