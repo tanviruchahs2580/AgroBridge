@@ -2,7 +2,7 @@
 # Base images are digest-pinned (tag kept in the reference for humans): a
 # retagged `node:22-alpine` would otherwise change what we build and ship with
 # no commit in between. node:22-alpine
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS build
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
@@ -23,7 +23,7 @@ RUN npm run build
 
 # ---- runtime stage: production deps only, freshest patches ----
 # node:22-alpine (same digest as the build stage)
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS runtime
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime
 WORKDIR /app
 # OS_PATCH_DATE is part of this layer's cache key. CI passes the UTC date, so a
 # cached `apk upgrade` is at most a day old: a layer restored from the shared

@@ -1,6 +1,6 @@
 # Digest-pinned base images (tag kept in the reference for humans): a retagged
 # image would otherwise change the build with no commit in between.
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS build
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/package.json
@@ -17,7 +17,7 @@ RUN npm run build
 # ---- runtime stage: minimal, patched nginx (fixes 4 HIGH in nginx:alpine's
 # util-linux/libxml2 via the slimmer base + apk upgrade) ----
 # nginx:1-alpine-slim
-FROM nginx:1-alpine-slim@sha256:ebd058041a732a2b2dc0b606e34572dd8e0034de6a4aa4d50d8c13a240ac6005
+FROM nginx:1-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
 # OS_PATCH_DATE is part of this layer's cache key. CI passes the UTC date, so a
 # cached `apk upgrade` is at most a day old: a layer restored from the shared
 # build cache once shipped busybox/openssl with fixed HIGH CVEs. Unset outside CI.
