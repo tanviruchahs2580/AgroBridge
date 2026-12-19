@@ -46,6 +46,14 @@ describe("weather provenance — response envelope", () => {
     expect(d.forecast.map((x) => x.date)).toEqual(["2026-06-15", "2026-06-16", "2026-06-17"]);
   });
 
+  it("the mock envelope says the provider is simulated; outside production advisories are still derived", async () => {
+    const f = await registerFarmer();
+    const res = await request(app).get("/api/v1/weather?lat=25.9&lng=89.1").set("Authorization", `Bearer ${f.accessToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.simulated).toBe(true);
+    expect(res.body.data.risks.length).toBeGreaterThan(0);
+  });
+
   it("the mock payload is fully deterministic: identical requests (cache cleared) are byte-identical", async () => {
     const f = await registerFarmer();
     const auth = { Authorization: `Bearer ${f.accessToken}` };

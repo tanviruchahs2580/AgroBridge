@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { weatherProvenanceLine } from "./weatherProvenance";
 import { dateLocale } from "../../lib/format";
+import { dict } from "../../lib/i18n";
 
 const FETCHED_AT = "2026-10-18T09:30:00.000Z";
 
@@ -33,5 +34,25 @@ describe("features/home/weatherProvenance — as-of line (A5-01)", () => {
     const bn = weatherProvenanceLine({ fetchedAt: FETCHED_AT, source: "openweather", cached: true }, "bn");
     expect(bn).not.toBe(cached);
     expect(bn).toContain("openweather");
+  });
+});
+
+describe("features/home/weatherProvenance — sample weather", () => {
+  it("labels sample weather as a sample in the reader's language, with no time and no provider id", () => {
+    // A sample is not "as of" any moment: its observation date is fixed in the
+    // fixture, so printing the fetch clock would suggest currency it lacks.
+    const en = weatherProvenanceLine({ fetchedAt: FETCHED_AT, source: "mock", cached: false, simulated: true }, "en");
+    expect(en).toBe("sample data");
+    expect(en).not.toContain(hhmm(FETCHED_AT, "en"));
+    expect(en).not.toContain("mock");
+    const bn = weatherProvenanceLine({ fetchedAt: FETCHED_AT, source: "mock", cached: true, simulated: true }, "bn");
+    expect(bn).toBe(`${dict.weatherSampleData.bn} · ${dict.weatherCachedCopy.bn}`);
+    expect(bn).not.toContain("mock");
+  });
+
+  it("still names a real provider, and treats a payload without the flag as real (an older API)", () => {
+    const real = { fetchedAt: FETCHED_AT, source: "openweather", cached: false };
+    expect(weatherProvenanceLine({ ...real, simulated: false }, "en")).toContain("openweather");
+    expect(weatherProvenanceLine(real, "en")).toContain("openweather");
   });
 });

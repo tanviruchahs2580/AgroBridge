@@ -17,6 +17,7 @@ export const MOCK_REFERENCE_NOW = new Date("2026-06-15T00:00:00Z");
  */
 export class MockWeatherProvider implements WeatherProvider {
   readonly name = "mock";
+  readonly simulated = true;
 
   // eslint-disable-next-line @typescript-eslint/require-await -- async by provider contract; the mock computes synchronously.
   async getCurrent(lat: number): Promise<CurrentWeather> {

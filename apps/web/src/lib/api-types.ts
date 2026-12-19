@@ -265,6 +265,11 @@ export interface WeatherData {
   fetchedAt: IsoDateTime;
   /** True when the response reused a cached provider payload instead of a fresh call. */
   cached: boolean;
+  /**
+   * True when the provider is a fixture: its values are samples, not
+   * observations. Optional because an older API omits it (read as `false`).
+   */
+  simulated?: boolean;
   current: {
     tempC: number;
     feelsLikeC: number;
@@ -285,7 +290,11 @@ export interface WeatherData {
     humidityPct: number;
     windKmh: number;
   }[];
-  /** Never empty — an INFO/LOW entry is pushed when nothing else applies. */
+  /**
+   * Farming advisories derived from this payload. Never empty for observed
+   * weather — an INFO/LOW entry is pushed when nothing else applies — and
+   * empty exactly when no advisory was computed (sample weather in production).
+   */
   risks: WeatherAdvisory[];
 }
 

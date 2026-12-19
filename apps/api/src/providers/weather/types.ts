@@ -31,6 +31,8 @@ export interface DailyForecast {
 
 export interface WeatherProvider {
   readonly name: string;
+  /** True for a fixture provider: its values are samples, not observations. */
+  readonly simulated?: boolean;
   getCurrent(lat: number, lng: number): Promise<CurrentWeather>;
   getForecast(lat: number, lng: number, days: number): Promise<DailyForecast[]>;
 }
