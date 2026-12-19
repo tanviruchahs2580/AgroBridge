@@ -200,6 +200,27 @@ describe("Home farm-readiness panel — the 2026-11-12 photo redesign", () => {
     expect(div.querySelector<HTMLImageElement>('img[src="/images/hero-farm.jpg"]')).toBeTruthy();
   });
 
+  it("sample weather carries no advisory, and an absent advisory is neither good news nor bad news for the meter", async () => {
+    // The ring's percentage, read from the panel only (the weather card below
+    // it legitimately prints a humidity percentage) and normalised to ASCII digits.
+    const readiness = async (): Promise<string | null> => {
+      const div = mount(<Home />);
+      await settle();
+      const m = (div.querySelector("section.rounded-card.bg-hero")?.textContent ?? "").match(/[০-৯]+%/);
+      if (!m) return null;
+      const digits = [...m[0]].filter((c) => c !== "%").map((c) => String.fromCharCode(c.charCodeAt(0) - 0x09e6 + 48));
+      return `${digits.join("")}%`;
+    };
+    // A favourable advisory (the never-empty contract) earns the weather term.
+    weatherResult = weather;
+    const advised = await readiness();
+    // Sample weather in production arrives with no advisory computed at all.
+    weatherResult = { ...weather, simulated: true, risks: [] };
+    const unadvised = await readiness();
+    expect(advised).toBe("94%"); // 60 + 12 (farm) + 12 (crop cycle) + 10 (no actionable risk)
+    expect(unadvised).toBe("84%"); // no advisory computed: the weather term is withheld
+  });
+
   it("the scrim comes from the token layer: no raw hex in the panel markup", async () => {
     const div = mount(<Home />);
     await settle();

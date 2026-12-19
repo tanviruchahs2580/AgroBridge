@@ -245,7 +245,7 @@ test.describe("Scenario acceptance — UX & resilience", () => {
     const retry = page.locator("button", { hasText: /রিফ্রেশ|Retry|আবার/i }).first();
     if ((await retry.count()) > 0) {
       await retry.click();
-      await expect(page.getByText(/আবহাওয়া তথ্য|Weather as of/).first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText(/আবহাওয়া তথ্য|Weather as of|নমুনা|sample data/).first()).toBeVisible({ timeout: 15_000 });
     }
   });
 });

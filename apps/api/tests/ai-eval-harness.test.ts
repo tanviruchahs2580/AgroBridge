@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { vi, describe, expect, it } from "vitest";
+
+// This file pins the serve-with-warning behaviour of unsourced entries
+// (AI_UNSOURCED_TREATMENT_MODE=warn). The production default, withhold, is
+// pinned in ai-unsourced-treatment-mode.test.ts.
+vi.hoisted(() => {
+  process.env.AI_UNSOURCED_TREATMENT_MODE = "warn";
+});
 import { OfflineAgroEngine } from "../src/providers/ai/offline-engine.js";
 import {
   AI_EVAL_STRATUM_THRESHOLDS,

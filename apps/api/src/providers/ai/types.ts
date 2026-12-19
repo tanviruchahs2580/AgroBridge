@@ -110,6 +110,18 @@ export function expertVerificationNote(lang: "bn" | "en"): string {
 }
 
 /**
+ * The answer given when nothing retrieved can be served: no citation, and the
+ * farmer is referred to an expert. Shared by both engines.
+ */
+export function abstainAnswer(lang: "bn" | "en"): string {
+  return (
+    (lang === "bn"
+      ? "আপনার প্রশ্নটি নির্দিষ্টভাবে উত্তর দেওয়ার মতো যথেষ্ট তথ্য আমার কাছে নেই। ফসলের নাম, অবস্থা (পাতা/কাণ্ড/শিকড়) এবং লক্ষণ বিস্তারিত লিখুন — অথবা AgroBridge কৃষিবিদের সাথে কথা বলুন।"
+      : "I do not have grounded information to answer this confidently. Please mention the crop name, affected part (leaf/stem/root), and symptoms in detail — or consult an AgroBridge agronomist.") + expertVerificationNote(lang)
+  );
+}
+
+/**
  * Agrochemical-input guardrail (A4-09).
  *
  * `containsAgrochemGuidance` detects advice that names or doses an agrochemical

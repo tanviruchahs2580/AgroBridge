@@ -182,7 +182,7 @@ test.describe("Scenario acceptance — AI advisor", () => {
 });
 
 test.describe("Scenario acceptance — weather", () => {
-  test("[WX-01] the weather card shows source and fetch time matching the API fixture", async ({ page, request }) => {
+  test("[WX-01] the weather card names its source honestly: time and provider for observed weather, the sample label for a fixture", async ({ page, request }) => {
     const f = await registerByApi(request);
     await api(request, "post", "/farms", f.data.accessToken, {
       name: "আবহাওয়া খামার",
@@ -192,9 +192,10 @@ test.describe("Scenario acceptance — weather", () => {
     });
     await login(page, { phone: f.phone, password: "Demo@1234" });
     await page.goto("/");
-    await expect(page.getByText(/আবহাওয়া তথ্য|Weather as of/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/আবহাওয়া তথ্য|Weather as of|নমুনা|sample data/).first()).toBeVisible({ timeout: 20_000 });
     const main = await page.locator("#main").innerText();
-    expect(main).toMatch(/·\s*mock|·\s*openweather/); // raw provider slug, no marketing label
+    // A real provider's raw slug, or the sample label for the fixture provider — never a marketing label.
+    expect(main).toMatch(/·\s*openweather|নমুনা|sample data/);
     expect(main).not.toMatch(/Invalid Date|NaN/);
   });
 

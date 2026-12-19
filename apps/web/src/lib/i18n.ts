@@ -431,6 +431,9 @@ export const dict = {
   // ORIGINAL fetch time even on a cache hit; the cached copy is labelled.
   weatherAsOf: { bn: "আবহাওয়া তথ্য: {time}", en: "Weather as of {time}" },
   weatherCachedCopy: { bn: "সংরক্ষিত কপি", en: "cached copy" },
+  // Sample weather: the provider is a fixture, so the line names it a sample
+  // instead of printing the raw provider id.
+  weatherSampleData: { bn: "নমুনা তথ্য", en: "sample data" },
 
   // ── Market / checkout wizard ──
   catAll: { bn: "সব", en: "All" },

@@ -16,11 +16,18 @@ function localHhMm(iso: string, lang: Lang): string {
   return new Intl.DateTimeFormat(dateLocale(lang), { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
 
-/** e.g. "Weather as of 14:05 · openweather" or "… · openweather · cached copy". */
+/** e.g. "Weather as of 14:05 · openweather", "… · openweather · cached copy", or just "sample data". */
 export function weatherProvenanceLine(
-  weather: Pick<WeatherData, "fetchedAt" | "source" | "cached">,
+  weather: Pick<WeatherData, "fetchedAt" | "source" | "cached" | "simulated">,
   lang: Lang
 ): string {
+  // A fixture provider is named as a sample, with no clock and no raw id: its
+  // values are not observations of any moment, so "as of" would overclaim.
+  if (weather.simulated) {
+    const sample = [t("weatherSampleData", lang)];
+    if (weather.cached) sample.push(t("weatherCachedCopy", lang));
+    return sample.join(" · ");
+  }
   const parts = [t("weatherAsOf", lang, { time: localHhMm(weather.fetchedAt, lang) }), weather.source];
   if (weather.cached) parts.push(t("weatherCachedCopy", lang));
   return parts.join(" · ");

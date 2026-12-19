@@ -1,4 +1,11 @@
-﻿import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it, vi } from "vitest";
+
+// This file pins the serve-with-warning behaviour of unsourced entries
+// (AI_UNSOURCED_TREATMENT_MODE=warn). The production default, withhold, is
+// pinned in ai-unsourced-treatment-mode.test.ts.
+vi.hoisted(() => {
+  process.env.AI_UNSOURCED_TREATMENT_MODE = "warn";
+});
 import request from "supertest";
 import { app, registerFarmer, createFarmWithCrop } from "./helpers.js";
 
