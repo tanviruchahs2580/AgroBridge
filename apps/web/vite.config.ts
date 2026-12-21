@@ -73,10 +73,13 @@ export default defineConfig(async () => {
     },
   },
   server: {
-    host: "0.0.0.0",
+    // Loopback by default: a network-exposed dev server is a remote-code
+    // execution surface (Vite advisory GHSA-p4f5-76q4-ffq7). Set
+    // AGRO_DEV_HOST=0.0.0.0 only for physical-device testing on a trusted
+    // network. No `cors: true`: Vite's default origin restriction stays.
+    host: process.env.AGRO_DEV_HOST ?? "localhost",
     port: 5173,
     strictPort: true,
-    cors: true,
     // No hard-coded LAN IP: set AGRO_HMR_HOST to the machine's LAN address
     // (and optionally AGRO_HMR_PORT) when testing from physical devices.
     hmr: process.env.AGRO_HMR_HOST
@@ -87,10 +90,9 @@ export default defineConfig(async () => {
     },
   },
   preview: {
-    host: "0.0.0.0",
+    host: process.env.AGRO_DEV_HOST ?? "localhost",
     port: 4173,
     strictPort: true,
-    cors: true,
   },
   };
 });

@@ -29,6 +29,8 @@
     "@prisma/client": "^6.5.0"
   },
   "overrides": {
+    "cross-spawn": "^7.1.2",
+    "semver": "^7.8.6",
     "qs": "^6.16.1",
     "deepmerge-ts": "^8.0.0",
     "source-map-js": "^1.2.2",
