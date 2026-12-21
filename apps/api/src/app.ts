@@ -55,7 +55,7 @@ import { opsRouter } from "./modules/ops/routes.js";
 import { paymentWebhookRouter } from "./modules/payments/webhook.js";
 import { metricsGuard, hasOpsDetailAccess } from "./middleware/metricsGuard.js";
 import { rateLimitHandler } from "./middleware/rateLimitResponse.js";
-import { credentialOrIpKey } from "./middleware/rateLimitKeys.js";
+import { credentialOrIpKey, ipKey } from "./middleware/rateLimitKeys.js";
 import { admissionControl } from "./middleware/admission.js";
 
 /**
@@ -136,6 +136,36 @@ export function createApp() {  const app = express();
   app.use("/api/", admissionControl);
   app.use("/api/", globalLimiter);
 
+  // /ready sits outside the /api limiters but still costs a database ping
+  // per call; it carries its own 60/minute per-address budget.
+  const readyLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: ipKey,
+    store: sharedStore,
+    message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
+    handler: rateLimitHandler,
+  });
+
+  // The ping result is cached for 5s so probe loops cannot stampede the
+  // pool during an outage; the boolean answer is unchanged within a window.
+  let readyPingAt = 0;
+  let readyPingOk = false;
+  const pingDb = async (): Promise<boolean> => {
+    const now = Date.now();
+    if (now - readyPingAt < 5_000) return readyPingOk;
+    readyPingAt = now;
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      readyPingOk = true;
+    } catch {
+      readyPingOk = false;
+    }
+    return readyPingOk;
+  };
+
   // ---- Observability endpoints ----
   /**
    * Liveness. Also reports the deployed commit so a deployment can be verified
@@ -181,9 +211,9 @@ export function createApp() {  const app = express();
    * the durability signal that same gate enforces — neither tells an attacker
    * anything the source does not.
    */
-  app.get("/ready", async (req, res) => {
+  app.get("/ready", readyLimiter, async (req, res) => {
     try {
-      await prisma.$queryRaw`SELECT 1`;
+      if (!(await pingDb())) throw new Error("database ping failed");
       dbUp.set(1);
       if (readyDetailVisible({ environmentIsProduction: isProd, hasOpsDetailAccess: hasOpsDetailAccess(req) })) {
         // Schema state is part of the answer to "can this release serve?" — the

@@ -3,6 +3,8 @@ import { prisma } from "../../lib/prisma.js";
 import { matchTotpStep, otpHash } from "../../lib/otp.js";
 import { needsSealing, openSecret, sealSecret } from "../../lib/secretBox.js";
 import { env } from "../../config/env.js";
+import { tooMany } from "../../shared/errors/index.js";
+import { logger } from "../../lib/logger.js";
 
 /**
  * Auth use cases with no Express types: OTP challenge issuance, the
@@ -36,10 +38,44 @@ export async function resetCodeBudgetLeft(userId: string): Promise<boolean> {
  * Purposes stay separate so a phone-verification challenge can never be
  * consumed by the password-reset flow or vice versa.
  */
+/**
+ * SMS send caps, counted in the database so they hold across instances
+ * without a shared limiter store: 3 codes per phone per hour, 10 per phone
+ * per day, and a 300/hour global ceiling that also logs at error level for
+ * alerting. PASSWORD_RESET keeps its own stricter per-account hourly budget
+ * (`resetCodeBudgetLeft`) instead of these per-phone caps.
+ */
+export const OTP_SEND_CAPS = { perPhoneHour: 3, perPhoneDay: 10, globalHour: 300 } as const;
+
+async function assertOtpSendWithinCaps(phone: string, purpose: "PHONE_VERIFY" | "PASSWORD_RESET" | "STEP_UP"): Promise<void> {
+  const now = Date.now();
+  const globalCount = await prisma.otpChallenge.count({
+    where: { createdAt: { gte: new Date(now - 60 * 60 * 1000) } },
+  });
+  if (globalCount >= OTP_SEND_CAPS.globalHour) {
+    logger.error({ event: "otp_global_ceiling", count: globalCount }, "OTP global send ceiling reached");
+    throw tooMany("Too many verification codes requested. Please try again later.");
+  }
+  if (purpose === "PASSWORD_RESET") return;
+  const hourCount = await prisma.otpChallenge.count({
+    where: { phone, createdAt: { gte: new Date(now - 60 * 60 * 1000) } },
+  });
+  if (hourCount >= OTP_SEND_CAPS.perPhoneHour) {
+    throw tooMany("Too many verification codes requested. Please try again later.");
+  }
+  const dayCount = await prisma.otpChallenge.count({
+    where: { phone, createdAt: { gte: new Date(now - 24 * 60 * 60 * 1000) } },
+  });
+  if (dayCount >= OTP_SEND_CAPS.perPhoneDay) {
+    throw tooMany("Too many verification codes requested. Please try again later.");
+  }
+}
+
 export async function issueOtpChallenge(
   user: { id: string; phone: string },
   purpose: "PHONE_VERIFY" | "PASSWORD_RESET" | "STEP_UP",
 ): Promise<{ code: string; challenge: { expiresAt: Date } }> {
+  await assertOtpSendWithinCaps(user.phone, purpose);
   // Supersede-then-create, retried once on the unique-index race: the partial
   // index OtpChallenge_user_purpose_live_key (one live challenge per user and
   // purpose) means two concurrent requests cannot both leave a live row —

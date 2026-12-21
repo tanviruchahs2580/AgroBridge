@@ -44,6 +44,7 @@ const redisStoreFor = (prefix: string, windowMs: number) =>
 const loginStore = redisStoreFor("auth-login", 15 * 60 * 1000);
 const refreshStore = redisStoreFor("auth-refresh", 15 * 60 * 1000);
 const otpRequestStore = redisStoreFor("auth-otp-request", 60 * 60 * 1000);
+const otpIpStore = redisStoreFor("auth-otp-ip", 60 * 60 * 1000);
 const otpVerifyStore = redisStoreFor("auth-otp-verify", 60 * 60 * 1000);
 const forgotStore = redisStoreFor("auth-pw-forgot", 60 * 60 * 1000);
 const resetStore = redisStoreFor("auth-pw-reset", 60 * 60 * 1000);
@@ -128,6 +129,23 @@ const otpLimiter = rateLimit({
   keyGenerator: userOrIpKey,
   skip: () => limitersWaived || isTest,
   store: otpRequestStore,
+  message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many OTP requests. Please try again later." } },
+  handler: rateLimitHandler,
+});
+
+// Per-address OTP send ceiling (10/hour per IP bucket): the per-user limiter
+// above bounds one account; this bounds one address minting accounts to drain
+// SMS credit. The per-phone caps in the service are the instance-independent
+// guard; this is the address-level complement, following the otpLimiter
+// pattern (shared Redis store in production, memory otherwise).
+const otpIpLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  skip: () => limitersWaived || isTest,
+  store: otpIpStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many OTP requests. Please try again later." } },
   handler: rateLimitHandler,
 });
@@ -635,7 +653,7 @@ authRouter.patch("/me", requireAuth, validate({ body: profileSchema }), async (r
  * (F-04); a request that has no valid session is rejected as 401 without
  * consuming anyone's window.
  */
-authRouter.post("/otp/request", requireAuth, otpLimiter, async (req, res, next) => {
+authRouter.post("/otp/request", requireAuth, otpLimiter, otpIpLimiter, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: getAuth(req).userId } });
     if (!user) throw unauthorized();
@@ -748,7 +766,7 @@ authRouter.post(
  * a step-up code from being consumed by phone verification or password reset,
  * and vice versa.
  */
-authRouter.post("/otp/stepup", requireAuth, otpLimiter, async (req, res, next) => {
+authRouter.post("/otp/stepup", requireAuth, otpLimiter, otpIpLimiter, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: getAuth(req).userId } });
     if (!user) throw unauthorized();
