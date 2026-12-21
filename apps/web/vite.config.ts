@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -63,11 +62,9 @@ export default defineConfig(async () => {
         });
       },
     },
-    // NOTE: VitePWA is intentionally disabled. The plugin's build-time Rollup
-    // resolver cannot follow bare .ts relative imports (Vite 6 limitation),
-    // and no service worker is built: public/sw.js is the one-time kill switch
-    // only. main.tsx registers nothing — offline writes queue in
-    // lib/offlineQueue.ts and sync when connectivity returns.
+    // No service worker is built: public/sw.js is the one-time kill switch
+    // for the legacy precaching worker only. main.tsx registers nothing —
+    // offline writes queue in lib/offlineQueue.ts and sync on reconnect.
   ],
   resolve: {
     extensions: [".mjs", ".js", ".ts", ".tsx", ".json"],

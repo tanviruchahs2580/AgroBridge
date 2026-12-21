@@ -189,10 +189,10 @@ consumer it breaks, all in the same change.
 
 ## 8. Do not "fix" these deliberate decisions
 
-- **The service worker is a kill switch.** `apps/web/public/sw.js` unregisters all registrations and clears
-  caches; `vite.config.ts` deliberately does **not** add `VitePWA` to `plugins`, and `main.tsx` registers
-  nothing. `vite-plugin-pwa` is still a devDependency. Offline writes queue in `lib/offlineQueue.ts`.
-  **Enabling VitePWA would contradict a documented decision — raise it as a question instead.**
+- **The service worker is a kill switch.** `apps/web/public/sw.js` unregisters itself and clears
+  caches; no PWA plugin is used (removed 2026-12-21, master-plan WP-1.1), and `main.tsx` registers
+  nothing. Offline writes queue in `lib/offlineQueue.ts`.
+  **Enabling a service worker would contradict a documented decision — raise it as a question instead.**
 - **No Sentry on the web**, only `console.error` in `ErrorBoundary` — a known, documented gap, not an
   oversight.
 - `.gitleaksignore` entries are commit-pinned, triaged false positives recorded in `SECURITY_WAIVERS.md`.
