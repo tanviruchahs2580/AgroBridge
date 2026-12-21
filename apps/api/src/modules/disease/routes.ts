@@ -46,7 +46,7 @@ diseaseRouter.post("/cases", uploadLimiter, async (req, res, next) => {
     const upload = await readSingleFileUpload(req, {
       fileField: "image",
       maxFileBytes: DISEASE_IMAGE_MAX_BYTES,
-      fileTooLargeMessage: "Image exceeds 8MB limit",
+      fileTooLargeMessage: `Image exceeds ${DISEASE_IMAGE_MAX_BYTES / 1024 / 1024}MB limit`,
       fieldNames: ["cropCycleId", "cropGuess"],
       maxFieldBytes: 1024,
     });

@@ -4,6 +4,7 @@ import path from "node:path";
 import { registerFarmer } from "./helpers.js";
 import { uploadImage, tinyPng } from "./upload-helper.js";
 import { DISEASE_UPLOAD_LIMIT_PER_HOUR } from "../src/modules/disease/routes.js";
+import { DISEASE_IMAGE_MAX_BYTES } from "../src/modules/disease/service.js";
 
 /**
  * SEC-11: the disease-photo endpoint carries a per-user upload limiter. The
@@ -42,5 +43,14 @@ describe("disease upload per-user rate limit (SEC-11)", () => {
       // Remove the files this test stored (the DB rows are harmless fixtures).
       for (const p of stored) rmSync(path.resolve(p), { force: true });
     }
+  }, 30_000);
+
+  it("refuses a file one byte over the size ceiling with the 413 envelope", async () => {
+    const f = await registerFarmer();
+    const over = Buffer.alloc(DISEASE_IMAGE_MAX_BYTES + 1);
+    const res = await uploadImage(f.accessToken, over, "image/png", "over.png");
+    expect(res.status).toBe(413);
+    expect(res.body.ok).toBe(false);
+    expect(res.body.error.code).toBe("PAYLOAD_TOO_LARGE");
   }, 30_000);
 });

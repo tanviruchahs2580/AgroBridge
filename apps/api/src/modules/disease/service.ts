@@ -21,7 +21,8 @@ export interface Actor {
   role: string;
 }
 
-export const DISEASE_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+/** 4 MB keeps the whole multipart body under the platform's 4.5 MB request cap. */
+export const DISEASE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 const CROP_GUESS_MAX_CHARS = 120;
 
 const PENDING_REVIEW_NOTE =

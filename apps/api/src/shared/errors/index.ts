@@ -24,6 +24,7 @@ export const forbidden = (msg = "You do not have permission to perform this acti
   new AppError(403, "FORBIDDEN", msg);
 export const notFound = (entity = "Resource") => new AppError(404, "NOT_FOUND", `${entity} not found`);
 export const conflict = (msg: string) => new AppError(409, "CONFLICT", msg);
+export const payloadTooLarge = (msg = "Payload too large") => new AppError(413, "PAYLOAD_TOO_LARGE", msg);
 export const unprocessable = (msg: string, details?: unknown) => new AppError(422, "UNPROCESSABLE", msg, details);
 export const tooMany = (msg = "Too many requests, please try again later") =>
   new AppError(429, "RATE_LIMITED", msg);

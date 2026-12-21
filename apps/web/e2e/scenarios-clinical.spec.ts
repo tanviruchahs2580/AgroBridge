@@ -37,7 +37,7 @@ test.describe("Scenario acceptance — disease images", () => {
     big[1] = 0xd8;
     big[2] = 0xff;
     await page.setInputFiles('input[type="file"]', { name: "big.jpg", mimeType: "image/jpeg", buffer: big });
-    await expect(page.getByText(/৮MB|8MB|under 8/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/৪MB|4MB|under 4/i).first()).toBeVisible({ timeout: 15_000 });
 
     // Nothing was persisted for either attempt.
     const cases = await (await api(request, "get", "/disease/cases", f.data.accessToken)).json();

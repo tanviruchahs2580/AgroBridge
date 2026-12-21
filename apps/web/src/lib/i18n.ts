@@ -500,7 +500,7 @@ export const dict = {
 
   // ── Advisor page ──
   advisoryDisclaimer: { bn: "এআই উত্তর পরামর্শমূলক — ওষুধ/সার প্রয়োগের আগে কৃষি কর্মকর্তার সাথে যাচাই করুন।", en: "AI answers are advisory — verify treatments with an agronomist before applying." },
-  imageTooLarge: { bn: "ছবি ৮MB-এর কম হতে হবে।", en: "Image must be under 8MB." },
+  imageTooLarge: { bn: "ছবি ৪MB-এর কম হতে হবে।", en: "Image must be under 4MB." },
   supportHigh: { bn: "উৎস মিল: ভালো", en: "Source match: good" },
   supportModerate: { bn: "উৎস মিল: মাঝারি", en: "Source match: moderate" },
   myCases: { bn: "আমার রোগের ছবি", en: "My disease photos" },
