@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
-import { unauthorized, invalidCredentials, conflict, unprocessable, otpInvalid, otpExpired, forbidden, AppError } from "../../shared/errors/index.js";
+import { unauthorized, invalidCredentials, conflict, unprocessable, otpInvalid, otpExpired, forbidden, registrationClosed, AppError } from "../../shared/errors/index.js";
 import { requireAuth, signAccessToken } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { audit } from "../../middleware/audit.js";
@@ -227,11 +227,21 @@ const bdPhoneSchema = z
  */
 export const POLICY_VERSION = "1.1";
 
+/**
+ * bcrypt truncates at 72 BYTES, so the ceiling is enforced in bytes: a
+ * 25-char Bengali password is 75 bytes and must be refused whole rather
+ * than silently truncated to its first 24 characters.
+ */
+const passwordSchema = z
+  .string()
+  .min(8)
+  .refine((p) => Buffer.byteLength(p, "utf8") <= 72, { message: "Password must be at most 72 bytes" });
+
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   phone: bdPhoneSchema,
   email: z.string().email().optional(),
-  password: z.string().min(8).max(72),
+  password: passwordSchema,
   langPref: z.enum(["bn", "en"]).default("bn"),
   // Consent capture (PRD-05/AUD-150): strictly true and required. A client
   // that does not send it gets 400 BAD_REQUEST by design — registration
@@ -241,7 +251,9 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   phone: z.string().min(1),
-  password: z.string().min(1),
+  // Bounded so the credential check itself cannot be fed unbounded input;
+  // generous enough that every registrable password (≤72 bytes) fits.
+  password: z.string().min(1).max(1024),
   // SEC-04: demanded only from accounts that enrolled a TOTP secret — the
   // login response says TOTP_REQUIRED first, then the code rides here.
   totp: z.string().regex(/^\d{6}$/).optional(),
@@ -260,9 +272,18 @@ async function issueRefreshToken(userId: string, deviceInfo?: string): Promise<s
   return raw;
 }
 
+/** Whether `phone` (already normalized) is admitted while registration is closed. */
+function registrationAllowed(phone: string): boolean {
+  return (env.REGISTRATION_ALLOWED_PHONES ?? "")
+    .split(",")
+    .map((p) => normalizeBdPhone(p.trim()))
+    .some((p) => p === phone);
+}
+
 authRouter.post("/register", registerLimiter, validate({ body: registerSchema }), async (req, res, next) => {
   try {
     const { fullName, phone, email, password, langPref } = req.body as z.infer<typeof registerSchema>;
+    if (env.REGISTRATION_MODE === "closed" && !registrationAllowed(phone)) throw registrationClosed();
 
     // Enumeration-safe duplicate handling: when the phone is already
     // registered the response is a plain success with guidance, so an attacker
@@ -690,7 +711,7 @@ authRouter.post(
   "/password/reset",
   addressCeilingLimiter,
   resetLimiter,
-  validate({ body: z.object({ phone: bdPhoneSchema, otp: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(72) }) }),
+  validate({ body: z.object({ phone: bdPhoneSchema, otp: z.string().regex(/^\d{6}$/), newPassword: passwordSchema }) }),
   async (req, res, next) => {
     try {
       const { phone, otp, newPassword } = req.body as { phone: string; otp: string; newPassword: string };

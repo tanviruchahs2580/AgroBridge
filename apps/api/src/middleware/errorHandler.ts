@@ -36,6 +36,9 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
 
   if (err instanceof AppError) {
     logger.info({ requestId, method: req.method, path: req.path, reference, code: err.code, status: err.status }, "app error");
+    if (err.retryAfterSeconds !== undefined && !res.headersSent) {
+      res.setHeader("Retry-After", String(Math.max(0, Math.ceil(err.retryAfterSeconds))));
+    }
     return fail(res, err.status, err.code, err.message, err.details, reference);
   }
 

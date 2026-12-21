@@ -11,54 +11,67 @@ import { deriveSubkey } from "../../shared/utils/kdf.js";
  * addresses against one account. The counter is keyed by a salted hash of the
  * normalized phone — never the number itself — so the table holds no PII and
  * works identically for phone numbers that have no account (an unknown number
- * that fails ten times is "locked" the same way, which keeps the lock message
+ * that fails the same way is throttled the same way, which keeps the response
  * from becoming an existence oracle).
  *
- * A lock lasts LOCK_MINUTES; when it expires the counter resets lazily so a
- * single later typo does not immediately re-lock the account.
+ * After BACKOFF_AFTER_FAILURES consecutive failures, each further attempt
+ * must wait min(2^(n-5), 300) seconds since the last failure. Unlike the
+ * previous hard 15-minute lock this cannot be used to lock a farmer out
+ * indefinitely — the window always lapses — while guessing stays slow. A
+ * successful login (or password reset) clears the counter.
  */
-const MAX_FAILURES = 10;
-const LOCK_MINUTES = 15;
+const BACKOFF_AFTER_FAILURES = 5;
+const MAX_BACKOFF_SECONDS = 300;
 
-// Domain-separated throttle salt (SEC-03): this used JWT_ACCESS_SECRET
-// verbatim — see shared/utils/kdf.ts. One-time deploy effect: previously
-// recorded phoneKeys no longer match, so existing throttle counters reset.
+// Domain-separated throttle salt: see shared/utils/kdf.ts. One-time deploy
+// effect: previously recorded phoneKeys no longer match, so existing
+// throttle counters reset.
 const LOGIN_ATTEMPT_SALT = deriveSubkey(env.JWT_ACCESS_SECRET, "login-attempt-salt-v1");
 
-function phoneKey(phone: string): string {
+export function loginPhoneKey(phone: string): string {
   return createHash("sha256").update(`login:${phone}:${LOGIN_ATTEMPT_SALT}`).digest("hex");
 }
 
-/** Throws 429 when the account (or the unknown number) is inside a lock window. */
+/** Seconds an attempt must wait after `count` consecutive failures. */
+export function loginBackoffSeconds(count: number): number {
+  if (count < BACKOFF_AFTER_FAILURES) return 0;
+  return Math.min(2 ** (count - BACKOFF_AFTER_FAILURES), MAX_BACKOFF_SECONDS);
+}
+
+/** Throws 429 (with Retry-After) when the account is inside its back-off window. */
 export async function assertLoginAllowed(phone: string): Promise<void> {
-  const key = phoneKey(phone);
+  const key = loginPhoneKey(phone);
   const row = await prisma.loginAttempt.findUnique({ where: { phoneKey: key } });
   if (!row) return;
-  if (row.lockedUntil && row.lockedUntil > new Date()) throw accountLocked();
-  if (row.lockedUntil) {
-    // Lock expired: give the next window a clean slate.
-    await prisma.loginAttempt.update({ where: { phoneKey: key }, data: { count: 0, lockedUntil: null } });
+  const now = Date.now();
+  // Legacy hard-lock rows (written before the back-off) are still honoured
+  // until they lapse, then reset so no counter carries over.
+  if (row.lockedUntil && row.lockedUntil.getTime() > now) {
+    throw accountLocked(undefined, Math.ceil((row.lockedUntil.getTime() - now) / 1000));
   }
+  if (row.lockedUntil) {
+    await prisma.loginAttempt.update({ where: { phoneKey: key }, data: { count: 0, lockedUntil: null, lastFailureAt: null } });
+    return;
+  }
+  const waitSeconds = loginBackoffSeconds(row.count);
+  if (waitSeconds === 0) return;
+  const lastFailure = (row.lastFailureAt ?? row.updatedAt).getTime();
+  const remainingMs = waitSeconds * 1000 - (now - lastFailure);
+  if (remainingMs > 0) throw accountLocked(undefined, Math.ceil(remainingMs / 1000));
 }
 
 export async function recordLoginFailure(phone: string): Promise<void> {
-  const key = phoneKey(phone);
-  const row = await prisma.loginAttempt.upsert({
+  const key = loginPhoneKey(phone);
+  await prisma.loginAttempt.upsert({
     where: { phoneKey: key },
-    create: { phoneKey: key, count: 1 },
-    update: { count: { increment: 1 } },
+    create: { phoneKey: key, count: 1, lastFailureAt: new Date() },
+    update: { count: { increment: 1 }, lastFailureAt: new Date() },
   });
-  if (row.count >= MAX_FAILURES) {
-    await prisma.loginAttempt.update({
-      where: { phoneKey: key },
-      data: { lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) },
-    });
-  }
 }
 
 /** Clears the counter after a successful login (or a completed password reset). */
 export async function clearLoginFailures(phone: string): Promise<void> {
-  await prisma.loginAttempt.deleteMany({ where: { phoneKey: phoneKey(phone) } });
+  await prisma.loginAttempt.deleteMany({ where: { phoneKey: loginPhoneKey(phone) } });
 }
 
-export const LOGIN_THROTTLE = { MAX_FAILURES, LOCK_MINUTES } as const;
+export const LOGIN_THROTTLE = { BACKOFF_AFTER_FAILURES, MAX_BACKOFF_SECONDS } as const;

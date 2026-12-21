@@ -62,7 +62,9 @@ export async function consumeOtpChallenge(
     const now = await prisma.otpChallenge.findUnique({ where: { id: challenge.id } });
     return !now || now.consumedAt || now.expiresAt <= new Date() ? "no_active" : "too_many";
   }
-  if (challenge.codeHash !== otpHash(challenge.phone, code)) return "invalid";
+  const expectedHash = Buffer.from(otpHash(challenge.phone, code), "utf8");
+  const storedHash = Buffer.from(challenge.codeHash, "utf8");
+  if (expectedHash.length !== storedHash.length || !timingSafeEqual(expectedHash, storedHash)) return "invalid";
   const consumed = await prisma.$transaction(async (tx) => {
     const claim = await tx.otpChallenge.updateMany({ where: { id: challenge.id, consumedAt: null }, data: { consumedAt: new Date() } });
     if (claim.count !== 1) return false;

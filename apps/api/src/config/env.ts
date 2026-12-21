@@ -157,6 +157,17 @@ const schema = z.object({
    * next accepted code. Rotating it strands sealed secrets (re-enrolment needed).
    */
   TOTP_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "TOTP_ENCRYPTION_KEY must be 64 hex characters (32 bytes)").optional(),
+  /**
+   * Who may register while SMS cannot deliver. `open` (default) preserves
+   * pilot behaviour: registration issues tokens before phone verification.
+   * `verified-only` lets unverified accounts read but answers every write
+   * outside /auth with PHONE_NOT_VERIFIED. `closed` refuses registration
+   * (403) unless the normalized phone is in REGISTRATION_ALLOWED_PHONES.
+   * Flip to `closed`/`verified-only` when real SMS lands (owner decision).
+   */
+  REGISTRATION_MODE: z.enum(["open", "verified-only", "closed"]).default("open"),
+  /** Comma-separated phone numbers admitted while REGISTRATION_MODE=closed. */
+  REGISTRATION_ALLOWED_PHONES: z.string().optional(),
   /** pino level (debug|info|warn|error|silent); unset = info, silent in tests. */
   LOG_LEVEL: z.string().optional(),
   REDIS_URL: z.string().optional(), // when set, rate limiting uses Redis (multi-instance safe)
