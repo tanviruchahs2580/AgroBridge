@@ -12,7 +12,7 @@
  * pattern), so the panel is observed as rendered output, not from state.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import React, { act } from "react";
+import React, { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 
@@ -102,8 +102,9 @@ function farmWithCrop() {
   };
 }
 
-function mockApi(_method: unknown, path: string) {
-  calls.push({ method: String(_method), path: String(path) });
+function mockApi(...args: unknown[]) {
+  const path = String(args[1]);
+  calls.push({ method: String(args[0]), path });
   if (path === "/farms") return Promise.resolve(farmsResult);
   if (path === "/notifications") {
     return notifRejects ? Promise.reject(new Error("notifications unavailable")) : Promise.resolve(notifResult);

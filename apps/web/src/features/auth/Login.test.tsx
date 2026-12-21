@@ -23,7 +23,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 
-const mockApi = vi.fn(() => Promise.resolve({}));
+const mockApi = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 
 // Keep the test on the form's own logic: no session provider, no API, no analytics.
 vi.mock("../../lib/session", () => ({

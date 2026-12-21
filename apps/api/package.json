@@ -53,6 +53,7 @@
     "autocannon": "^7.15.0",
     "dotenv": "^16.4.7",
     "eslint": "^9.39.5",
+    "eslint-plugin-vitest": "^0.5.4",
     "fast-check": "^4.10.2",
     "prisma": "^6.5.0",
     "supertest": "^7.0.0",

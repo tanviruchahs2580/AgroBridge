@@ -235,7 +235,7 @@ test.describe("Scenario acceptance — marketplace", () => {
 
   test("[SHOP-07] sandbox mode is visibly separated and labelled on the payment surface and API", async ({ page, request }) => {
     const f = await registerByApi(request);
-    const intentSeen: { providerMode?: string; messageBn?: string } = {};
+    const intentSeen: { providerMode?: string; messageBn?: string; messageEn?: string } = {};
     page.on("response", async (res) => {
       if (res.url().includes("/payments/intent") && res.ok()) {
         try {

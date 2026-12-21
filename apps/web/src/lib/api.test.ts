@@ -79,7 +79,7 @@ describe("lib/api — token storage (setTokens / clearTokens / hasToken)", () =>
   });
 
   it("api sends Authorization header when token present, omits when absent", async () => {
-    const fetchMock = vi.fn(async () => okData({ ok: 1 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => okData({ ok: 1 }));
     vi.stubGlobal("fetch", fetchMock);
     // no token
     mod.clearTokens();
@@ -158,7 +158,7 @@ describe("lib/api — ApiError and envelope handling", () => {
   });
 
   it("FormData body does not set Content-Type header", async () => {
-    const fetchMock = vi.fn(async () => okData({ ok: 1 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => okData({ ok: 1 }));
     vi.stubGlobal("fetch", fetchMock);
     const fd = new FormData();
     fd.append("a", "1");
@@ -168,7 +168,7 @@ describe("lib/api — ApiError and envelope handling", () => {
   });
 
   it("JSON body sets Content-Type and is stringified", async () => {
-    const fetchMock = vi.fn(async () => okData({ ok: 1 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => okData({ ok: 1 }));
     vi.stubGlobal("fetch", fetchMock);
     await mod.api("POST", "/farms", { name: "My Farm" });
     const opts = fetchMock.mock.calls[0][1] as RequestInit;
@@ -213,21 +213,21 @@ describe("lib/api — retry semantics (GET-only, 5xx and network)", () => {
   }, 10000);
 
   it("GET does NOT retry on 4xx (immediate throw)", async () => {
-    const fetchMock = vi.fn(async () => errEnvelope(400, "VALIDATION_ERROR", "bad"));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => errEnvelope(400, "VALIDATION_ERROR", "bad"));
     vi.stubGlobal("fetch", fetchMock);
     await expect(mod.api("GET", "/farms")).rejects.toMatchObject({ status: 400 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("POST does NOT retry on 500 (single call)", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, error: { code: "ERR", message: "x" } }), { status: 500 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ ok: false, error: { code: "ERR", message: "x" } }), { status: 500 }));
     vi.stubGlobal("fetch", fetchMock);
     await expect(mod.api("POST", "/farms", { name: "x" })).rejects.toMatchObject({ status: 500 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("POST does NOT retry on network error — throws NETWORK_ERROR", async () => {
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => {
       throw new Error("net fail");
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -249,7 +249,7 @@ describe("lib/api — retry semantics (GET-only, 5xx and network)", () => {
 
   it("GET eventually throws NETWORK_TIMEOUT if all retries time out", async () => {
     const abortErr = new DOMException("timeout", "AbortError");
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => {
       throw abortErr;
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -259,7 +259,7 @@ describe("lib/api — retry semantics (GET-only, 5xx and network)", () => {
   }, 10000);
 
   it("GET after 3 consecutive 5xx throws last 5xx ApiError (not NETWORK_ERROR)", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, error: { code: "ERR", message: "s" } }), { status: 503 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ ok: false, error: { code: "ERR", message: "s" } }), { status: 503 }));
     vi.stubGlobal("fetch", fetchMock);
     await expect(mod.api("GET", "/x")).rejects.toMatchObject({ status: 503 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -447,7 +447,7 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
   it("no plausible session — immediate 401 clears tokens without any refresh call", async () => {
     mod.clearTokens();
     mod.setTokens("only-at", ""); // AT in memory, no refresh mirror, no cookie pair
-    const fetchMock = vi.fn(async () => errEnvelope(401, "UNAUTHORIZED", "expired"));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => errEnvelope(401, "UNAUTHORIZED", "expired"));
     vi.stubGlobal("fetch", fetchMock);
     const h = vi.fn();
     mod.setUnauthorizedHandler(h);
@@ -463,7 +463,7 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
     // ab_rt is HttpOnly — it never appears in JS reach, this test only proves
     // the CLIENT's half of the double-submit contract.
     document.cookie = "ab_csrf=abc123def456abc123def456abc12345";
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { accessToken: "at-c", refreshToken: "rt-c" } }), { status: 200 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ data: { accessToken: "at-c", refreshToken: "rt-c" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     expect(await mod.refreshAccessToken()).toBe(true);
     const [url, opts] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -520,7 +520,7 @@ describe("lib/api — X-Request-Id correlation (I-01)", () => {
   }
 
   it("sends a non-empty X-Request-Id on every request", async () => {
-    const fetchMock = vi.fn(async () => okData({ ok: 1 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => okData({ ok: 1 }));
     vi.stubGlobal("fetch", fetchMock);
     await mod.api("GET", "/farms");
     await mod.api("POST", "/farms", { name: "x" });
@@ -563,7 +563,7 @@ describe("lib/api — X-Request-Id correlation (I-01)", () => {
   });
 
   it("gives separate requests separate ids", async () => {
-    const fetchMock = vi.fn(async () => okData({ ok: 1 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => okData({ ok: 1 }));
     vi.stubGlobal("fetch", fetchMock);
     await mod.api("GET", "/a");
     await mod.api("GET", "/b");
@@ -764,7 +764,7 @@ describe("lib/api — cross-tab refresh rotation (AUD-V3 M-3)", () => {
 
   it("a refresh rejected with NO cross-tab rotation still fails honestly", async () => {
     mod.setTokens("at1", "rt1");
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn(async (..._args: unknown[]) =>
       new Response(JSON.stringify({ ok: false, error: { code: "UNAUTHORIZED", message: "revoked" } }), { status: 401 })
     );
     vi.stubGlobal("fetch", fetchMock);

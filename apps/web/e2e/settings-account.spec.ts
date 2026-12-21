@@ -87,7 +87,7 @@ test.describe("settings & account", () => {
     const updated = original === "রংপুর" ? "রাজশাহী" : "রংপুর";
 
     await district.fill(updated);
-    await page.locator("#st-name").locator("xpath=ancestor::form").getByRole("button", { type: "submit" }).click();
+    await page.locator("#st-name").locator("xpath=ancestor::form").locator('button[type="submit"]').click();
     await page.waitForTimeout(1500); // PATCH + reload
 
     await page.reload();
@@ -95,7 +95,7 @@ test.describe("settings & account", () => {
 
     // Put it back so other specs keep the seeded expectation.
     await page.locator("#st-district").fill(original);
-    await page.locator("#st-name").locator("xpath=ancestor::form").getByRole("button", { type: "submit" }).click();
+    await page.locator("#st-name").locator("xpath=ancestor::form").locator('button[type="submit"]').click();
     await page.waitForTimeout(1500);
   });
 
@@ -123,7 +123,7 @@ test.describe("settings & account", () => {
     }).then((r) => r.json());
     const otpCode = stepUp?.data?.devCode as string | undefined;
     expect(otpCode).toMatch(/^\d{6}$/);
-    await page.fill("#st-del-otp", otpCode);
+    await page.fill("#st-del-otp", otpCode as string);
     await page.getByRole("button", { name: /Delete account|অ্যাকাউন্ট মুছে ফেলুন/ }).click();
 
     // The confirmation dialog spells out that this cannot be undone.

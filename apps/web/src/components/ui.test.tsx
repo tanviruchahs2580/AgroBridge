@@ -105,14 +105,14 @@ function Chrome() {
  *  what the app does (`{pending && <Modal …/>}`), so the harness mirrors that. */
 function TypingDialog() {
   const [value, setValue] = useState("");
-  return React.createElement(
-    Modal,
-    { title: "Withdraw", onClose: () => {}, footer: React.createElement("button", null, "Confirm") },
-    React.createElement("input", {
-      "aria-label": "amount",
-      value,
-      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setValue(e.target.value),
-    })
+  return (
+    <Modal title="Withdraw" onClose={() => {}} footer={<button>Confirm</button>}>
+      <input
+        aria-label="amount"
+        value={value}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setValue(e.target.value)}
+      />
+    </Modal>
   );
 }
 
@@ -157,10 +157,10 @@ describe("dialog a11y — focus behaviour", () => {
 
     let closed = false;
     function Harness() {
-      return React.createElement(
-        Modal,
-        { title: "Confirm", open: true, onClose: () => { closed = true; } },
-        React.createElement("p", null, "body")
+      return (
+        <Modal title="Confirm" onClose={() => { closed = true; }}>
+          <p>body</p>
+        </Modal>
       );
     }
     const mounted = mount(React.createElement(Harness));

@@ -13,7 +13,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { ReactElement } from "react";
 
-const mockApi = vi.fn(() => Promise.resolve({}));
+const mockApi = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 
 vi.mock("../../lib/session", () => ({
   useSession: () => ({ session: { lang: "bn", fullName: "Test", role: "FARMER" }, refresh: async () => {} }),

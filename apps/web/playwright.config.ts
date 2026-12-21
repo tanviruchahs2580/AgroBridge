@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
+  // A focused test in CI would silently shrink the executed suite.
+  forbidOnly: !!process.env.CI,
   timeout: 30_000,
   /**
    * Assertion budget, deliberately above Playwright's 5 s default.

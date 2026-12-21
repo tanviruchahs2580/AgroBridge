@@ -10,7 +10,7 @@ import { MemoryRouter } from "react-router-dom";
 
 // ── Mocks ──
 const mockApi = vi.fn();
-const mockClearTokens = vi.fn(() => {
+const mockClearTokens = vi.fn((..._args: unknown[]) => {
   // SEC-02: the token mirror lives in sessionStorage; the legacy localStorage
   // keys are kept in the assertion path because clearTokens deletes them too.
   sessionStorage.removeItem("ab_rt");

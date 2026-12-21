@@ -52,7 +52,9 @@ afterEach(() => {
 describe("ErrorBoundary", () => {
   it("renders the localized fallback instead of the crashed subtree", () => {
     const mounted = mount(
-      React.createElement(ErrorBoundary, { lang: "bn" }, React.createElement(Bomb))
+      <ErrorBoundary lang="bn">
+        <Bomb />
+      </ErrorBoundary>
     );
     const text = document.body.textContent ?? "";
     expect(text).toContain(FALLBACK_BN);
@@ -63,7 +65,9 @@ describe("ErrorBoundary", () => {
 
   it("uses the English fallback when lang is en", () => {
     const mounted = mount(
-      React.createElement(ErrorBoundary, { lang: "en" }, React.createElement(Bomb))
+      <ErrorBoundary lang="en">
+        <Bomb />
+      </ErrorBoundary>
     );
     expect(document.body.textContent).toContain(dict.errorGeneric.en);
     mounted.unmount();
@@ -71,7 +75,9 @@ describe("ErrorBoundary", () => {
 
   it("retry resets the boundary and re-renders the children", async () => {
     const mounted = mount(
-      React.createElement(ErrorBoundary, { lang: "bn" }, React.createElement(Bomb))
+      <ErrorBoundary lang="bn">
+        <Bomb />
+      </ErrorBoundary>
     );
     expect(document.body.textContent).toContain(FALLBACK_BN);
 

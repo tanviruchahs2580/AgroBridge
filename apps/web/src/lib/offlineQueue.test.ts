@@ -429,7 +429,7 @@ describe("lib/offlineQueue — synced/drop outcome signalling (G-07)", () => {
   });
 
   it("dropToastMessage maps conflict vs discarded to different copy (both languages)", async () => {
-    const entry = { url: "/cart/items/9", method: "DELETE", clientUuid: "x", payloadHash: "y" };
+    const entry = { url: "/cart/items/9", method: "DELETE", clientUuid: "x", payloadHash: "y", queuedAt: 0, ownerId: "test-owner" };
     for (const lang of ["bn", "en"] as const) {
       const conflict = dropToastMessage(entry, "conflict", lang);
       const discarded = dropToastMessage(entry, "discarded", lang);

@@ -28,7 +28,7 @@ const FARMER_PASSWORD = "Demo@1234";
 
 // ─── Setup: Login helper ───
 async function login(page: any, phone = FARMER_PHONE, password = FARMER_PASSWORD) {
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle0" });
+  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
   await page.getByRole("textbox", { name: /মোবাইল|Mobile/i }).fill(phone);
   await page.getByRole("textbox", { name: /password|পাসওয়ার্ড/i }).fill(password);
   await page.getByRole("button", { name: /প্রবেশ|Sign in|লগইন/i }).click();
@@ -131,7 +131,7 @@ async function checkoutOneItem(page: any): Promise<{ successText: string; orderN
 
 // ─── T1: Login page renders correctly ───
 test("T1: Login page renders correctly", async ({ page }) => {
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle0" });
+  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
 
   // Page loads without errors (default locale is bn — title is localized)
   const title = await page.title();
@@ -297,7 +297,7 @@ test("T9: All navigation items present", async ({ page }) => {
 
 // ─── T10: Error handling - wrong credentials ───
 test("T10: Error handling for wrong credentials", async ({ page }) => {
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle0" });
+  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
 
   // Try wrong credentials
   await page.getByRole("textbox", { name: /মোবাইল|Mobile/i }).fill("01700000001");
