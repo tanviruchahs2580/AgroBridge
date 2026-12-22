@@ -168,6 +168,16 @@ const schema = z.object({
   REGISTRATION_MODE: z.enum(["open", "verified-only", "closed"]).default("open"),
   /** Comma-separated phone numbers admitted while REGISTRATION_MODE=closed. */
   REGISTRATION_ALLOWED_PHONES: z.string().optional(),
+  /**
+   * Session transport policy. `origin-policy` (default): requests from a web
+   * Origin (or no Origin) are cookie-only — responses never carry a refresh
+   * token and a body-carried one is rejected; requests from an origin listed
+   * in NATIVE_APP_ORIGINS keep the body transport. `legacy` restores dual
+   * transport for one release as the rollback switch.
+   */
+  SESSION_TRANSPORT: z.enum(["origin-policy", "legacy"]).default("origin-policy"),
+  /** Comma-separated native-app origins (e.g. the Capacitor origin) that keep body transport. */
+  NATIVE_APP_ORIGINS: z.string().optional(),
   /** pino level (debug|info|warn|error|silent); unset = info, silent in tests. */
   LOG_LEVEL: z.string().optional(),
   REDIS_URL: z.string().optional(), // when set, rate limiting uses Redis (multi-instance safe)

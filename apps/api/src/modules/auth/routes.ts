@@ -26,7 +26,7 @@ import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecre
 import { sealSecret } from "../../lib/secretBox.js";
 import { consumeTotp, issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, revokeOtherSessions, rotateRefreshToken } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
-import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
+import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches, sessionTransportFor } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
 import { getAuth } from "../../shared/auth-context.js";
 
@@ -352,15 +352,14 @@ authRouter.post("/register", registerLimiter, validate({ body: registerSchema })
     });
 
     const refreshToken = await issueRefreshToken(user.id, req.headers["user-agent"]);
-    // SEC-02: the token also rides the HttpOnly ab_rt cookie (with its readable
-    // CSRF pair) so browser clients can stop persisting tokens; the body copy
-    // stays for the migration window (Android, request-fixture clients).
+    // Cookie transport by default; the body copy rides only for native
+    // origins (see sessionCookies.ts).
     setSessionCookies(res, refreshToken, newCsrfToken());
     ok(
       res,
       {
         accessToken: signAccessToken(user.id, user.role),
-        refreshToken,
+        ...(sessionTransportFor(req) === "cookie+body" ? { refreshToken } : {}),
         user: { id: user.id, fullName: user.fullName, role: user.role, langPref: user.langPref },
       },
       201
@@ -456,11 +455,10 @@ authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: 
     await audit({ actorId: user.id, action: "AUTH_LOGIN", entityType: "User", entityId: user.id, ip: req.ip });
 
     const refreshToken = await issueRefreshToken(user.id, req.headers["user-agent"]);
-    // SEC-02: HttpOnly cookie alongside the body copy — see /refresh.
     setSessionCookies(res, refreshToken, newCsrfToken());
     ok(res, {
       accessToken: signAccessToken(user.id, user.role),
-      refreshToken,
+      ...(sessionTransportFor(req) === "cookie+body" ? { refreshToken } : {}),
       user: { id: user.id, fullName: user.fullName, role: user.role, langPref: user.langPref },
     });
   } catch (e) {
@@ -471,20 +469,27 @@ authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: 
 // Refresh carries its own per-token budget (SEC-01) — see refreshLimiter above.
 // It must NOT share loginLimiter: that limiter's key falls back to the shared
 // address for a phone-less body, which is exactly the mass-logout failure mode.
-// SEC-02: the token arrives as the HttpOnly ab_rt cookie OR the request body —
-// the body transport stays accepted for the Android migration window and the
-// e2e request fixture; cookie-transport callers (no body token) must pass the
-// CSRF double-submit (X-CSRF-Token mirroring the readable ab_csrf cookie),
-// because a cross-site form/fetch can ride along with cookies but cannot read
-// them to fill the header.
+// Transport by Origin (see sessionCookies.ts): cookie-only callers send no
+// body token and must pass the CSRF double-submit (X-CSRF-Token mirroring the
+// readable ab_csrf cookie), because a cross-site form/fetch can ride along
+// with cookies but cannot read them to fill the header. Native origins keep
+// the body transport; SESSION_TRANSPORT=legacy restores it for everyone.
 authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshToken: z.string().min(10).max(2048).optional() }) }), async (req, res, next) => {
   try {
     const bodyToken = (req.body as { refreshToken?: string }).refreshToken;
     const cookieToken = readCookie(req, REFRESH_COOKIE);
-    if (!bodyToken && !csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE))) {
+    const transport = sessionTransportFor(req);
+    if (transport === "cookie") {
+      // Cookie-only callers: a body-carried token is never accepted, and the
+      // CSRF double-submit is mandatory.
+      if (bodyToken) throw unauthorized("Refresh token invalid or expired");
+      if (!csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE))) {
+        throw unauthorized("Missing or invalid CSRF token");
+      }
+    } else if (!bodyToken && !csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE))) {
       throw unauthorized("Missing or invalid CSRF token");
     }
-    const refreshToken = bodyToken ?? cookieToken ?? "";
+    const refreshToken = (transport === "cookie" ? cookieToken : (bodyToken ?? cookieToken)) ?? "";
     if (refreshToken.length < 10) throw unauthorized("Refresh token invalid or expired");
 
     const stored = await prisma.refreshToken.findUnique({ where: { tokenHash: sha256(refreshToken) }, include: { user: true } });
@@ -510,7 +515,7 @@ authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshT
 
     ok(res, {
       accessToken: signAccessToken(stored.user.id, stored.user.role),
-      refreshToken: newRaw,
+      ...(transport === "cookie+body" ? { refreshToken: newRaw } : {}),
     });
   } catch (e) {
     next(e);
