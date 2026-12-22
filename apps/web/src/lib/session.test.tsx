@@ -10,13 +10,7 @@ import { MemoryRouter } from "react-router-dom";
 
 // ── Mocks ──
 const mockApi = vi.fn();
-const mockClearTokens = vi.fn((..._args: unknown[]) => {
-  // SEC-02: the token mirror lives in sessionStorage; the legacy localStorage
-  // keys are kept in the assertion path because clearTokens deletes them too.
-  sessionStorage.removeItem("ab_rt");
-  localStorage.removeItem("ab_at");
-  localStorage.removeItem("ab_rt");
-});
+const mockClearTokens = vi.fn((..._args: unknown[]) => {});
 let capturedUnauthorizedHandler: (() => void) | null = null;
 const mockSetUnauthorizedHandler = vi.fn((fn: (() => void) | null) => {
   capturedUnauthorizedHandler = fn;
@@ -87,7 +81,22 @@ vi.mock("react-router-dom", async () => {
 import { SessionProvider, useSession } from "./session";
 // The REAL broadcastLogout (the sessionManager mock spreads the actual module):
 // the cross-tab test below drives it exactly the way another tab would.
-import { broadcastLogout as sessionManagerBroadcastLogout } from "./sessionManager";
+import {
+  broadcastLogout as sessionManagerBroadcastLogout,
+  setTokens as smSetTokens,
+  setSession as smSetSession,
+  getTokens as smGetTokens,
+} from "./sessionManager";
+
+/** Plant an in-memory session the way a completed login would (no Web Storage). */
+function plantTokens(at: string, rt: string): void {
+  smSetTokens(at, rt);
+}
+
+beforeEach(() => {
+  smSetTokens("", "");
+  smSetSession(null);
+});
 
 async function renderSession(initialPath = "/", initialSearch = "") {
   mockLocation = { pathname: initialPath, search: initialSearch };
@@ -168,7 +177,7 @@ describe("lib/session — refresh (session restoration on boot)", () => {
   it("with a plausible session, a minted access token lets GET /auth/me hydrate the session (SEC-02)", async () => {
     // The per-tab fallback mirror names a session; boot mints an access token
     // through /auth/refresh (mocked at the api layer) and then restores.
-    sessionStorage.setItem("ab_rt", "fake-rt");
+    plantTokens("", "fake-rt");
     mockHasPlausibleSession.mockReturnValue(true);
     mockRefreshAccessToken.mockResolvedValueOnce(true);
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "Karim", role: "FARMER", langPref: "bn" });
@@ -184,7 +193,7 @@ describe("lib/session — refresh (session restoration on boot)", () => {
   });
 
   it("when the restored user has langPref en, session.lang is en and html lang becomes en", async () => {
-    sessionStorage.setItem("ab_rt", "fake-rt");
+    plantTokens("", "fake-rt");
     mockHasPlausibleSession.mockReturnValue(true);
     mockRefreshAccessToken.mockResolvedValueOnce(true);
     mockApi.mockResolvedValueOnce({ id: "u2", fullName: "Asha", role: "ADMIN", langPref: "en" });
@@ -195,8 +204,7 @@ describe("lib/session — refresh (session restoration on boot)", () => {
   });
 
   it("when GET /auth/me 401s (definitive rejection), clears tokens and sets session null", async () => {
-    sessionStorage.setItem("ab_at", "bad-at");
-    sessionStorage.setItem("ab_rt", "bad-rt");
+    plantTokens("bad-at", "bad-rt");
     const { ApiError } = await import("./api");
     mockApi.mockRejectedValueOnce(new ApiError(401, "UNAUTHORIZED", "Token expired"));
     const { getCtx, unmount } = await renderSession("/");
@@ -207,21 +215,19 @@ describe("lib/session — refresh (session restoration on boot)", () => {
   });
 
   it("when GET /auth/me fails with a NETWORK error, tokens are preserved (offline user stays logged in)", async () => {
-    sessionStorage.setItem("ab_at", "good-at");
-    sessionStorage.setItem("ab_rt", "good-rt");
+    plantTokens("good-at", "good-rt");
     const { ApiError } = await import("./api");
     mockApi.mockRejectedValueOnce(new ApiError(0, "NETWORK_TIMEOUT", "Request timed out"));
     const { getCtx, unmount } = await renderSession("/");
     expect(mockClearTokens).not.toHaveBeenCalled();
     expect(getCtx().session).toBeNull(); // no session while /auth/me is unreachable…
-    expect(sessionStorage.getItem("ab_at")).toBe("good-at"); // …both mirrors survive for next boot
-    expect(sessionStorage.getItem("ab_rt")).toBe("good-rt");
+    expect(smGetTokens()).toEqual({ accessToken: "good-at", refreshToken: "good-rt" }); // …in-memory tokens survive
     expect(getCtx().loading).toBe(false);
     unmount();
   });
 
   it("refresh() exposed via context can be called manually to re-validate", async () => {
-    sessionStorage.setItem("ab_rt", "rt1");
+    plantTokens("", "rt1");
     mockHasPlausibleSession.mockReturnValue(true);
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "bn" });
     const { getCtx, unmount } = await renderSession("/");
@@ -253,8 +259,7 @@ describe("lib/session — logout", () => {
   afterEach(() => localStorage.clear());
 
   it("logout sends the refresh token so the server actually revokes the session", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "bn" }); // initial refresh
     mockApi.mockResolvedValueOnce({ loggedOut: true }); // logout call (api POST)
     const { getCtx, unmount } = await renderSession("/wallet");
@@ -284,8 +289,7 @@ describe("lib/session — logout", () => {
   });
 
   it("a logout broadcast from another tab clears this tab's React session", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "bn" });
     const { getCtx, unmount } = await renderSession("/wallet");
     expect(getCtx().session).not.toBeNull();
@@ -304,8 +308,7 @@ describe("lib/session — logout", () => {
   });
 
   it("endSession clears tokens and the session WITHOUT calling the server (post-deletion)", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "bn" }); // initial refresh only
     const { getCtx, unmount } = await renderSession("/wallet");
     expect(getCtx().session).not.toBeNull();
@@ -325,8 +328,7 @@ describe("lib/session — logout", () => {
   });
 
   it("logout clears tokens even when POST /auth/logout network fails", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "bn" });
     mockApi.mockRejectedValueOnce(new Error("network down"));
     const { getCtx, unmount } = await renderSession("/");
@@ -369,8 +371,7 @@ describe("lib/session — expired token handling (unauthorizedHandler)", () => {
   });
 
   it("when handler invoked while authed, clears tokens, tracks, toasts, and navigates to /login with from", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "en" });
     const { getCtx, unmount } = await renderSession("/farm", "?x=1");
     expect(getCtx().session?.lang).toBe("en");
@@ -443,8 +444,7 @@ describe("lib/session — expired token handling (unauthorizedHandler)", () => {
   });
 
   it("sets document.documentElement.lang to bn when session cleared", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "en" });
     const { unmount } = await renderSession("/");
     expect(document.documentElement.lang).toBe("en");
@@ -538,8 +538,7 @@ describe("lib/session — setLang", () => {
   afterEach(() => localStorage.clear());
 
   it("setLang updates session lang, html lang, tracks, and PATCHes", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "bn" });
     const { getCtx, unmount } = await renderSession("/");
     expect(getCtx().session?.lang).toBe("bn");
@@ -555,8 +554,7 @@ describe("lib/session — setLang", () => {
   });
 
   it("setLang keeps UI language even if PATCH fails (characterization)", async () => {
-    sessionStorage.setItem("ab_at", "at");
-    sessionStorage.setItem("ab_rt", "rt");
+    plantTokens("at", "rt");
     mockApi.mockResolvedValueOnce({ id: "u1", fullName: "K", role: "FARMER", langPref: "bn" });
     const { getCtx, unmount } = await renderSession("/");
     mockApi.mockRejectedValueOnce(new Error("network"));

@@ -64,6 +64,7 @@ apps/web/playwright-report/
 .env*
 !.env.example
 !.env.production
+!.env.android
 
 # Local debug/validation artifacts (never commit)
 *.apk

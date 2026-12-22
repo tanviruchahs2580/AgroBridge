@@ -150,9 +150,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onChange(({ tokens }) => {
-        if (!tokens.accessToken) setSession((current) => (current ? null : current));
+        if (!tokens.accessToken) {
+          // Another tab changed the session. If this tab holds no token but
+          // the cookie pair is alive (login in the other tab), restore from
+          // it; after a logout the server has cleared the cookies, so the
+          // restore attempt simply lands signed-out.
+          if (hasPlausibleSession()) {
+            void refresh();
+          } else {
+            setSession((current) => (current ? null : current));
+          }
+        }
       }),
-    []
+    [refresh]
   );
 
   // Keep <html lang> in sync with the active UI language.

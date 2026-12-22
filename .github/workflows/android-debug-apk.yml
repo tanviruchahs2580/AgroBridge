@@ -58,7 +58,7 @@ jobs:
 
       - name: Build web bundle (production, live API baked in)
         working-directory: apps/web
-        run: npm run build
+        run: npm run build:android
 
       - name: Sync Capacitor android project
         working-directory: apps/web

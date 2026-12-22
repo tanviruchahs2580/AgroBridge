@@ -44,12 +44,13 @@ describe("lib/api — token storage (setTokens / clearTokens / hasToken)", () =>
     sessionStorage.clear();
   });
 
-  it("setTokens persists both per-tab mirrors to sessionStorage — NEVER localStorage (SEC-02)", async () => {
+  it("setTokens keeps tokens in memory only — Web Storage holds no token keys", async () => {
     mod.setTokens("at-123", "rt-456");
-    expect(sessionStorage.getItem("ab_at")).toBe("at-123");
-    expect(sessionStorage.getItem("ab_rt")).toBe("rt-456");
+    expect(sessionStorage.getItem("ab_at")).toBeNull();
+    expect(sessionStorage.getItem("ab_rt")).toBeNull();
     expect(localStorage.getItem("ab_at")).toBeNull();
     expect(localStorage.getItem("ab_rt")).toBeNull();
+    expect(localStorage.getItem("ab_session")).toBeNull();
     expect(mod.hasToken()).toBe(true);
   });
 
@@ -63,17 +64,19 @@ describe("lib/api — token storage (setTokens / clearTokens / hasToken)", () =>
     expect(mod.hasToken()).toBe(false);
   });
 
-  it("legacy localStorage tokens migrate to the new scheme at module load (SEC-02)", async () => {
+  it("legacy storage tokens are removed at module load and never restored (SEC-02)", async () => {
     localStorage.setItem("ab_at", "preloaded-at");
     localStorage.setItem("ab_rt", "preloaded-rt");
+    sessionStorage.setItem("ab_at", "preloaded-at");
+    sessionStorage.setItem("ab_rt", "preloaded-rt");
     vi.resetModules();
     const fresh = await import("./api.js");
-    // The refresh mirror moved to sessionStorage; the legacy keys are gone.
-    expect(sessionStorage.getItem("ab_rt")).toBe("preloaded-rt");
+    // Every legacy mirror is deleted at init; only the cookie can restore a
+    // session now, so the fresh module starts signed out.
     expect(localStorage.getItem("ab_at")).toBeNull();
     expect(localStorage.getItem("ab_rt")).toBeNull();
-    // The stale AT copy is dropped on purpose: a fresh access token is minted
-    // from the migrated refresh token at boot (session.tsx → refreshAccessToken).
+    expect(sessionStorage.getItem("ab_at")).toBeNull();
+    expect(sessionStorage.getItem("ab_rt")).toBeNull();
     expect(fresh.hasToken()).toBe(false);
     fresh.clearTokens();
   });
@@ -94,10 +97,15 @@ describe("lib/api — token storage (setTokens / clearTokens / hasToken)", () =>
   });
 
   it("setTokens overwrites previous values", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => okData({ ok: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
     mod.setTokens("a1", "r1");
     mod.setTokens("a2", "r2");
-    expect(sessionStorage.getItem("ab_at")).toBe("a2");
-    expect(sessionStorage.getItem("ab_rt")).toBe("r2");
+    await mod.api("GET", "/with-auth");
+    const headers = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer a2");
+    expect(sessionStorage.getItem("ab_at")).toBeNull();
+    expect(sessionStorage.getItem("ab_rt")).toBeNull();
   });
 });
 
@@ -272,6 +280,7 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
     vi.resetModules();
     localStorage.clear();
     sessionStorage.clear();
+    document.cookie = "ab_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     mod = await import("./api.js");
     mod.clearTokens();
     vi.restoreAllMocks();
@@ -293,16 +302,19 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
     vi.stubGlobal("fetch", fetchMock);
     const data = await mod.api("GET", "/auth/me");
     expect(data).toEqual({ id: "u1" });
-    // refresh called once
+    // refresh called once, carrying the in-memory body token (native transport)
     const refreshCalls = fetchMock.mock.calls.filter((c) => String(c[0]).includes("/auth/refresh"));
     expect(refreshCalls.length).toBe(1);
-    // SEC-02: the refreshed tokens land in the per-tab mirrors — the
-    // localStorage token keys must stay empty forever (the audit acceptance).
-    expect(sessionStorage.getItem("ab_at")).toBe("new-at");
-    expect(sessionStorage.getItem("ab_rt")).toBe("new-rt");
+    expect(JSON.parse(String((refreshCalls[0][1] as RequestInit).body))).toEqual({ refreshToken: "valid-rt" });
+    // Refreshed tokens live in memory only — Web Storage stays empty.
+    expect(sessionStorage.getItem("ab_at")).toBeNull();
+    expect(sessionStorage.getItem("ab_rt")).toBeNull();
     expect(localStorage.getItem("ab_at")).toBeNull();
     expect(localStorage.getItem("ab_rt")).toBeNull();
     expect(mod.hasToken()).toBe(true);
+    // …and the rotated pair replaced the old memory values: the replay bore it.
+    const guarded = fetchMock.mock.calls.filter((c) => !String(c[0]).includes("/auth/refresh"));
+    expect(((guarded[1][1] as RequestInit).headers as Record<string, string>).Authorization).toBe("Bearer new-at");
   });
 
   it("concurrent 401s share single refresh request (single-flight)", async () => {
@@ -340,7 +352,6 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
     });
     vi.stubGlobal("fetch", fetchMock);
     await expect(mod.api("GET", "/auth/me")).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
-    expect(sessionStorage.getItem("ab_rt")).toBeNull();
     expect(localStorage.getItem("ab_at")).toBeNull();
     expect(localStorage.getItem("ab_rt")).toBeNull();
     expect(mod.hasToken()).toBe(false);
@@ -362,8 +373,13 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
     // A throttled refresh is "try again shortly", not a dead session: the
     // client surfaces a retryable 429 and the tokens stay in place.
     await expect(mod.api("GET", "/auth/me")).rejects.toMatchObject({ status: 429, code: "RATE_LIMITED" });
-    expect(sessionStorage.getItem("ab_rt")).toBe("valid-rt");
     expect(mod.hasToken()).toBe(true);
+    // The in-memory refresh token survived the transient outcome untouched.
+    await new Promise((r) => setTimeout(r, 10)); // let the single-flight slot clear
+    const retry = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ data: { accessToken: "at-after-429" } }), { status: 200 }));
+    vi.stubGlobal("fetch", retry);
+    expect(await mod.refreshAccessToken()).toBe(true);
+    expect(JSON.parse(String((retry.mock.calls[0][1] as RequestInit).body))).toEqual({ refreshToken: "valid-rt" });
     expect(handler).not.toHaveBeenCalled();
     mod.setUnauthorizedHandler(null);
   });
@@ -461,9 +477,10 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
   it("cookie-transport refresh sends the CSRF double-submit and no body token (SEC-02)", async () => {
     // No stored refresh token; the readable CSRF pair is present. The real
     // ab_rt is HttpOnly — it never appears in JS reach, this test only proves
-    // the CLIENT's half of the double-submit contract.
+    // the CLIENT's half of the double-submit contract. The cookie-transport
+    // response carries only an access token (no refresh token at all).
     document.cookie = "ab_csrf=abc123def456abc123def456abc12345";
-    const fetchMock = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ data: { accessToken: "at-c", refreshToken: "rt-c" } }), { status: 200 }));
+    const fetchMock = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ data: { accessToken: "at-c" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     expect(await mod.refreshAccessToken()).toBe(true);
     const [url, opts] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -471,11 +488,12 @@ describe("lib/api — token refresh single-flight and unauthorized handling", ()
     expect((opts.headers as Record<string, string>)["X-CSRF-Token"]).toBe("abc123def456abc123def456abc12345");
     expect(opts.credentials).toBe("include");
     expect(opts.body).toBe("{}");
-    // The minted pair lands in the per-tab mirrors, never localStorage.
+    // The minted access token lives in memory only; storage stays empty.
     expect(mod.hasToken()).toBe(true);
-    expect(sessionStorage.getItem("ab_at")).toBe("at-c");
-    expect(sessionStorage.getItem("ab_rt")).toBe("rt-c");
+    expect(sessionStorage.getItem("ab_at")).toBeNull();
+    expect(sessionStorage.getItem("ab_rt")).toBeNull();
     expect(localStorage.getItem("ab_at")).toBeNull();
+    expect(localStorage.getItem("ab_rt")).toBeNull();
     document.cookie = "ab_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
   });
 
@@ -726,28 +744,27 @@ describe("lib/api — cross-tab refresh rotation (AUD-V3 M-3)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   /**
-   * Two tabs hitting 401 simultaneously both POST /auth/refresh with the
-   * same refresh token; the server's rotation rejects the loser, which must
-   * NOT log its tab out — the winner's tokens have already landed in storage
-   * via BroadcastChannel/storage events. tryRefresh re-reads the stored
-   * token after a failed attempt and retries once when it moved.
+   * Two tabs hitting 401 simultaneously both POST /auth/refresh on the shared
+   * cookie pair; the server's rotation rejects the loser, which must NOT log
+   * its tab out — the winner's rotated cookies have already landed in the
+   * shared cookie jar. tryRefresh re-reads the CSRF cookie after a failed
+   * attempt and retries once when it moved.
    */
-  it("a refresh rejected because another tab rotated the family retries with the winner's token", async () => {
-    mod.setTokens("at1", "rt1");
+  it("a refresh rejected because another tab rotated the family retries with the winner's CSRF pair", async () => {
+    document.cookie = "ab_csrf=csrf1";
     const fetchMock = vi.fn(async (url: string, opts: RequestInit) => {
       if (String(url).includes("/auth/refresh")) {
-        const body = JSON.parse(String(opts.body)) as { refreshToken: string };
-        if (body.refreshToken === "rt1") {
-          // The other tab wins the race while our request is in flight: its
-          // rotation reaches this tab through the BroadcastChannel handler,
-          // which lands the new tokens via setTokens (memory + per-tab mirror).
-          mod.setTokens("at2", "rt2");
+        const sentCsrf = (opts.headers as Record<string, string>)["X-CSRF-Token"];
+        if (sentCsrf === "csrf1") {
+          // The other tab wins the race while our request is in flight; its
+          // rotated cookies replace ours in the shared jar.
+          document.cookie = "ab_csrf=csrf2";
           return new Response(JSON.stringify({ ok: false, error: { code: "UNAUTHORIZED", message: "rotated" } }), { status: 401 });
         }
-        if (body.refreshToken === "rt2") {
-          return new Response(JSON.stringify({ data: { accessToken: "at3", refreshToken: "rt3" } }), { status: 200 });
+        if (sentCsrf === "csrf2") {
+          return new Response(JSON.stringify({ data: { accessToken: "at3" } }), { status: 200 });
         }
-        return errEnvelope(400, "BAD_REQUEST", "unexpected token");
+        return errEnvelope(400, "BAD_REQUEST", "unexpected csrf");
       }
       return okData({ id: "u1" });
     });
@@ -755,11 +772,14 @@ describe("lib/api — cross-tab refresh rotation (AUD-V3 M-3)", () => {
 
     const okRefresh = await mod.refreshAccessToken();
     expect(okRefresh).toBe(true);
-    expect(sessionStorage.getItem("ab_rt")).toBe("rt3");
-    const refreshBodies = fetchMock.mock.calls
+    expect(mod.hasToken()).toBe(true);
+    expect(sessionStorage.getItem("ab_at")).toBeNull();
+    expect(sessionStorage.getItem("ab_rt")).toBeNull();
+    const sentCsrfValues = fetchMock.mock.calls
       .filter((c) => String(c[0]).includes("/auth/refresh"))
-      .map((c) => (JSON.parse(String((c[1] as RequestInit).body)) as { refreshToken: string }).refreshToken);
-    expect(refreshBodies).toEqual(["rt1", "rt2"]); // first lost, second adopted the winner
+      .map((c) => ((c[1] as RequestInit).headers as Record<string, string>)["X-CSRF-Token"]);
+    expect(sentCsrfValues).toEqual(["csrf1", "csrf2"]); // first lost, second adopted the winner
+    document.cookie = "ab_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
   });
 
   it("a refresh rejected with NO cross-tab rotation still fails honestly", async () => {

@@ -57,7 +57,7 @@ export interface AuthUser {
   langPref: "bn" | "en";
 }
 
-export function setTokens(at: string, rt: string) {
+export function setTokens(at: string, rt?: string) {
   smSetTokens(at, rt);
 }
 
@@ -308,21 +308,18 @@ async function tryRefresh(): Promise<boolean> {
 
 /** Outcome-aware single-flight — the form `request()`'s 401 handler needs. */
 async function tryRefreshOutcome(): Promise<RefreshOutcome> {
-  const startedWith = getTokens();
   refreshing ??= (async () => {
-    const first = await attemptRefresh(startedWith.refreshToken);
+    const csrfBefore = csrfTokenFromCookie();
+    const first = await attemptRefresh();
     if (first !== "invalid") return first;
     // Cross-tab rotation: if another tab refreshed while our attempt was in
-    // flight, its BroadcastChannel update has already replaced the stored
-    // refresh token — our (now rotated-away) token was rejected for exactly
-    // that reason. Retrying once with the winner's token keeps this tab signed
-    // in instead of logging it out of a healthy session. A "transient" outcome
-    // does not take this path: immediately retrying a 429 or a 5xx only
-    // hammers the endpoint; the session stays put instead.
-    const now = getTokens();
-    if (now.refreshToken && now.refreshToken !== startedWith.refreshToken) {
-      return attemptRefresh(now.refreshToken);
-    }
+    // flight, the shared cookie jar now holds the winner's rotated pair —
+    // our stale pairing was rejected for exactly that reason. Retrying once
+    // with the fresh CSRF cookie keeps this tab signed in. A "transient"
+    // outcome does not take this path: immediately retrying a 429 or a 5xx
+    // only hammers the endpoint; the session stays put instead.
+    const csrfNow = csrfTokenFromCookie();
+    if (csrfNow && csrfNow !== csrfBefore) return attemptRefresh();
     return "invalid";
   })().finally(() => {
     setTimeout(() => (refreshing = null), 0);
@@ -348,19 +345,14 @@ function csrfTokenFromCookie(): string | null {
 }
 
 /**
- * Boot gate (SEC-02): with the access-token mirror in sessionStorage a reload
- * restores without touching /auth/refresh (which rotates — see the race note
- * in sessionManager), so this gate only matters for tabs with an EMPTY
- * mirror: a refresh attempt is worth one call only when something plausibly
- * authenticates it — the refresh-token fallback mirror, or the session-cookie
+ * Boot gate: a refresh attempt is worth one call only when something
+ * plausibly authenticates it — an in-memory access/refresh token (live tab
+ * or native body transport), or the readable half of the session-cookie
  * pair. A guest boots with no auth call at all, exactly as before.
  */
 export function hasPlausibleSession(): boolean {
-  try {
-    if (window.sessionStorage.getItem("ab_at") || window.sessionStorage.getItem("ab_rt")) return true;
-  } catch {
-    /* ignore */
-  }
+  const { accessToken, refreshToken } = getTokens();
+  if (accessToken || refreshToken) return true;
   return Boolean(csrfTokenFromCookie());
 }
 
@@ -384,12 +376,12 @@ export function logoutViaSessionCookie(): void {
   }).catch(() => undefined);
 }
 
-async function attemptRefresh(refreshToken: string): Promise<RefreshOutcome> {
-  // SEC-02 transports, in reliability order: a stored refresh token travels in
-  // the body (works in every browser — the Android migration window and the
-  // per-tab sessionStorage fallback both land here); without one, the HttpOnly
-  // cookie carries the token and the CSRF double-submit authorises it.
-  const bodyToken = refreshToken || null;
+async function attemptRefresh(): Promise<RefreshOutcome> {
+  // Transports, in reliability order: an in-memory refresh token (only the
+  // native body transport ever produces one) travels in the body; otherwise
+  // the HttpOnly cookie carries the token and the CSRF double-submit
+  // authorises it. Web Storage never holds either token.
+  const bodyToken = getTokens().refreshToken || null;
   const csrf = bodyToken ? null : csrfTokenFromCookie();
   if (!bodyToken && !csrf) return "invalid";
   try {
@@ -403,17 +395,19 @@ async function attemptRefresh(refreshToken: string): Promise<RefreshOutcome> {
       },
       body: JSON.stringify(bodyToken ? { refreshToken: bodyToken } : {}),
     });
-    // 429/5xx mean "retry later", never "session dead" (SEC-01): a throttled or
+    // 429/5xx mean "retry later", never "session dead": a throttled or
     // unhealthy refresh endpoint must not log a signed-in user out.
     if (res.status === 429 || res.status >= 500) return "transient";
     if (!res.ok) return "invalid";
     const j = await res.json();
-    // Never trust a malformed refresh body: storing undefined tokens would
-    // silently de-authenticate the user on the next replay.
+    // Never trust a malformed refresh body: storing an undefined token would
+    // silently de-authenticate the user on the next replay. On the cookie
+    // transport the body carries no refresh token — that is expected, not
+    // malformed — so only the access token is required.
     const at = j?.data?.accessToken;
     const rt = j?.data?.refreshToken;
-    if (typeof at !== "string" || !at || typeof rt !== "string" || !rt) return "invalid";
-    setTokens(at, rt);
+    if (typeof at !== "string" || !at) return "invalid";
+    setTokens(at, typeof rt === "string" ? rt : "");
     return "ok";
   } catch {
     // A network failure mid-rotation is not a dead session either — the same
