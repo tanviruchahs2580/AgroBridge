@@ -1,5 +1,5 @@
 /**
- * Component test for the consent checkbox (PRD-05/AUD-150).
+ * Component test for the consent checkbox (PRD-05/).
  *
  * Registering now requires accepting the Terms + Privacy Policy: the API
  * refuses a body without `consent: true`, so the form must (a) block submit

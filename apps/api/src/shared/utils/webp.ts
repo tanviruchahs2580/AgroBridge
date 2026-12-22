@@ -1,21 +1,21 @@
 /**
- * Dependency-free WebP metadata stripping — the counterpart of jpeg.ts (WP-23,
- * SEC-06). WebP is a RIFF container: the camera's EXIF block travels as the
+ * Dependency-free WebP metadata stripping — the counterpart of jpeg.ts.
+ * WebP is a RIFF container: the camera's EXIF block travels as the
  * `EXIF` chunk and XMP as `XMP ` (the four-CC ends with a space). The disease
  * upload stored these bytes verbatim, so GPS/device metadata leaked in the
  * format the newer phone cameras actually shoot.
  *
  * Decisions (mirroring jpeg.ts's):
- *  - `EXIF` and `XMP ` chunks are dropped;
- *  - `ICCP` (colour profile) is KEPT — rendering metadata, no personal data;
- *  - the image chunks (`VP8`, `VP8L`, `VP8X`, `ALPH`, animation chunks) pass
- *    byte-for-byte;
- *  - after a drop the RIFF size is rewritten to the cleaned length and the
- *    VP8X header's EXIF (0x08) and XMP (0x04) flags are cleared, so strict
- *    decoders accept the result and nothing advertises absent metadata (AI-6);
- *  - bytes after the RIFF container are dropped (AI-6);
- *  - anything that does not parse as a well-formed RIFF/WEBP container throws,
- *    and the caller answers 400 rather than storing bytes it could not clean.
+ * - `EXIF` and `XMP ` chunks are dropped;
+ * - `ICCP` (colour profile) is KEPT — rendering metadata, no personal data;
+ * - the image chunks (`VP8`, `VP8L`, `VP8X`, `ALPH`, animation chunks) pass
+ * byte-for-byte;
+ * - after a drop the RIFF size is rewritten to the cleaned length and the
+ * VP8X header's EXIF (0x08) and XMP (0x04) flags are cleared, so strict
+ * decoders accept the result and nothing advertises absent metadata (AI-6);
+ * - bytes after the RIFF container are dropped (AI-6);
+ * - anything that does not parse as a well-formed RIFF/WEBP container throws,
+ * and the caller answers 400 rather than storing bytes it could not clean.
  */
 
 /** Raised when the buffer is not a parseable WebP (caller maps to HTTP 400). */

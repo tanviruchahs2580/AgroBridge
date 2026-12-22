@@ -7,7 +7,7 @@ declare global {
 }
 
 /**
- * Applies the configured pool size to a PostgreSQL connection string (ARC-06).
+ * Applies the configured pool size to a PostgreSQL connection string.
  *
  * Prisma's only pool knob is the datasource URL — `PrismaClient` has no
  * `poolSize` option — and its default (`cpus * 2 + 1`) was 9 connections on the
@@ -16,7 +16,7 @@ declare global {
  * a deployment that scaled horizontally past the database's `max_connections`
  * would have discovered it as connection errors under load.
  *
- * String surgery rather than `new URL()` on purpose: re-serialising a URL
+ * String surgery rather than `new URL` on purpose: re-serialising a URL
  * re-encodes the password, and a credential the operator pasted verbatim must
  * keep working byte for byte. Existing parameters are never overwritten — an
  * explicit `?connection_limit=` in DATABASE_URL still wins.

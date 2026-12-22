@@ -40,7 +40,7 @@ const AUTH_CODE_KEYS: Record<string, DictKey> = {
   // server's own English message would otherwise reach a Bengali screen.
   OTP_INVALID: "errOtpInvalid",
   OTP_EXPIRED: "errOtpExpired",
-  // TOTP second step (SEC-04): POST /auth/login answers 401 with these when the
+  // TOTP second step: POST /auth/login answers 401 with these when the
   // account enforces the authenticator second factor.
   TOTP_REQUIRED: "errTotpRequired",
   TOTP_INVALID: "errTotpInvalid",
@@ -200,7 +200,6 @@ function mapValidationError(err: ApiError, lang: Lang): string | null {
   }
 
   // If there's a single field, show just that field's message.
-  //
   // It used to be prefixed with `errFieldRequired` ("This field is required."),
   // which turned every single-field 400 into a contradiction: a password the
   // server rejected for its length produced "This field is required: password is

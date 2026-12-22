@@ -15,7 +15,7 @@ import { listEventsPage, listPlotsPage } from "./service.js";
 export const farmsRouter = Router();
 
 /**
- * Nesting caps for farm-list responses (ARC-15/API-05). Pagination contract:
+ * Nesting caps for farm-list responses (/). Pagination contract:
  * these bound ONE response — a farm's nested plots, a plot's crop cycles and
  * an events page — never the data itself. `GET /farms/:id/plots` and
  * `GET /farms/:id/events` page past the cap with `?cursor=` (the next cursor is
@@ -48,7 +48,7 @@ const farmBody = z.object({
  * meaningful. `organizations/routes.ts` invites as ADMIN|MEMBER|VIEWER; before
  * this existed the row's role was read but never consulted, so a VIEWER — the
  * read-only role corporate/cooperative aggregators use — could rename or
- * delete a member's farm and cascade away its plots and crop history (F-06).
+ * delete a member's farm and cascade away its plots and crop history.
  */
 export type FarmCapability = "read" | "write" | "delete";
 
@@ -68,7 +68,7 @@ export const ORG_MEMBER_CAPABILITIES: Record<string, readonly FarmCapability[]> 
 /**
  * Ownership + tenant check: owner, privileged, or org member may access.
  *
- * Role-aware since F-06: an organisation member passes only for the
+ * Role-aware since: an organisation member passes only for the
  * capabilities their membership role carries. An under-privileged member gets
  * the same 404 as a stranger — see the note below — so the role check cannot
  * be used to probe how much access a membership confers.
@@ -180,7 +180,7 @@ farmsRouter.delete("/:id", async (req, res, next) => {
     const farm = await assertFarmAccess(req.params.id, getAuth(req).userId, getAuth(req).role, "delete");
     await prisma.farm.delete({ where: { id: req.params.id } });
     // A farm delete cascades plots, crop cycles and the digital record — a
-    // destructive, unrecoverable mutation that had no trail at all (F-72).
+    // destructive, unrecoverable mutation that had no trail at all.
     await audit({ actorId: getAuth(req).userId, action: "FARM_DELETED", entityType: "Farm", entityId: req.params.id, meta: { name: farm.name, ownerId: farm.ownerId, organizationId: farm.organizationId } });
     ok(res, { deleted: true });
   } catch (e) {
@@ -350,7 +350,7 @@ export function cropsRouter() {
         const plot = await prisma.plot.findUnique({ where: { id: body.plotId } });
         if (!plot) throw notFound("Plot");
         // Same access rule as plots: owner, privileged, or an org member whose
-        // membership role carries WRITE (F-06).
+        // membership role carries WRITE.
         await assertFarmAccess(plot.farmId, getAuth(req).userId, getAuth(req).role, "write");
 
         const active = await prisma.cropCycle.count({ where: { plotId: plot.id, status: "ACTIVE" } });

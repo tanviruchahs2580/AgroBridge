@@ -33,7 +33,7 @@ import { mergePaymentMeta } from "../../lib/pendingIntents.js";
  * this shape).
  *
  * Returns whether the purchase was applied. `false` is that reconciliation case:
- * the caller must not report it to the buyer as a success (PAY-14).
+ * the caller must not report it to the buyer as a success.
  */
 export async function applyPaymentSideEffects(
   tx: Prisma.TransactionClient,
@@ -86,7 +86,7 @@ export async function applyPaymentSideEffects(
     }
     return true;
   } else if (payment.purposeType === "MEMBERSHIP") {
-    // Both reads go through the TRANSACTION client (AUD-V3): the outer
+    // Both reads go through the TRANSACTION client: the outer
     // client read a different snapshot, so an expiry extension racing this
     // claim could compute "extend from" on a stale base even though the
     // writes correctly used tx.
@@ -110,7 +110,7 @@ export async function applyPaymentSideEffects(
 }
 
 /**
- * PAY-14: money was captured for an order or booking that had already closed.
+ * money was captured for an order or booking that had already closed.
  * The buyer is told a refund is due (never "payment successful"), the case gets
  * its own metric status (the PaymentNotPayable alert watches it), and a
  * structured warning carries tender references only.

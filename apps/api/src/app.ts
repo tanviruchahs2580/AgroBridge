@@ -34,7 +34,7 @@ if (!sharedStore && isProd) {
   logger.warn("REDIS_URL is unset in production: rate-limit windows are per instance (documented fail-open)");
 }
 // The /ready payload reports this for humans; the gauge reports it for the
-// alert rules (WP-05): a production process running on memory windows is a
+// alert rules: a production process running on memory windows is a
 // series that can fire instead of a JSON field nobody scrapes.
 limiterStoreInfo.set({ store: limiterStore }, 1);
 
@@ -59,7 +59,7 @@ import { credentialOrIpKey, ipKey } from "./middleware/rateLimitKeys.js";
 import { admissionControl } from "./middleware/admission.js";
 
 /**
- * Whether `/ready`'s introspection block is served to this caller (F-40).
+ * Whether `/ready`'s introspection block is served to this caller.
  *
  * Extracted as a pure predicate so the production rule is unit-testable without
  * booting a production app: the suite runs with `isProd === false`, so an HTTP
@@ -76,7 +76,7 @@ export function createApp() {  const app = express();
   // Seed the provider-health registry from configuration before anything can
   // ask for it. It used to be exported and never called, so the registry stayed
   // empty and `markDown` (written by the AI gateway) recorded into an object
-  // nothing read (F-28). The scrape-time gauge in infrastructure/metrics.ts is
+  // nothing read. The scrape-time gauge in infrastructure/metrics.ts is
   // the reader; this is the writer's initial state.
   initHealthRegistry();
 
@@ -95,7 +95,7 @@ export function createApp() {  const app = express();
       exposedHeaders: ["X-Request-Id", "traceparent", "X-Total-Count", "X-Next-Cursor"],
     })
   );
-  // Correlation FIRST, before any parser that can fail (F-73). `express.json()`
+  // Correlation FIRST, before any parser that can fail. `express.json`
   // rejects malformed or oversized bodies by calling next(err) from inside the
   // parser, so every middleware after it — including requestContext — is
   // skipped and `errorHandler` used to answer a 400 with `requestId: undefined`
@@ -113,13 +113,13 @@ export function createApp() {  const app = express();
     limit: env.RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
-    // Keyed per signed-in account when one is presented, per address otherwise (F-04):
+    // Keyed per signed-in account when one is presented, per address otherwise:
     // an IP-keyed global quota is a quota shared with every stranger behind the
     // same carrier NAT, which is how a village loses its marketplace to the
     // first few users of the window. See middleware/rateLimitKeys.ts.
     keyGenerator: credentialOrIpKey,
     // Relaxed in local dev; enforced in test/staging/production. The payment
-    // webhook is exempt (PAY-03): gateway IPNs arrive from a handful of
+    // webhook is exempt: gateway IPNs arrive from a handful of
     // provider addresses, and once REDIS_URL makes the window shared across
     // instances an address-keyed global budget would start 429ing real payment
     // confirmations. Exact-route only: anything else under the prefix keeps
@@ -130,7 +130,7 @@ export function createApp() {  const app = express();
     message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
     handler: rateLimitHandler,
   });
-  // Capacity guard before the quota guard (F-05): a shed request must cost no
+  // Capacity guard before the quota guard: a shed request must cost no
   // rate-limit budget, and `/api/`-only mounting keeps /health, /ready and
   // /metrics answerable while the instance is at its ceiling.
   app.use("/api/", admissionControl);
@@ -191,7 +191,7 @@ export function createApp() {  const app = express();
    * load balancer cannot present a credential — but the introspection block is
    * not.
    *
-   * F-40: this endpoint used to publish `schema.latest` (a migration name),
+   * this endpoint used to publish `schema.latest` (a migration name),
    * `limiterStore`, `storage.durable` and `payments.sandbox` to anonymous
    * callers. That is free reconnaissance: `payments.sandbox: true` tells an
    * attacker simulated payments can be completed on this deployment, and
@@ -225,7 +225,7 @@ export function createApp() {  const app = express();
         // Storage durability is release-blocking, like the schema: production
         // must outlive its instances (deploy-verify.yml enforces it). The payment
         // provider joins them so "can this release take real money?" is answerable
-        // from the deployment's own state (AUD-103).
+        // from the deployment's own state.
         res.json({ ok: true, ready: true, db: true, schema, limiterStore, storage: storageReadiness(), payments: paymentsReadiness() });
         return;
       }
@@ -234,16 +234,16 @@ export function createApp() {  const app = express();
       // unauthenticated, the migration names `schema.latest` exposes are already
       // public in this repository, and `storage.durable` is the durability signal
       // the same gate enforces. Gating them would break the deploy gate and demand
-      // a secret this repo does not have (F-19), while leaking nothing an attacker
+      // a secret this repo does not have, while leaking nothing an attacker
       // cannot read from the source. The one field with genuine reconnaissance
       // value is omitted: a public `payments.sandbox` tells an attacker whether
-      // simulated payments can be completed against this deployment (F-40).
+      // simulated payments can be completed against this deployment.
       const schema = await readSchemaState();
       res.json({ ok: true, ready: true, db: true, schema, limiterStore, storage: storageReadiness(), detail: "requires-authorization" });
       return;
     } catch {
       dbUp.set(0);
-      // Standard envelope even on the 503 path (F-70): a client that branches on
+      // Standard envelope even on the 503 path: a client that branches on
       // `error.code` previously found no `error` object at all here.
       res.status(503).json({
         ok: false,
@@ -298,7 +298,7 @@ export function createApp() {  const app = express();
   app.use(notFoundHandler);
   app.use(errorHandler);
   // The HTTP-metric route label falls back to the app's mount table for a
-  // response written before any route dispatched (F-26). Captured here, after
+  // response written before any route dispatched. Captured here, after
   // every mount exists, so the table is complete.
   registerMountPrefixes(app);
   return app;

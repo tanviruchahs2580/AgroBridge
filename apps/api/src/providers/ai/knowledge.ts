@@ -36,19 +36,19 @@ export interface KbEntry {
  *
  * Keyword-authoring conventions (enforced by `compileRule` + the
  * kb-reproducibility suite):
- *   - a Latin keyword matches ONLY as a whole word at a word boundary;
- *   - a trailing `*` marks the keyword as a stem ("irrigat*" matches
- *     "irrigation"/"irrigate", "brown spot*" matches "brown spots").
- *     Stems are explicit because a short un-starred alias with prefix
- *     matching grounded unrelated English words (F-45: "sec" matched
- *     "secret"/"sector"/"second" and retrieved irrigation advice);
- *   - Bengali terms match as substrings of the normalized query — Bengali is
- *     written with combining marks, so a Latin-style `\b` boundary would split
- *     words at the hasanta; the normalizer collapses the known variants.
+ * - a Latin keyword matches ONLY as a whole word at a word boundary;
+ * - a trailing `*` marks the keyword as a stem ("irrigat*" matches
+ * "irrigation"/"irrigate", "brown spot*" matches "brown spots").
+ * Stems are explicit because a short un-starred alias with prefix
+ * matching grounded unrelated English words ("sec" matched
+ * "secret"/"sector"/"second" and retrieved irrigation advice);
+ * - Bengali terms match as substrings of the normalized query — Bengali is
+ * written with combining marks, so a Latin-style `\b` boundary would split
+ * words at the hasanta; the normalizer collapses the known variants.
  */
 
 /**
- * Promotion guard (WP-11 / AIG-01): a KB entry may claim `REVIEWED` only when a
+ * Promotion guard: a KB entry may claim `REVIEWED` only when a
  * real source name, a public source URL and an agronomist sign-off date all
  * exist. Throws naming the offending entry, so a half-filled promotion fails
  * in CI instead of shipping an overclaimed advisory. The process that fills
@@ -200,7 +200,7 @@ export const KNOWLEDGE_BASE: KbEntry[] = [
  *
  * The crop-context hint is a RANKING TIE-BREAK ONLY: it never counts as
  * topical evidence (the topical gate ignores it) and never reaches the
- * confidence mapping (F-43-adjacent: the same question used to score 0.88 with
+ * confidence mapping (adjacent: the same question used to score 0.88 with
  * an active rice cycle and 0.66 without, flipping the UI support band).
  */
 export const RETRIEVAL_WEIGHTS = {
@@ -245,7 +245,7 @@ const CROP_QUALIFIERS = new Set(["boro", "aus", "aman", "rabi", "kharif", "field
  * Canonical crop key for a user- or DB-supplied crop name, or `undefined` when
  * the value is not part of the known crop vocabulary.
  *
- * F-07: `cropName` is user-supplied (`POST /ai/advisory`) and was interpolated
+ * `cropName` is user-supplied (`POST /ai/advisory`) and was interpolated
  * raw into the hosted system prompt. Callers pass it through this allow-list so
  * only canonical keys ("rice", "wheat", …) can ever reach a provider; an
  * unrecognised crop name simply loses its ranking hint.
@@ -296,7 +296,7 @@ export function normalizeQuery(raw: string): string {
  * matches for such questions. Every Latin rule is anchored at a Latin word
  * boundary (`compileRule`); a trailing `*` marks an explicit stem. The old
  * prefix-everything behaviour let a 3-letter alias ("sec") match any English
- * word starting with it (F-45: "secret", "sector", "second" grounded
+ * word starting with it ("secret", "sector", "second" grounded
  * irrigation advice at strong tier), so stems are now opt-in and auditable.
  * Aliases inherit the tier (weak/strong) of their canonical keyword.
  */
@@ -407,14 +407,14 @@ function compileRule(canonical: string, weak: boolean): MatchRule {
     return { weak, phrase, stem: false, asciiRe: null, literal: base };
   }
   if (starred && !phrase && base.length < 4) {
-    // F-45 authoring guard: a short stem is exactly the "sec" class of defect
+    // authoring guard: a short stem is exactly the "sec" class of defect
     // (it matches every English word starting with it). Fail loudly at import
     // rather than silently degrading retrieval precision.
     throw new Error(`KB keyword stem "*" is too short to be unambiguous: "${canonical}"`);
   }
   const esc = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
   // Word-anchored at the START; the END is a word boundary unless the author
-  // declared a stem with `*` — the F-45 fix.
+  // declared a stem with `*` — the fix.
   const tail = starred ? "[a-z0-9]*" : "(?![a-z0-9])";
   return { weak, phrase, stem: starred, asciiRe: new RegExp(`(^|[^a-z0-9])(${esc})${tail}`, "g"), literal: null };
 }

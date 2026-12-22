@@ -71,7 +71,7 @@ export default function MyOrders() {
 
   /**
    * Terminal orders without open money can be removed — the same allow-list the
-   * API enforces (PAY-06): CANCELLED and REFUNDED. In-flight orders
+   * API enforces: CANCELLED and REFUNDED. In-flight orders
    * (PENDING/CONFIRMED/SHIPPED) must be cancelled first, and settled ones
    * (PAID — and DELIVERED once fulfilment lands) must be refunded first, so
    * their delete button is hidden rather than always answered with a 422.

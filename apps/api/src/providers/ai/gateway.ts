@@ -18,7 +18,7 @@ function resolveProvider(): AiProvider {
 }
 
 /**
- * Budget-guard parameters. F-22 registered these because the guard previously
+ * Budget-guard parameters. registered these because the guard previously
  * had two unmetered spend routes (a provider that omits `usage`, and a
  * swallowed telemetry write) and a check-then-act race between the budget check
  * and the post-call cost write.
@@ -47,7 +47,7 @@ export function worstCaseCostPaisa(questionChars: number): number {
 /**
  * Sum of estimated cost recorded for hosted calls in the current Dhaka month.
  * Exported (with an injectable `now`) so the monthly window itself is testable:
- * the audit found the window-to-guard wiring had no test at all (F-22).
+ * the audit found the window-to-guard wiring had no test at all.
  */
 export async function monthlySpendPaisa(now: Date = new Date()): Promise<number> {
   const agg = await prisma.aiUsageLog.aggregate({
@@ -145,7 +145,7 @@ async function dropReservation(id: string, requestId?: string): Promise<void> {
  * Token figures for the usage ledger. A hosted provider that omits `usage`
  * (or reports only one side) gets its figures estimated from the text lengths
  * and the reserved prompt allowance, so spend is never recorded as zero just
- * because a provider did not say what it used (F-22).
+ * because a provider did not say what it used.
  */
 function meteredTokens(a: AiAnswer, questionChars: number, answerChars: number): { tokensIn?: number; tokensOut?: number; estimated: boolean } {
   if (a.provider !== "openai-compatible") return { tokensIn: a.tokensIn, tokensOut: a.tokensOut, estimated: false };
@@ -215,7 +215,7 @@ async function settleOrInsertUsage(
  * records a full offline row. Telemetry must never fail a user request, but a
  * failure is now logged at error level with the request id instead of being
  * swallowed — the previous silent `catch` erased spend from the monthly sum
- * with no signal at all (F-22).
+ * with no signal at all.
  */
 async function recordUsage(
   reservation: BudgetAdmission | null,

@@ -5,7 +5,7 @@
  * empty / unavailable), the CTA target, the ring's data source and the
  * decorative-but-functional contract of the new background (image + scrim, no
  * raw hex in the component). They also start closing Home.tsx's 0%-coverage
- * gap (F-29 remainder: Home and Onboarding were left uncovered when the web
+ * gap (remainder: Home and Onboarding were left uncovered when the web
  * suites landed).
  *
  * The real useResource runs against a canned transport (the Market.test

@@ -111,7 +111,7 @@ export const dict = {
   // The install control's own label. The browser shows the prompt; the copy
   // promises only what tapping it does.
   installApp: { bn: "অ্যাপ ইনস্টল করুন", en: "Install app" },
-  // ── Consent capture (registration, PRD-05/AUD-150) ──
+  // ── Consent capture (registration, PRD-05/) ──
   consentLead: { bn: "আমি সম্মত আছি", en: "I agree to the" },
   consentJoin: { bn: "এবং", en: "and" },
   errConsentRequired: { bn: "চালিয়ে যেতে ব্যবহারের শর্তাবলি ও গোপনীয়তা নীতিতে সম্মতি দিন।", en: "Please accept the Terms of Service and Privacy Policy to continue." },
@@ -125,7 +125,7 @@ export const dict = {
   resetChangeNumber: { bn: "অন্য নম্বর দিন", en: "Use a different number" },
   errOtpInvalid: { bn: "কোডটি সঠিক নয়।", en: "That code is not correct." },
   errOtpExpired: { bn: "কোডের মেয়াদ শেষ — নতুন কোড নিন।", en: "The code has expired — request a new one." },
-  // ── TOTP second step (SEC-04) ──
+  // ── TOTP second step ──
   // The authenticator-code label is shared by the login second step and the
   // admin enrolment panel; the two error sentences below are the dedicated
   // copy errors-ui's code map picks for TOTP_REQUIRED / TOTP_INVALID — the
@@ -771,7 +771,7 @@ export const dict = {
   },
   deleteAccountConfirm: { bn: "হ্যাঁ, মুছে ফেলুন", en: "Yes, delete" },
   accountDeletedToast: { bn: "অ্যাকাউন্ট মুছে ফেলা হয়েছে", en: "Account deleted" },
-  // ── Step-up verification (SEC-04) ──
+  // ── Step-up verification ──
   // The fresh one-time code a sensitive action must carry: account deletion and
   // wallet withdrawals both request it on the signed-in account's phone and
   // submit it as `otp`. The sent confirmation reads inline, next to the input
@@ -780,12 +780,12 @@ export const dict = {
   stepUpSent: { bn: "কোড পাঠানো হয়েছে — মোবাইলে দেখুন।", en: "Code sent — check your phone." },
   // Waived deployments (placeholder SMS — the code can be issued but never
   // delivered): the widget discloses the waiver and the gated action proceeds
-  // without it, exactly as it did before SEC-04 shipped.
+  // without it, exactly as it did before shipped.
   stepUpWaived: {
     bn: "এই সাইটে এসএমএস এখনো চালু নয় — যাচাই কোড ছাড়াই এগিয়ে যেতে পারবেন।",
     en: "SMS delivery is not configured on this site — you can continue without a verification code.",
   },
-  // ── Administrator two-step verification panel (SEC-04) ──
+  // ── Administrator two-step verification panel ──
   // Enrolment is an admin-tier control (the roles that approve withdrawals,
   // refunds and payouts); the panel lives in Settings under its own title.
   totpEnabledTitle: { bn: "দ্বি-ধাপ যাচাই (অ্যাডমিন)", en: "Two-step verification (admin)" },

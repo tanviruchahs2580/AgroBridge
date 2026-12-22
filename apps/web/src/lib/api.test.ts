@@ -684,7 +684,7 @@ describe("lib/api — offline enqueue side-effect (characterization)", () => {
     // startup ("Prime offlineQueue lazy import for later sync enqueue") so
     // the failure path never lazy-loads it mid-error. Priming here keeps the
     // test deterministic under any module runner (vitest 4 could serve a
-    // partial namespace for a lazily-imported cycle member; AUD-V3).
+    // partial namespace for a lazily-imported cycle member; ).
     await import("./offlineQueue.js");
   });
   afterEach(() => vi.unstubAllGlobals());

@@ -55,7 +55,7 @@ const addressCeilingStore = redisStoreFor("auth-address-ceiling", env.RATE_LIMIT
 export const authRouter = Router();
 
 // Brute-force protection: stricter than global limiter for auth endpoints.
-// Keyed by the ACCOUNT the attempt names, not by address (F-04): an IP-keyed
+// Keyed by the ACCOUNT the attempt names, not by address: an IP-keyed
 // login budget of 20/15min is spent by whoever gets there first, so one
 // neighbour behind the same carrier NAT can lock every other user out of their
 // own account. Per-account keying keeps the brute-force guarantee where it
@@ -95,7 +95,7 @@ const addressCeilingLimiter = rateLimit({
   handler: rateLimitHandler,
 });
 
-// Refresh limiter (SEC-01): rotation is high-entropy, so flooding it must still
+// Refresh limiter: rotation is high-entropy, so flooding it must still
 // cost something — but the budget belongs to the PRESENTED TOKEN, not to the
 // address. /refresh used to share loginLimiter, whose key fell back to `ip:`
 // for a body that carries no phone: with 15-minute access tokens and carrier-
@@ -117,7 +117,7 @@ const refreshLimiter = rateLimit({
 });
 
 // OTP request limiter: prevents SMS-pumping abuse. Keyed per authenticated user
-// (F-04) — the route is authenticated, so the budget belongs to the account
+// — the route is authenticated, so the budget belongs to the account
 // requesting codes rather than to everyone sharing its address. Mass abuse still
 // meets the per-address registration limit before it can create the accounts
 // this endpoint would drain.
@@ -180,7 +180,7 @@ const exportLimiter = rateLimit({
 });
 
 // Registration limiter: prevents mass account creation abuse. Deliberately
-// ADDRESS-keyed even after F-04 — this is the control that stops one actor
+// ADDRESS-keyed even after — this is the control that stops one actor
 // minting accounts in bulk, and an account-naming key here would be supplied by
 // the attacker. The NAT cost is real and accepted: the default allows a
 // household, and an operator serving a genuinely large shared address can raise
@@ -198,7 +198,7 @@ const registerLimiter = rateLimit({
 
 // Password-reset limiters: keyed by IP + the submitted phone so neither a
 // single source nor a single account can pump reset SMS or grind codes. The
-// phone in the key is NORMALIZED (SEC-03): the raw body value is
+// phone in the key is NORMALIZED: the raw body value is
 // caller-controlled, so raw-keying handed `+8801…`, `8801…` and Bengali-digit
 // spellings of one number separate budgets — a respelling bypass. Collapsing
 // every valid spelling onto its canonical form makes the budget

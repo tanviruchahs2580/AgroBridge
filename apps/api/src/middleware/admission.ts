@@ -5,7 +5,7 @@ import { requestsShedTotal } from "../infrastructure/metrics.js";
 import { fail } from "./context.js";
 
 /**
- * Bounded concurrency — the guard that turns collapse into degradation (F-05).
+ * Bounded concurrency — the guard that turns collapse into degradation.
  *
  * Measured before this existed: at 10 000 concurrent sessions a single instance
  * queued without limit. It served 210 req/s while 44 % of requests waited longer
@@ -19,12 +19,12 @@ import { fail } from "./context.js";
  * `503` + `Retry-After` in microseconds instead of joining the queue.
  *
  * Scope and ordering:
- *  - mounted on `/api/` only, deliberately. `/health`, `/ready` and `/metrics`
- *    stay reachable while the instance is drowning — an on-call engineer must be
- *    able to see that it is drowning.
- *  - mounted BEFORE the rate limiter, so a shed request costs no rate-limit
- *    budget: the caller is being refused by capacity, not by policy, and must not
- *    also lose quota for it.
+ * - mounted on `/api/` only, deliberately. `/health`, `/ready` and `/metrics`
+ * stay reachable while the instance is drowning — an on-call engineer must be
+ * able to see that it is drowning.
+ * - mounted BEFORE the rate limiter, so a shed request costs no rate-limit
+ * budget: the caller is being refused by capacity, not by policy, and must not
+ * also lose quota for it.
  *
  * `MAX_CONCURRENT_REQUESTS=0` disables the guard (the pre-fix behaviour).
  * The right value is a property of the instance, not a constant: it must be
@@ -41,7 +41,7 @@ export function admissionControl(req: Request, res: Response, next: NextFunction
 
   if (inFlight >= ceiling) {
     shed++;
-    // F-71: a shed request used to be visible only as a log line (and, through
+    // a shed request used to be visible only as a log line (and, through
     // the generic HTTP counter, as a 503 on `route="unmatched"`). Shedding is a
     // capacity signal an operator must be able to alert on, and `admissionStats()`
     // has no production caller — this counter is the production surface.

@@ -1,15 +1,15 @@
 /**
- * Services screen (F-29 — 95 lines, 0% coverage) plus the two behavioural fixes
+ * Services screen (95 lines, 0% coverage) plus the two behavioural fixes
  * on it:
  *
- *   - a booking invalidates the bookings list ONLY. The form's farm is an input
- *     to the dialog, not an output of it, and `POST /bookings` creates a Booking
- *     row and nothing else — the old code invalidated the whole `services`
- *     catalogue family, refetching and re-mounting every service card on the page
- *     the farmer was still reading (F: booking invalidates the catalogue);
- *   - the sort select's default option names the ordering instead of repeating
- *     the field's own label (F: selects using the field label as the empty
- *     option's text).
+ * - a booking invalidates the bookings list ONLY. The form's farm is an input
+ * to the dialog, not an output of it, and `POST /bookings` creates a Booking
+ * row and nothing else — the old code invalidated the whole `services`
+ * catalogue family, refetching and re-mounting every service card on the page
+ * the farmer was still reading (F: booking invalidates the catalogue);
+ * - the sort select's default option names the ordering instead of repeating
+ * the field's own label (F: selects using the field label as the empty
+ * option's text).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";

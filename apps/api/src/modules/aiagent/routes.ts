@@ -21,7 +21,7 @@ export const aiRouter = Router();
 aiRouter.use(requireAuth);
 
 /**
- * Membership tier that decides this account's advisory quota (F-62). Read from
+ * Membership tier that decides this account's advisory quota. Read from
  * the database — never from the request — and any error falls back to the base
  * tier so a failure can never grant a larger quota.
  */
@@ -47,12 +47,12 @@ const aiLimiter = rateLimit({
   // Operator-tunable base (documented in .env.example) multiplied by the
   // caller's membership tier: BRONZE ×1, SILVER ×4, GOLD ×10. Previously a flat
   // limit for every account while the paid tier benefits promised "Unlimited AI
-  // advisory" (F-62) — the promise is gone and the grant is real.
+  // advisory" — the promise is gone and the grant is real.
   limit: async (req) => advisoryHourlyLimitForTier(await advisoryTierOf(getAuth(req).userId), env.AI_HOURLY_LIMIT),
   standardHeaders: true,
   legacyHeaders: false,
   store: aiStore,
-  // The quota is per account (F-03): under carrier-grade NAT an IP key would
+  // The quota is per account: under carrier-grade NAT an IP key would
   // charge every customer for one shared budget. requireAuth runs first.
   keyGenerator: userOrIpKey,
   handler: rateLimitHandler,
@@ -60,7 +60,7 @@ const aiLimiter = rateLimit({
 });
 
 /**
- * Farm/farmer context for one advisory request (F-07 extraction): the farmer
+ * Farm/farmer context for one advisory request (extraction): the farmer
  * row, their newest farm's active crop cycle and the canonical crop vocabulary
  * key. Only canonical keys ("rice", "wheat", …) leave this function — an
  * unrecognised client value is dropped in favour of the farm's active crop,
@@ -102,7 +102,7 @@ aiRouter.post(
     body: z.object({
       question: z.string().trim().min(5).max(1000),
       lang: z.enum(["bn", "en"]).default("bn"),
-      // F-07: user-supplied and previously interpolated raw into the hosted
+      // user-supplied and previously interpolated raw into the hosted
       // system prompt. Reject control characters / line separators outright —
       // no legitimate crop name contains them — and allow-list the value
       // against the known crop vocabulary below.
@@ -110,7 +110,7 @@ aiRouter.post(
         .string()
         .trim()
         .max(80)
-        // eslint-disable-next-line no-control-regex -- rejecting C0/C1 controls and line separators is the point (F-07)
+        // eslint-disable-next-line no-control-regex -- rejecting C0/C1 controls and line separators is the point
         .refine((v) => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v), "cropName must be a single line")
         .optional(),
     }),

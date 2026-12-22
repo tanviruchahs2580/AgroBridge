@@ -23,16 +23,16 @@ adminRouter.use(requireAuth);
  * It used to open with an inline role list
  * (`["ADMIN","SUPER_ADMIN","REGIONAL_MANAGER","AREA_MANAGER","PROCUREMENT_MANAGER"]`),
  * which the route-role matrix's static parser cannot see, so `docs/route-role-matrix.md`
- * could not report who may reach these routes (F-08). The list was also *not* the
+ * could not report who may reach these routes. The list was also *not* the
  * real boundary: every route below re-checks a permission anyway, so a role could
  * pass this gate and still be refused — the matrix reported one answer and the
  * code enforced another. Removing it changes no decision:
  *
- *   - `admin:metrics`      — ADMIN, SUPER_ADMIN, REGIONAL_MANAGER (as before)
- *   - `users:read`         — ADMIN tier only; the old gate admitted
- *                            REGIONAL_MANAGER/AREA_MANAGER/PROCUREMENT_MANAGER
- *                            here to be refused on the next line
- *   - `audit:read`, `finance:withdrawals`, `users:manage` — ADMIN tier only
+ * - `admin:metrics` — ADMIN, SUPER_ADMIN, REGIONAL_MANAGER (as before)
+ * - `users:read` — ADMIN tier only; the old gate admitted
+ * REGIONAL_MANAGER/AREA_MANAGER/PROCUREMENT_MANAGER
+ * here to be refused on the next line
+ * - `audit:read`, `finance:withdrawals`, `users:manage` — ADMIN tier only
  *
  * A route added to this module without `requirePermission` now fails
  * `tests/permission-reachability.test.ts` instead of being silently covered by
@@ -142,7 +142,7 @@ adminRouter.patch("/users/:id", requirePermission("users:manage"), validate({ bo
     const body = req.body as z.infer<typeof userUpdate>;
     const target = await prisma.user.findUnique({ where: { id: req.params.id }, select: { id: true, role: true } });
     // 404, not 400: the resource named by the path does not exist. A 400 read as
-    // "your request was malformed" for what is an absent row (F-70).
+    // "your request was malformed" for what is an absent row.
     if (!target) throw notFound("User");
 
     if (target.id === getAuth(req).userId) {
@@ -186,17 +186,17 @@ adminRouter.patch("/users/:id", requirePermission("users:manage"), validate({ bo
 
 /**
  * Impersonation-free support view: issue a scoped read-only audit marker
- * instead (security). Query is schema-validated (F-04): page/pageSize coerce
+ * instead (security). Query is schema-validated: page/pageSize coerce
  * with sane clamps, and entityType/actorId filter via the indexes the schema
  * already carries (@@index([entityType, entityId]), @@index([actorId])) —
  * before this, a support triage of "every ORG_* action" had to page the whole
  * log by hand.
  */
 /**
- * AUD-116 (kept): malformed pagination clamps to sane integers — `page=abc`
+ * (kept): malformed pagination clamps to sane integers — `page=abc`
  * falls back to the default, `pageSize=100000` clamps to the cap — because a
- * support view must never 500 on a fat-fingered URL. F-04 (new): the route
- * still goes through validate(), and the entityType/actorId/action filters
+ * support view must never 500 on a fat-fingered URL. (new): the route
+ * still goes through validate, and the entityType/actorId/action filters
  * the schema already indexes are real filters.
  */
 const clampedInt = (fallback: number, min: number, max: number) =>
@@ -259,7 +259,7 @@ adminRouter.get("/ai-usage", requirePermission("admin:metrics"), async (_req, re
 const withdrawalQuery = z.object({
   // Case-insensitive on input (the old handler uppercased), but unknown
   // statuses are rejected (400) instead of silently meaning "all rows" —
-  // finance filters must fail loud (F-04).
+  // finance filters must fail loud.
   status: z
     .string()
     .transform((s) => s.toUpperCase())

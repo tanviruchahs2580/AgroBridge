@@ -1,12 +1,12 @@
 /**
- * Admin console (F-29 — 87 lines of role-gated UI with 0% coverage).
+ * Admin console (87 lines of role-gated UI with 0% coverage).
  *
  * The two things worth pinning are the ones with security meaning:
- *   1. a session that is not ADMIN/SUPER_ADMIN gets the denied state and the
- *      screen issues NO /admin request at all (the guard is synchronous, so the
- *      console never paints for a farmer — the server refuses the data anyway);
- *   2. an admin sees the metrics and the user directory with localized role and
- *      status labels, from the panel's own resources.
+ * 1. a session that is not ADMIN/SUPER_ADMIN gets the denied state and the
+ * screen issues NO /admin request at all (the guard is synchronous, so the
+ * console never paints for a farmer — the server refuses the data anyway);
+ * 2. an admin sees the metrics and the user directory with localized role and
+ * status labels, from the panel's own resources.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";

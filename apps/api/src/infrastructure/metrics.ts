@@ -40,7 +40,7 @@ export const paymentIntentsTotal = new Counter({
 });
 
 /**
- * Every SMS send attempt, by provider and outcome (WP-04): `delivered`,
+ * Every SMS send attempt, by provider and outcome: `delivered`,
  * `rejected` (final gateway 4xx), `unreachable` (timeout/network after the
  * bounded retry), `dropped` (no provider), `sandbox` (placeholder provider),
  * `unconfigured` (http selected but no URL). The activation runbook's alert
@@ -54,7 +54,7 @@ export const smsSendTotal = new Counter({
 });
 
 /**
- * Rate-limiter store failures (WP-05). The store fails OPEN by decision
+ * Rate-limiter store failures. The store fails OPEN by decision
  * (ADR-0010) — availability beats strict limiting — but a silent fail-open is
  * indistinguishable from a working limiter, so every store error increments
  * this counter (the alert rule in monitoring/alert_rules.yml watches it) and
@@ -89,7 +89,7 @@ export const limiterStoreInfo = new Gauge({
 });
 
 /**
- * Requests refused by the admission guard (middleware/admission.ts). F-71: the
+ * Requests refused by the admission guard (middleware/admission.ts).: the
  * guard shed requests with a log line only, so a device at its concurrency
  * ceiling produced 503s that appeared solely as `route="unmatched"` in the
  * generic counter — nothing to alert on and no way to see that the capacity
@@ -103,7 +103,7 @@ export const requestsShedTotal = new Counter({
 
 /**
  * Provider health, read at scrape time from the registry the AI gateway writes
- * (`providers/health.ts`). F-28: `markDown("ai", …)` recorded provider failure
+ * (`providers/health.ts`).: `markDown("ai", …)` recorded provider failure
  * into a module-level object that no route, metric or log read, so the registry
  * was write-only. The AI/SMS/storage/payment states are readiness facts, and
  * this gauge makes the registry observable without exposing provider
@@ -136,7 +136,7 @@ collectDefaultMetrics({ register: registry, prefix: "agobridge_" });
 
 /**
  * Static mount prefixes of the running app, used to attribute a request whose
- * response was written before any route layer dispatched (F-26).
+ * response was written before any route layer dispatched.
  *
  * Why a table instead of reading `req.baseUrl` at write time: Express restores
  * `req.baseUrl` when a router stack exits, and an auth/permission/limiter
@@ -232,7 +232,6 @@ export function metricsMiddleware(req: Request, res: Response, next: NextFunctio
     // URL: unmatched requests (404s, scanner traffic — they bypass the /api
     // rate limiter) previously minted one label per attacker-chosen path,
     // growing the registry without bound.
-    //
     // `req.route` is set only once a route LAYER dispatches, so a refusal from
     // an earlier middleware — `requireAuth` 401, `requirePermission` 403, the
     // rate limiter's 429, admission control's 503 — has no route pattern. It

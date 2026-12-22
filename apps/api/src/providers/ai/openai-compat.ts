@@ -27,7 +27,7 @@ export type { ChatMessage };
  * `promptVersion` and in gateway log context; the offline engine has no prompt
  * and omits the field (`kb-retrieval-v1` is its template identity).
  *
- * v2 — F-07 restructure: farm context (crop/stage/district/weather) moved from
+ * v2 restructure: farm context (crop/stage/district/weather) moved from
  * the instruction region into the delimited untrusted-reference block, and the
  * language line is now a fixed literal per enum value; v1 interpolated the raw
  * user-supplied crop name above the fence.

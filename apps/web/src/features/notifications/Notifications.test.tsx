@@ -1,5 +1,5 @@
 /**
- * Notifications screen (F-29 — 58 lines, 0% coverage).
+ * Notifications screen (58 lines, 0% coverage).
  *
  * The screen holds two independent resources on purpose (the list and the
  * preferences), and the unread counter has one documented subtlety: only an

@@ -7,7 +7,7 @@ import { maskPhone } from "../../shared/utils/mask.js";
 export type SmsResult = { delivered: boolean; provider: string; error?: string };
 
 // Re-exported: shared/utils/mask.ts is the single masking implementation
-// (SEC-10); the SMS provider's log masking keeps its public shape.
+//; the SMS provider's log masking keeps its public shape.
 export { maskPhone };
 
 /** OTP message text, bilingual — deliverable by any gateway as one ASCII-safe string. */

@@ -1,6 +1,6 @@
 /**
- * Marketplace screen: the catalogue pager and the cart write path (F-29 — this
- * file was at 0% coverage while the screen is 170 lines of real UI — plus F-39,
+ * Marketplace screen: the catalogue pager and the cart write path (this
+ * file was at 0% coverage while the screen is 170 lines of real UI — plus,
  * the truncation defect).
  *
  * The bug under test: `GET /products` has always answered a Paged payload

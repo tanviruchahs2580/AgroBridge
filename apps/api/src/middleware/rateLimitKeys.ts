@@ -6,7 +6,7 @@ import { verifiedAccessSubject } from "./auth.js";
 import { readCookie, REFRESH_COOKIE } from "../lib/sessionCookies.js";
 
 /**
- * Rate-limit key strategies (F-03 / F-04 from the 10k-concurrency audit).
+ * Rate-limit key strategies (from the 10k-concurrency audit).
  *
  * Every limiter used to fall back to express-rate-limit's default key: `req.ip`.
  * In Bangladesh most farmers reach the API through carrier-grade NAT, so one
@@ -17,12 +17,12 @@ import { readCookie, REFRESH_COOKIE } from "../lib/sessionCookies.js";
  * `429`s, because the "30/hour per user" quota was keyed by IP.
  *
  * Keys are chosen per endpoint by what the limit actually protects:
- *  - an already-authenticated request → that principal (`userOrIpKey`);
- *  - a request that names an account (login, refresh) → that account, so one
- *    account's brute-force budget is its own and a NAT neighbour cannot spend it
- *    (`accountOrIpKey`);
- *  - everything else → the account a presented access token was signed for,
- *    else the address (`credentialOrIpKey`).
+ * - an already-authenticated request → that principal (`userOrIpKey`);
+ * - a request that names an account (login, refresh) → that account, so one
+ * account's brute-force budget is its own and a NAT neighbour cannot spend it
+ * (`accountOrIpKey`);
+ * - everything else → the account a presented access token was signed for,
+ * else the address (`credentialOrIpKey`).
  *
  * Keys never hold a raw secret: the limiter store is not a credential store, so
  * a refresh token contributes only a truncated SHA-256.

@@ -18,7 +18,7 @@ import { claimPendingPayment } from "./meta.js";
 import { paymentMetaOf } from "../../lib/pendingIntents.js";
 import { getPaymentProvider } from "../../providers/payment/index.js";
 
-// PAY-03: the webhook is exempt from the global per-address limiter (real IPNs
+// the webhook is exempt from the global per-address limiter (real IPNs
 // arrive from a handful of gateway addresses and must never 429), but it is
 // not unbounded either — this generous per-address flood cap exists so a
 // non-gateway flood cannot spin signature hashing and DB lookups for free.
@@ -35,7 +35,7 @@ const webhookLimiter = rateLimit({
 });
 
 /**
- * Validator-authoritative gate (PAY-01, ADR-0023): null = the gateway's own
+ * Validator-authoritative gate (see ADR-0023): null = the gateway's own
  * Order Validation API agrees, settlement may proceed; otherwise the reason
  * the payment must stay PENDING. Every non-agreeing outcome is retryable on
  * the gateway's side — the webhook answers processed:false over HTTP 200 so
@@ -88,7 +88,7 @@ paymentWebhookRouter.post(
       // Log minimal info; never echo payload internals on failure. Routed through
       // fail() so the callback carries the requestId and AB- reference every
       // other error envelope has — this path is where payment incidents land
-      // (AUD-121).
+      //.
       fail(res, 401, "INVALID_SIGNATURE", "Webhook signature verification failed");
       return;
     }
@@ -158,7 +158,6 @@ paymentWebhookRouter.post(
     // webhook won the race, or the intent was superseded (new intent FAILED
     // this one) despite the gateway collecting money — that case must NOT be
     // answered with processed:true, it is a reconciliation case.
-    //
     // The claim helper (shared with the sandbox confirm and reconciliation
     // paths) composes metaStr from the row's CURRENT value, so the client
     // idempotency key survives settlement. The webhook is the ONLY success path

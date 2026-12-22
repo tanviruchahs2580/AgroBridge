@@ -1,12 +1,12 @@
 /**
- * Feature test for the withdrawal form's validation path (AUD-V3 F1).
+ * Feature test for the withdrawal form's validation path.
  * Mounts the real Wallet screen with canned resources and drives the money
  * guardrails that protect the wallet: the 100-taka minimum, the
  * available-balance ceiling (balance minus PENDING withdrawal holds), the
- * busy-guard that blocks double-submit, and the step-up gate (SEC-04) — the
+ * busy-guard that blocks double-submit, and the step-up gate — the
  * request carries a fresh six-digit `otp` and the submit stays disabled until
  * one is present. No network touched on the rejection paths — the form's own
- * validation returns before api().
+ * validation returns before api.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import React, { act } from "react";

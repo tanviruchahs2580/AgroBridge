@@ -1,4 +1,4 @@
-// E-W3 / A5-01 (AUD-126): the Home weather card must disclose provenance — the
+// E-W3 / A5-01: the Home weather card must disclose provenance — the
 // local time the payload was fetched and the source it came from. The load-
 // bearing case is the cache hit: the line must still show the ORIGINAL fetch
 // time (labelled as a cached copy), never the time the cached payload was served.

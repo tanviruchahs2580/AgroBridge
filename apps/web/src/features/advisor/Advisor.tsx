@@ -98,7 +98,7 @@ export default function Advisor() {
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   /**
-   * AUD-201: the case photo viewer. The bytes only exist behind an
+   * the case photo viewer. The bytes only exist behind an
    * authenticated endpoint, so the modal fetches a Blob and shows it from an
    * object URL; the URL is revoked on close so photos do not accumulate in
    * memory (or linger in the DOM after the session locks).
@@ -194,7 +194,7 @@ export default function Advisor() {
   }
 
   /**
-   * Fetch the stored photo of a case and show it in the modal (AUD-201).
+   * Fetch the stored photo of a case and show it in the modal.
    *
    * The request carries a sequence number: a response that lost the race to a
    * newer click (or to a close) must not overwrite the modal's state, and the

@@ -105,7 +105,7 @@ export class OfflineAgroEngine implements AiProvider {
     // source-reviewed or explicitly flagged unverified. Every built-in entry is
     // currently UNSOURCED, so chemical guidance carries the review-pending note
     // regardless of the (heuristic) confidence band. Shared with the hosted
-    // adapter via `unreviewedTreatmentRequired` (F-44).
+    // adapter via `unreviewedTreatmentRequired`.
     if (unreviewedTreatmentRequired(guidance.withheld ? guidance.text : answer, entries)) {
       text += unreviewedTreatmentNote(ctx.lang);
     }

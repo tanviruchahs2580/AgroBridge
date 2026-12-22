@@ -14,7 +14,7 @@ export const organizationsRouter = Router();
 organizationsRouter.use(requireAuth);
 
 /**
- * Nesting caps for org-list responses (F-06, same discipline as FARM_LIST_CAPS
+ * Nesting caps for org-list responses (see same discipline as FARM_LIST_CAPS
  * in `farms/routes.ts`): they bound ONE response body, never the data — callers
  * get more via pagination/filtering, not an unbounded include. Without them a
  * large organisation (hundreds of members, hundreds of farms) returns an
@@ -30,7 +30,7 @@ export const ORG_LIST_CAPS = { orgsPerList: 100, membersPerOrg: 50, farmsPerOrg:
  * (`ORG_MEMBER_CAPABILITIES`), where it is enforced; this module only manages
  * the rows.
  *
- * Route gates are declared, not inferred (F-08): the audit found 19 inline
+ * Route gates are declared, not inferred: the audit found 19 inline
  * role lists the route-role matrix could not see, so `docs/route-role-matrix.md`
  * rendered every route here as "any authenticated role" while the code refused
  * FARMER outright. Platform-admins only (SUPER_ADMIN/ADMIN) keep the bypass they

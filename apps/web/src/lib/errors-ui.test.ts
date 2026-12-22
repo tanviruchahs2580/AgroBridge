@@ -1,7 +1,7 @@
 /**
  * lib/errors-ui — the one path that renders every unmapped server rejection.
  *
- * F-38: a single-field validation failure used to be prefixed with
+ * a single-field validation failure used to be prefixed with
  * `errFieldRequired` ("এটি পূরণ করুন / This field is required"), so the generic
  * path produced contradictions — a password rejected for its length read as
  * "This field is required: password is too short". The prefix is gone, and the

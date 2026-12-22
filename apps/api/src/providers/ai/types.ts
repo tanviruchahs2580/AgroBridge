@@ -59,7 +59,7 @@ export interface AiAnswer {
   /**
    * Hosted provider only: share of the answer's content tokens that appear in
    * the retrieved reference text (0..1). `undefined` when nothing was
-   * retrieved. F-43: the hosted path used to report a fixed 0.75 whenever any
+   * retrieved.: the hosted path used to report a fixed 0.75 whenever any
    * entry was retrieved; confidence is now derived from retrieval scores plus
    * this support measure, and a low measure downgrades the answer to
    * low-confidence with no citations.
@@ -148,7 +148,7 @@ export function containsAgrochemGuidance(text: string): boolean {
  * nothing was retrieved at all, in which case the text cannot be grounded in
  * any source and the note is the honest floor.
  *
- * F-44: this decision used to be inlined in the offline engine, so the hosted
+ * this decision used to be inlined in the offline engine, so the hosted
  * provider — the one path that can invent a dose from parametric memory —
  * never applied it. Both engines now call this single helper.
  */

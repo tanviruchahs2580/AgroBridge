@@ -184,7 +184,7 @@ describe("lib/session — refresh (session restoration on boot)", () => {
     const { getCtx, unmount } = await renderSession("/");
     expect(mockRefreshAccessToken).toHaveBeenCalledTimes(1);
     expect(mockApi).toHaveBeenCalledWith("GET", "/auth/me");
-    // `dark` left the Session shape (AUD-V3 L-7): theme truth lives in the
+    // `dark` left the Session shape: theme truth lives in the
     // context state, not on the session object — nothing consumed session.dark.
     expect(getCtx().session).toEqual({ userId: "u1", fullName: "Karim", role: "FARMER", lang: "bn", district: null });
     expect(getCtx().loading).toBe(false);

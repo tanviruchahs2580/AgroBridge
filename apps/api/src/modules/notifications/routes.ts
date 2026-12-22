@@ -15,7 +15,7 @@ notificationsRouter.use(requireAuth);
 
 const listQuery = z.object({
   // Case-insensitive on input; unknown categories are rejected (400) instead of
-  // silently returning the unfiltered list (F-04).
+  // silently returning the unfiltered list.
   category: z
     .string()
     .transform((s) => s.toUpperCase())

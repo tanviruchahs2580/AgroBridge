@@ -1,4 +1,4 @@
-// AUD-112: Home's "Today's tasks" must be derived from the user's real crop
+// Home's "Today's tasks" must be derived from the user's real crop
 // cycles — no hard-coded checklist, no fabricated progress. These tests pin
 // that contract on the pure derivation the card renders.
 import { describe, expect, it } from "vitest";

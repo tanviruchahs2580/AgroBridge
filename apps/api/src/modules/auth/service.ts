@@ -12,7 +12,7 @@ import { logger } from "../../lib/logger.js";
  */
 
 export const OTP_TTL_MINUTES = 5;
-// OTP_MAX_ATTEMPTS and the peppered hash live in lib/otp.ts (SEC-03): the
+// OTP_MAX_ATTEMPTS and the peppered hash live in lib/otp.ts: the
 // single implementation shared with the STEP_UP gates in lib/otp's consumers.
 
 /**
@@ -80,7 +80,7 @@ export async function issueOtpChallenge(
   // index OtpChallenge_user_purpose_live_key (one live challenge per user and
   // purpose) means two concurrent requests cannot both leave a live row —
   // the loser's create hits P2002, re-supersedes whatever won, and retries
-  // exactly once (AUD-V3; previously both could go live and verification
+  // exactly once (; previously both could go live and verification
   // picked a row nondeterministically).
   let challenge;
   let code = "";

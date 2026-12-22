@@ -26,8 +26,7 @@ weatherRouter.get(
       // stale "current" weather presented as fresh. Risks
       // are re-derived per request because they depend on the caller's
       // cropStage, which is not part of the cached payload.
-      //
-      // Loading goes through the single-flight helper (F-07): concurrent requests
+      // Loading goes through the single-flight helper: concurrent requests
       // for a location that is not cached yet await one provider fetch instead of
       // each issuing their own. `cached` reports a stored-entry reuse only — a
       // request that shared an in-flight fetch received that same fresh payload,

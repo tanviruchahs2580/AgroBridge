@@ -21,7 +21,7 @@ const eventSchema = z.object({
         sessionId: z.string().max(64).optional(),
         // DOM-6: at most 20 keys of at most 40 characters, so one client
         // cannot write arbitrarily wide rows. zod v4 record needs an explicit
-        // key type (AUD-V3 security upgrade).
+        // key type (security upgrade).
         props: z
           .record(z.string().max(40), z.union([z.string().max(120), z.number(), z.boolean()]))
           .refine((o) => Object.keys(o).length <= 20, { message: "at most 20 props" })
@@ -46,7 +46,7 @@ analyticsRouter.post("/events", requireAuth, validate({ body: eventSchema }), (r
         })),
       })
       .catch(() => undefined);
-    // The standard envelope helper, not a hand-rolled 202 body (F-70): the
+    // The standard envelope helper, not a hand-rolled 202 body: the
     // literal shape happened to match today, but a change to `ok` (a new
     // field, a renamed key) would silently miss this one route.
     ok(res, { accepted: events.length }, 202);

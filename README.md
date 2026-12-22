@@ -127,7 +127,7 @@ See `docs/`: [architecture](docs/architecture.md) · [api](docs/api.md) · [data
 · [runbooks](docs/runbooks/) · [Play release runbook](docs/play/release-runbook.md)
 · [code-quality review 2026-10-17](docs/archive/2026-10-19/CODE_QUALITY_REVIEW_2026-10-17.md)
 · [dependency backlog](docs/DEPENDENCY_BACKLOG.md) · [ADRs](docs/adr/)
-· [code of conduct](docs/CODE_OF_CONDUCT.md)
+· [code of conduct](CODE_OF_CONDUCT.md)
 
 ## License
 

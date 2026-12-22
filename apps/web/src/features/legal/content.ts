@@ -12,7 +12,7 @@
  * the repo root is its markdown mirror and must be reconciled in the same
  * change. The two had drifted apart — the mirror claimed analytics carried "no
  * identifying data", omitted the weather/AI providers, and misstated the
- * hosting region — see docs/audit/2026-11-10-full-qa-audit.md F-10/F-11.
+ * hosting region — see docs/audit/2026-11-10-full-qa-audit.md /.
  *
  * OWNER ACTION before submission: replace every value in LEGAL_ENTITY with the
  * registered business details and a monitored contact address, and set

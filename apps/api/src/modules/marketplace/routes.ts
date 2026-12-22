@@ -27,7 +27,7 @@ export const ordersRouter = Router();
 // Financial hot paths get stricter limits than the global one.
 // Keyed by authenticated user (falls back to IP pre-auth) so one busy user
 // cannot exhaust another's quota behind a shared NAT/127.0.0.1. Shared helper
-// since F-04 collapsed four copies of this rule into rateLimitKeys.ts.
+// since collapsed four copies of this rule into rateLimitKeys.ts.
 const checkoutStore = env.REDIS_URL ? createRedisStore(env.REDIS_URL, 15 * 60 * 1000, "orders-checkout") : undefined;
 const checkoutLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -255,7 +255,7 @@ ordersRouter.use(requireAuth);
  * (ADMIN/SUPER_ADMIN/REGIONAL_MANAGER), and the permission table is the
  * authority — an inline `["ADMIN","SUPER_ADMIN"]` list here made
  * `REGIONAL_MANAGER`'s declared `orders:read:any` unreachable and invisible to
- * the route-role matrix (F-08, F-63).
+ * the route-role matrix (see ).
  *
  * The region predicate is what keeps that from being a widening: a
  * territory-scoped role sees only rows whose owner is in its own region, an
@@ -311,7 +311,7 @@ ordersRouter.get("/:id", async (req, res, next) => {
 
 /**
  * Delete one of my own orders — only terminal orders without open money
- * (CANCELLED, REFUNDED). PAY-06: the guard used to block only
+ * (CANCELLED, REFUNDED).: the guard used to block only
  * PENDING/CONFIRMED/SHIPPED, so a settled PAID order could be hard-deleted by
  * its owner even though the money had been captured. In-progress orders
  * (PENDING/CONFIRMED/SHIPPED) must be cancelled first; settled orders

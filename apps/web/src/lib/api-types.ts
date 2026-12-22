@@ -34,11 +34,11 @@ export interface ApiEnvelope<T> {
 /**
  * `fail` envelope from apps/api/src/middleware/context.ts.
  *
- * `requestId` is set by `fail()` on every handler refusal — including rate-limiter
- * rejections: middleware/rateLimitResponse.ts calls `fail()`, and
+ * `requestId` is set by `fail` on every handler refusal — including rate-limiter
+ * rejections: middleware/rateLimitResponse.ts calls `fail`, and
  * apps/api/tests/rate-limit-envelope.test.ts:36-38 asserts the 429 body carries a
  * non-empty `requestId` equal to its `x-request-id` header. (An earlier comment
- * here claimed 429s had no requestId and no reference; that was the bug F-02's
+ * here claimed 429s had no requestId and no reference; that was the bug 's
  * sibling fixed, and the API test is the check.)
  *
  * `reference` is present only when the handler supplied one. `requestId` is
@@ -621,7 +621,7 @@ export interface Payment {
   amountPaisa: number;
   method: string;
   providerRef: string | null;
-  /** PENDING | SUCCEEDED | FAILED | REFUNDED | CAPTURED_UNAPPLIED (PAY-12) */
+  /** PENDING | SUCCEEDED | FAILED | REFUNDED | CAPTURED_UNAPPLIED */
   status: string;
   refundedAt: IsoDateTime | null;
   refundRef: string | null;
@@ -649,7 +649,7 @@ export interface MembershipPlan {
 /**
  * POST /payments/intent — `data`. `redirectUrl` appears only with a real
  * gateway session and only while `status` is PENDING (a keyed replay of a
- * voided or settled intent carries its status and no checkout URL, PAY-12).
+ * voided or settled intent carries its status and no checkout URL, ).
  */
 export interface PaymentIntent {
   paymentId: string;

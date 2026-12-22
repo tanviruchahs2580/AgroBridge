@@ -1,21 +1,21 @@
 /**
- * Dependency-free PNG metadata stripping — the counterpart of jpeg.ts (WP-23,
- * SEC-06). The disease-upload route stored PNG bytes verbatim: a PNG carries
+ * Dependency-free PNG metadata stripping — the counterpart of jpeg.ts.
+ * The disease-upload route stored PNG bytes verbatim: a PNG carries
  * the same personal data a JPEG carries in EXIF, in different containers —
  * `eXIf` (the EXIF block itself), `tEXt`/`iTXt`/`zTXt` (arbitrary key/value
  * text: capture tool, GPS tags, user comments), `tIME` (last-modification
  * timestamp).
  *
  * Decisions (mirroring jpeg.ts's):
- *  - the four text containers, `eXIf` and `tIME` are dropped;
- *  - rendering metadata (`iCCP`, `gAMA`, `sRGB`, `pHYs`, `cHRM`) is KEPT:
- *    removing it can visibly shift colours or scale, and it carries no
- *    personal data;
- *  - `IHDR`, `PLTE`, `IDAT`, `IEND` and any ancillary chunk not in the drop
- *    list pass byte-for-byte (CRC included);
- *  - anything that does not parse as a well-formed chunk stream (bad magic,
- *    length past the buffer, non-letter chunk type, missing IEND) throws,
- *    and the caller answers 400 rather than storing bytes it could not clean.
+ * - the four text containers, `eXIf` and `tIME` are dropped;
+ * - rendering metadata (`iCCP`, `gAMA`, `sRGB`, `pHYs`, `cHRM`) is KEPT:
+ * removing it can visibly shift colours or scale, and it carries no
+ * personal data;
+ * - `IHDR`, `PLTE`, `IDAT`, `IEND` and any ancillary chunk not in the drop
+ * list pass byte-for-byte (CRC included);
+ * - anything that does not parse as a well-formed chunk stream (bad magic,
+ * length past the buffer, non-letter chunk type, missing IEND) throws,
+ * and the caller answers 400 rather than storing bytes it could not clean.
  */
 
 /** Raised when the buffer is not a parseable PNG (caller maps to HTTP 400). */

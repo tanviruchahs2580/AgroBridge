@@ -1,5 +1,5 @@
 /**
- * Queueability rules, extracted from offlineQueue (AUD-V3): the API client's
+ * Queueability rules, extracted from offlineQueue: the API client's
  * failure path consults these from inside its own module evaluation, and the
  * queue itself is a dependency-heavy module (api ↔ sessionManager ↔ i18n).
  * A rules module with NO imports cannot sit in anyone's TDZ, whatever

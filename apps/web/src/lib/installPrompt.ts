@@ -64,7 +64,7 @@ function isStandalone(): boolean {
 
 /**
  * The hook's return shape. Deliberately NOT exported: nothing outside this
- * module imports the interface, and the strengthened knip gate (F-67) flags an
+ * module imports the interface, and the strengthened knip gate flags an
  * export with no importer — the same class of finding it raised for the Quick
  * Services default export. Callers that want the type use
  * `ReturnType<typeof useInstallPrompt>`.

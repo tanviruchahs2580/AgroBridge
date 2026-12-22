@@ -6,7 +6,7 @@
  * every `requirePermission` route on the admin tier resolves to. The check
  * existed as an inline role-list `includes(role)` comparison in several
  * modules, which the route-role matrix cannot see and which could drift from
- * the permission table (F-08). Kept HERE, one line, because the two roles are a
+ * the permission table. Kept HERE, one line, because the two roles are a
  * policy statement rather than a route gate: routes gate through
  * `requirePermission`, and this helper answers only "is this caller the
  * platform tier" for handler-level decisions.

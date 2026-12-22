@@ -1,7 +1,6 @@
 // API client: token storage, single-flight refresh, timeout + retry resilience.
 // Base URL is build-time configurable so the same bundle works behind nginx
 // proxy ("/api/v1") or as a Capacitor APK / cross-origin PWA ("https://api…").
-//
 // Token truth: all read/write goes through sessionManager (not localStorage).
 // This eliminates the dual-truth bug where api.ts held stale module vars while
 // session.tsx read storage directly.
@@ -21,7 +20,7 @@ let _offlineQueue: { enqueue: (m: { url: string; method: string; body?: unknown 
  * api ↔ queue cycle). The queue is an optimization on the failure path: a
  * lookup that misbehaves must degrade to "no queue", NEVER replace the
  * user's network error with an internal one (found by vitest 4's module
- * runner, AUD-V3 — the old code let a TypeError from this lookup become the
+ * runner, — the old code let a TypeError from this lookup become the
  * error the UI displayed).
  */
 async function getOfflineQueue() {

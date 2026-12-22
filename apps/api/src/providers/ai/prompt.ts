@@ -5,7 +5,7 @@ import { redactOutboundPii } from "./pii.js";
 /**
  * Prompt assembly for the hosted adapter.
  *
- * F-07: `cropName` is user-supplied (`POST /ai/advisory`) and was interpolated
+ * `cropName` is user-supplied (`POST /ai/advisory`) and was interpolated
  * RAW into the system message ABOVE the reference-data fence — i.e. into the
  * instruction region, while only the user turn was sanitised. Everything the
  * request can influence now travels inside the delimited untrusted-reference
@@ -45,7 +45,7 @@ export function escapeFenceTokens(text: string): string {
 export function sanitizeContextField(raw: string | undefined, maxLength: number): string | undefined {
   if (!raw) return undefined;
   const single = raw
-    // eslint-disable-next-line no-control-regex -- stripping C0/C1 controls is the point (F-07)
+    // eslint-disable-next-line no-control-regex -- stripping C0/C1 controls is the point
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
     .replace(/[<>]/g, "")
     .replace(/\s+/g, " ")

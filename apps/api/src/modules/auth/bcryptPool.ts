@@ -6,7 +6,7 @@ import { env, isTest } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 
 /**
- * Password hashing off the event loop (F-02 / F-11 from the 10k-concurrency audit).
+ * Password hashing off the event loop (from the 10k-concurrency audit).
  *
  * Measured before this existed: 100 simultaneous logins pinned exactly one core
  * at cost 12 for 77 seconds (p50 46 s), and during that window an unrelated
@@ -18,11 +18,11 @@ import { logger } from "../../lib/logger.js";
  * hash compatibility is a data-format contract, not an implementation detail) in
  * a small set of worker threads:
  *
- *  - the main thread only marshals strings, so a login burst can no longer stall
- *    unrelated requests;
- *  - the work spreads across cores, which a single-threaded event loop cannot do;
- *  - the module-load `bcrypt.hashSync(..., 12)` that used to block process
- *    startup now happens inside a worker, off the startup path (F-11).
+ * - the main thread only marshals strings, so a login burst can no longer stall
+ * unrelated requests;
+ * - the work spreads across cores, which a single-threaded event loop cannot do;
+ * - the module-load `bcrypt.hashSync(..., 12)` that used to block process
+ * startup now happens inside a worker, off the startup path.
  *
  * Failure policy: if a worker cannot start, exits, or errors mid-request, the
  * affected calls are re-run **in-thread with the identical bcryptjs code** and
@@ -85,7 +85,7 @@ const COST = isTest ? 4 : 12;
 /**
  * The factor every hash this process writes is and was produced at — the single
  * place that knows it. Login compares a stored hash's own embedded cost against
- * this value to decide whether to upgrade it transparently (F-02 option c): if an
+ * this value to decide whether to upgrade it transparently (option c): if an
  * operator ever lowers the factor under load, accounts heal back to the higher
  * cost as their owners return, instead of the weakening becoming permanent.
  */
