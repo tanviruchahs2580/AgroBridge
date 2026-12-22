@@ -435,7 +435,8 @@ erDiagram
   LoginAttempt {
     string phoneKey PK "salted sha256 of the normalized phone — no PII at rest"
     int count
-    datetime lockedUntil
+    datetime lockedUntil "legacy hard-lock window (pre-back-off rows); honoured until it lapses"
+    datetime lastFailureAt "most recent failed login; the progressive back-off is measured from here"
     datetime updatedAt
   }
 ```
@@ -476,4 +477,4 @@ erDiagram
 | `OrganizationMember` | 7 | 2 |
 | `StoredObject` | 6 | 0 |
 | `PendingUploadPurge` | 6 | 0 |
-| `LoginAttempt` | 4 | 0 |
+| `LoginAttempt` | 5 | 0 |

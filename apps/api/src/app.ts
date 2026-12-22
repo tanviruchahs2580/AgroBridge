@@ -144,7 +144,9 @@ export function createApp() {  const app = express();
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: ipKey,
-    store: sharedStore,
+    // Its own store instance: express-rate-limit refuses a store shared by
+    // two limiters (ERR_ERL_STORE_REUSE) once Redis backs them.
+    store: env.REDIS_URL ? createRedisStore(env.REDIS_URL, 60 * 1000, "ready") : undefined,
     message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down." } },
     handler: rateLimitHandler,
   });
