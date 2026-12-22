@@ -35,6 +35,17 @@ updates:
   # with, with no test that can see it. Removing an ignore entry belongs in the
   # PR that performs the migration (new .nvmrc + engines + a CI run on that
   # runtime), never in a dependency bump (F-86).
+  # AndroidX / Android Gradle Plugin pins live in Gradle, which the npm and
+  # docker ecosystems never see — without this they are never proposed.
+  - package-ecosystem: gradle
+    directory: "/apps/web/android"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      gradle-minor-patch:
+        update-types: ["minor", "patch"]
+
   - package-ecosystem: docker
     directory: "/docker"
     schedule:
