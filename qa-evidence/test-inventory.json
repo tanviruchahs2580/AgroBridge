@@ -3,13 +3,13 @@
   "generatedBy": "node scripts/qa/test-inventory.mjs --write",
   "counting": "test(/it( call occurrences per file, including .skip/.only/.each/skipIf variants",
   "totals": {
-    "files": 259,
-    "cases": 1494
+    "files": 270,
+    "cases": 1529
   },
   "suites": {
     "api": {
-      "fileCount": 191,
-      "caseCount": 1002,
+      "fileCount": 199,
+      "caseCount": 1028,
       "files": {
         "apps/api/tests/account-deletion-order-guard.test.ts": 6,
         "apps/api/tests/adapter-failure-injection.test.ts": 4,
@@ -52,6 +52,7 @@
         "apps/api/tests/auth-second-factor-integrity.test.ts": 6,
         "apps/api/tests/auth-session-integrity.test.ts": 8,
         "apps/api/tests/auth-totp-stepup.test.ts": 10,
+        "apps/api/tests/auth-transport-origin.test.ts": 5,
         "apps/api/tests/backup-rehearsal-target.test.ts": 3,
         "apps/api/tests/booking-and-procurement-scope.test.ts": 7,
         "apps/api/tests/booking-paid-cancel-refund.test.ts": 4,
@@ -64,7 +65,7 @@
         "apps/api/tests/checkout-total-cap.test.ts": 1,
         "apps/api/tests/concurrency.test.ts": 3,
         "apps/api/tests/consent-capture.test.ts": 4,
-        "apps/api/tests/cors-origin-policy.test.ts": 3,
+        "apps/api/tests/cors-origin-policy.test.ts": 4,
         "apps/api/tests/crop-lifecycle-guard.test.ts": 2,
         "apps/api/tests/cross-user-negative.test.ts": 4,
         "apps/api/tests/cursor-paging.test.ts": 4,
@@ -102,6 +103,7 @@
         "apps/api/tests/kb-reproducibility.test.ts": 7,
         "apps/api/tests/kb-review-promotion-guard.test.ts": 5,
         "apps/api/tests/log-redaction.test.ts": 1,
+        "apps/api/tests/login-backoff.test.ts": 3,
         "apps/api/tests/login-throttle.test.ts": 4,
         "apps/api/tests/login-timing-equalisation.test.ts": 3,
         "apps/api/tests/metrics-guard-prod.test.ts": 8,
@@ -119,6 +121,8 @@
         "apps/api/tests/org-membership-guards.test.ts": 2,
         "apps/api/tests/org-unlink-and-leave.test.ts": 5,
         "apps/api/tests/otp-attempt-race.test.ts": 6,
+        "apps/api/tests/otp-send-caps.test.ts": 3,
+        "apps/api/tests/password-bytes-bangla.test.ts": 3,
         "apps/api/tests/password-reset.test.ts": 6,
         "apps/api/tests/payment-confirm-webhook-race.test.ts": 1,
         "apps/api/tests/payment-intent-zero-amount.test.ts": 3,
@@ -151,15 +155,18 @@
         "apps/api/tests/query-validation.test.ts": 3,
         "apps/api/tests/rate-limit-envelope.test.ts": 1,
         "apps/api/tests/rate-limit-forged-credential.test.ts": 8,
+        "apps/api/tests/rate-limit-ipv6.test.ts": 3,
         "apps/api/tests/rate-limit-keys.test.ts": 5,
         "apps/api/tests/rate-limit-redis.test.ts": 11,
         "apps/api/tests/rate-limit-store-wiring.test.ts": 5,
         "apps/api/tests/ready-introspection-gate.test.ts": 6,
+        "apps/api/tests/ready-rate-limit.test.ts": 1,
         "apps/api/tests/reconciliation.test.ts": 2,
         "apps/api/tests/redis-limiter.test.ts": 6,
         "apps/api/tests/redos-prototype.test.ts": 5,
         "apps/api/tests/ref-no-and-shim-headers.test.ts": 4,
         "apps/api/tests/register-enumeration.test.ts": 2,
+        "apps/api/tests/registration-mode.test.ts": 4,
         "apps/api/tests/resilience.test.ts": 7,
         "apps/api/tests/response-contract.test.ts": 4,
         "apps/api/tests/retention-batching.test.ts": 3,
@@ -173,6 +180,7 @@
         "apps/api/tests/security-matrix.test.ts": 6,
         "apps/api/tests/security-observability.test.ts": 11,
         "apps/api/tests/seed-separation.test.ts": 4,
+        "apps/api/tests/sentry-before-send.test.ts": 2,
         "apps/api/tests/services-pricing-rating.test.ts": 4,
         "apps/api/tests/sms-provider.test.ts": 8,
         "apps/api/tests/state-machine-races.test.ts": 3,
@@ -189,7 +197,7 @@
         "apps/api/tests/trace-context.test.ts": 7,
         "apps/api/tests/unbounded-reads.test.ts": 5,
         "apps/api/tests/unit-core.test.ts": 15,
-        "apps/api/tests/upload-route-limits.test.ts": 1,
+        "apps/api/tests/upload-route-limits.test.ts": 2,
         "apps/api/tests/wallet-reconciliation.test.ts": 3,
         "apps/api/tests/wallet-withdrawals.test.ts": 7,
         "apps/api/tests/weather-adapter-fixtures.test.ts": 5,
@@ -205,8 +213,8 @@
       }
     },
     "web-unit": {
-      "fileCount": 44,
-      "caseCount": 343,
+      "fileCount": 46,
+      "caseCount": 351,
       "files": {
         "apps/web/src/App.test.tsx": 11,
         "apps/web/src/components/ErrorBoundary.test.tsx": 3,
@@ -250,8 +258,10 @@
         "apps/web/src/lib/publicLanguage.test.tsx": 4,
         "apps/web/src/lib/resourceKeys.test.ts": 2,
         "apps/web/src/lib/session.test.tsx": 21,
+        "apps/web/src/lib/sessionManager.test.ts": 7,
         "apps/web/src/lib/useResource.test.tsx": 12,
-        "apps/web/src/pwa-assets.test.ts": 2
+        "apps/web/src/pwa-assets.test.ts": 2,
+        "apps/web/src/sw-killswitch.test.ts": 1
       }
     },
     "web-e2e": {
@@ -283,9 +293,10 @@
       }
     },
     "scripts": {
-      "fileCount": 2,
-      "caseCount": 15,
+      "fileCount": 3,
+      "caseCount": 16,
       "files": {
+        "scripts/qa/env-inventory.test.mjs": 1,
         "scripts/qa/product-claims.test.mjs": 4,
         "scripts/qa/test-inventory.test.mjs": 11
       }

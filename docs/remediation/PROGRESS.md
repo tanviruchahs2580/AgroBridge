@@ -63,3 +63,36 @@ Owner decisions waiting: PAY-10, PLT-1, DOM-1 (then DOM-2), DOM-11, AUTH-7, PAY-
 Merging policy: every PR treats **every** CI job as required (§5 of the master prompt), including the
 non-required-status-check jobs. PRs are squash-merged per repo convention once the full matrix is
 green, following the owner-delegated pattern recorded for the 2026-11-22 session.
+
+## 2026-12-17 master plan execution (2026-12-21/22, branch `wp/master-plan-execution-2026-12-21`)
+
+Programme: `docs/plans/master-execution-2026-12-21.md`; plan + MP register rows committed by WP-0.5.
+Status vocabulary: `VERIFIED` · `PARTIALLY VERIFIED` · `BLOCKED BY ENVIRONMENT` · `BLOCKED BY OWNER`.
+
+| WP | Status | Evidence / notes |
+|---|---|---|
+| WP-0.5 | **VERIFIED** | AGENTS.md self-contained (grep `~/.zcode` empty, link-check pass); master plan committed; MP rows in register |
+| WP-0.4 | **VERIFIED** | Web tests type-check (43 pre-existing errors fixed, test-only); inventory ratchet in CI (270 files / 1,528 cases after this execution); focused/disabled-test lint rules proven firing |
+| WP-0.1 | **PARTIALLY VERIFIED** | `scripts/qa/run-gates.mjs` + final receipt `qa-evidence/receipts/2026-12-22-master-execution-final/`; PG/Playwright/visual gates BLOCKED BY ENVIRONMENT (Docker unavailable on this machine) |
+| WP-0.2 | **BLOCKED BY OWNER** | Probe handover committed at `qa-evidence/receipts/2026-12-22-prod-probes/README.md` (demo-account query, posture curl, env names, build-log Node version, plan tiers) |
+| WP-0.3 | **BLOCKED BY ENVIRONMENT** | Visual-freeze baselines require the Playwright Docker image; Docker hangs on this machine. No blind baselines shipped |
+| WP-0.6 | **PARTIALLY VERIFIED** | Comment-slop gate in CI; 203 tokens swept across 88 files with byte-identical API emit (108 files) and web bundle hashes (31 assets); duplicates merged; CHANGELOG reordered. Archive deletion BLOCKED-OWNER (tag D-22) |
+| WP-1.1 | **VERIFIED** (local) | Vite 6.4.6 exact, Capacitor 8.7.1, helmet 8.3.1, `vite-plugin-pwa` removed, loopback dev servers, sw.js fix + test; prod audit 0, full-tree critical/high 0 (16 dev-only moderates waived to 2027-02-19) |
+| WP-1.2 | **VERIFIED** (local, on parent branch) | Inherited implementation re-run green on this branch (API 50 + web 18 tests) |
+| WP-1.3 | **PARTIALLY VERIFIED** | Origin-policy transport + memory-only client + Android hostname/build mode, tested (auth-transport-origin, sessionManager, api, session suites). Production-topology verification BLOCKED-OWNER (WP-1.4 Vercel rewrite + Neon previews); Keystore plugin BLOCKED-OWNER |
+| WP-1.4 | **BLOCKED BY OWNER** | Neon–Vercel integration, env-specific rewrite, staging environment |
+| WP-1.5 | **VERIFIED** (local) | Much already present (sealed TOTP, replay claim — re-verified); added: constant-time OTP compare, 72-byte password cap + login max, progressive back-off (schema+migrations both chains), REGISTRATION_MODE (default `open`), seal script |
+| WP-1.6 | **PARTIALLY VERIFIED** | express-rate-limit 8.7.6, IPv6 /56 masking, DB-backed OTP caps (3/h, 10/d, 300/h global), `/ready` cache+limiter, CI Redis service. Redis provisioning BLOCKED-OWNER (D-24) |
+| WP-1.7 | **VERIFIED** (local) | 4 MB ceiling API+web, 413 envelope, D-23-listed i18n copy update |
+| WP-1.8 | **PARTIALLY VERIFIED** | Redaction helper + test committed; Sentry activation BLOCKED-OWNER (D-21) |
+| WP-2.x | **BLOCKED BY ENVIRONMENT** | Node 26 binary, Docker/PostgreSQL and the WP-0.3 pixel gate are prerequisites; upgrading majors blind would violate the evidence rules. Recorded per-package in the final report |
+| WP-3.1 | **NOT DONE this execution** | Service-extraction order (payments first) remains; contract-no-diff extractions are the next increment |
+| WP-3.2 | **VERIFIED** (local) | lib shims deleted (168 imports codemodded), aiagent service extraction, membership/aiagent index entries, dependency-cruiser gate green (0 violations, 129 modules) |
+| WP-3.3–3.7 | **BLOCKED BY OWNER** | D-30 ledger sign-off, D-03 outbox store, D-04 object storage, D-01/D-17 decisions |
+| WP-4.x | **BLOCKED BY OWNER** | Weather key (D-13), SMS provider (D-14), agronomist reviewers (D-12/D-27), live-payments gate (D-07) |
+| WP-5.2 | **PARTIALLY VERIFIED** | Rollback runbook written; rehearsal BLOCKED-ENVIRONMENT (no staging) |
+| WP-5.3 | **PARTIALLY VERIFIED** | PDPO data map written (`docs/compliance/pdpo-2025-data-map.md`); counsel mapping BLOCKED-OWNER |
+| WP-5.5 | **PARTIALLY VERIFIED** | Gradle Dependabot added; composite action + licence unification not done this execution; ruleset changes BLOCKED-OWNER |
+| WP-5.6 | **PARTIALLY VERIFIED** | `scripts/qa/env-inventory.mjs` + test; deletions gated on D-26 confirmation |
+| WP-6.1 | **PARTIALLY VERIFIED** | offlineQueue truly lazy (entry 417.12→411.95 kB raw, 133.11→131.25 gzip; preflight green); broader perf re-measure waits on Phase 2 |
+| WP-7.1 | **PARTIALLY VERIFIED** | Final gate receipt + this ledger; §11 verdict is NOT PRODUCTION READY (P1 remainders are owner/environment-blocked, listed in the execution report) |

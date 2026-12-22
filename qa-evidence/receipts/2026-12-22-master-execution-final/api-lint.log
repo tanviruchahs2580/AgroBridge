@@ -1,0 +1,263 @@
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\app.ts
+  74:8  warning  Function 'createApp' has too many lines (122). Maximum allowed is 60  max-lines-per-function
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\infrastructure\rateLimitRedis.ts
+  84:8  warning  Function 'createRedisStore' has too many lines (63). Maximum allowed is 60  max-lines-per-function
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\middleware\errorHandler.ts
+  33:8  warning  Function 'errorHandler' has a complexity of 18. Maximum allowed is 15  complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\admin\routes.ts
+  300:3  warning  Async arrow function has too many lines (79). Maximum allowed is 60  max-lines-per-function
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\aiagent\routes.ts
+  71:1  warning  Async function 'advisoryContextOf' has a complexity of 18. Maximum allowed is 15  complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\auth\dataExport.ts
+  18:8  warning  Async function 'collectUserData' has too many lines (110). Maximum allowed is 60  max-lines-per-function
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\auth\routes.ts
+  372:120  warning  Async arrow function has a complexity of 24. Maximum allowed is 15   complexity
+  477:157  warning  Async arrow function has a complexity of 18. Maximum allowed is 15   complexity
+  621:1    warning  File has too many lines (664). Maximum allowed is 400                max-lines
+  914:3    warning  Async arrow function has too many lines (78). Maximum allowed is 60  max-lines-per-function
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\farms\routes.ts
+  345:8  warning  Function 'cropsRouter' has too many lines (96). Maximum allowed is 60   max-lines-per-function
+  477:8  warning  Function 'eventsRouter' has too many lines (67). Maximum allowed is 60  max-lines-per-function
+  535:1  warning  File has too many lines (433). Maximum allowed is 400                   max-lines
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\marketplace\routes.ts
+  475:3  warning  Async arrow function has too many lines (103). Maximum allowed is 60  max-lines-per-function
+  564:1  warning  File has too many lines (443). Maximum allowed is 400                 max-lines
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\payments\routes.ts
+  202:3   warning  Async arrow function has too many lines (117). Maximum allowed is 60  max-lines-per-function
+  202:26  warning  Async arrow function has a complexity of 30. Maximum allowed is 15    complexity
+  517:3   warning  Async arrow function has too many lines (96). Maximum allowed is 60   max-lines-per-function
+  639:1   warning  File has too many lines (635). Maximum allowed is 400                 max-lines
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\payments\settlement.ts
+  38:8  warning  Async function 'applyPaymentSideEffects' has too many lines (64). Maximum allowed is 60  max-lines-per-function
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\payments\webhook.ts
+   73:3    warning  Async arrow function has too many lines (107). Maximum allowed is 60  max-lines-per-function
+   73:113  warning  Async arrow function has a complexity of 27. Maximum allowed is 15    complexity
+  242:77   warning  Async arrow function has a complexity of 16. Maximum allowed is 15    complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\modules\services\routes.ts
+  257:169  warning  Async arrow function has too many lines (72). Maximum allowed is 60  max-lines-per-function
+  257:279  warning  Async arrow function has a complexity of 23. Maximum allowed is 15   complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\providers\ai\openai-compat.ts
+  134:3  warning  Async method 'ask' has too many lines (69). Maximum allowed is 60  max-lines-per-function
+  134:3  warning  Async method 'ask' has a complexity of 20. Maximum allowed is 15   complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\providers\health.ts
+  24:8  warning  Function 'initHealthRegistry' has a complexity of 19. Maximum allowed is 15  complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\providers\payment\sslcommerz.ts
+  252:3  warning  Async method 'verifyPayment' has a complexity of 24. Maximum allowed is 15  complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\shared\retention.ts
+  95:8  warning  Async function 'runRetention' has too many lines (83). Maximum allowed is 60  max-lines-per-function
+
+C:\Users\DST\projects\Agro bridge app\apps\api\src\shared\utils\png.ts
+  45:8  warning  Function 'stripPngMetadata' has a complexity of 22. Maximum allowed is 15  complexity
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\ai-feedback.test.ts
+  23:10  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  42:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  43:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  47:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  48:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  63:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  64:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\ai-history-refs.test.ts
+  46:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  52:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\ai-provenance.test.ts
+  38:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  39:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\ai-provider-adapter.test.ts
+  215:10  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\ai-unsourced-treatment-mode.test.ts
+  65:27  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  66:7   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  71:19  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  81:18  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  88:18  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\auth-cookie-session.test.ts
+   61:28  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+   77:28  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  104:28  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\auth-export.test.ts
+   41:39  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  102:63  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\auth-hot-path.test.ts
+  90:26  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  96:25  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\auth-rate-limit-envelope.test.ts
+  26:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  27:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  29:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  30:19  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  31:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  32:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  32:51  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\checkout-idempotency-key.test.ts
+  156:37  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\concurrency.test.ts
+  50:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\disease-upload-integrity.test.ts
+  94:26  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\disease-upload-rate-limit.test.ts
+  27:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  28:19  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\docs-route-parity.test.ts
+  39:102  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  47:72   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  51:69   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\env-parity.test.ts
+   98:21  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+   98:43  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  115:71  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  121:69  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  138:53  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\farms-list-caps.test.ts
+  68:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  70:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  72:24  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  76:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  87:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\journey-marketplace.test.ts
+  9:58  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\kb-review-promotion-guard.test.ts
+  37:38  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\observability-fixes.test.ts
+  91:14  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\org-list-caps.test.ts
+  63:14  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  78:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  79:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  90:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\payment-confirm-webhook-race.test.ts
+  56:54  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\payments-integrity.test.ts
+  31:80  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\payments-reconciliation-amount.test.ts
+   57:16  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+   90:19  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  102:19  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\payments-webhook-amount.test.ts
+  42:80  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\payments-webhook-signature-conformance.test.ts
+   86:76   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  133:76   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  142:76   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  150:76   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  158:108  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  167:76   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  182:49   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  193:76   warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\payments-webhook-validator.test.ts
+   46:66  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  102:47  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  102:47  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\permission-reachability.test.ts
+   58:26  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  103:88  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\phone-normalisation.test.ts
+  52:33  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\rate-limit-envelope.test.ts
+  32:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  33:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  35:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  36:19  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  37:13  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  38:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  38:53  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\rate-limit-redis.test.ts
+  161:20  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  184:11  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  187:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  194:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  204:20  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  235:20  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  286:20  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\response-contract.test.ts
+  271:41  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  272:91  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  296:70  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\security-matrix.test.ts
+  73:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  74:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\sentry-before-send.test.ts
+  34:71  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\sms-provider.test.ts
+  49:23  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  50:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\storage-purge-queue.test.ts
+  22:25  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  31:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  32:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  39:37  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  58:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  59:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\timezone-boundaries.test.ts
+  66:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  67:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\unit-core.test.ts
+   61:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+   75:13  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+   79:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  130:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\wallet-withdrawals.test.ts
+  106:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  107:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+  108:12  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+C:\Users\DST\projects\Agro bridge app\apps\api\tests\weather-single-flight.test.ts
+  97:23  warning  Forbidden non-null assertion  @typescript-eslint/no-non-null-assertion
+
+✖ 145 problems (1 error, 144 warnings)
+
+

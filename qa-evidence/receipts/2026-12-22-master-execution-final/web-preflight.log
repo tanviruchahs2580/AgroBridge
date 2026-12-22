@@ -1,0 +1,19 @@
+
+> @agrobridge/web@1.4.3 preflight
+> node scripts/preflight.mjs
+
+✓ both vercel.json files carry the same header policy
+✓ inline script (445 bytes) is allowlisted: sha256-YUcwMzZ0gx97FWbqxA9+Cavq+c8Ee6RP3CVy8jWZp00=
+✓ connect-src allows the API origin the bundle bakes in (https://agro-bridge-api-vantiq-systems.vercel.app)
+✓ entry bundle (gzip): 127.9 kB (budget 132 kB)
+✓ all JS (gzip): 213.1 kB (budget 225 kB)
+✓ all CSS (gzip): 12.6 kB (budget 15 kB)
+✓ fonts: 337.3 kB (budget 520 kB)
+✓ images: 1861.7 kB (budget 2600 kB)
+✓ no raw hex colors in src/**/*.ts(x) outside the token layer (1 allowlisted)
+  ↳ src/lib/session.tsx:50 if (meta) meta.setAttribute("content", dark ? "#0b2b1a" : "#166534"); — allowed: meta theme-color literal — var() is not resolved for it
+✓ every Tailwind class in src/ resolves in the built CSS (151 checked)
+✓ every Lighthouse numeric budget asserts pessimistically (4 checked)
+
+✓ web preflight passed
+

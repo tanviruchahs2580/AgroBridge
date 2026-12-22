@@ -1,0 +1,48 @@
+{
+  "label": "master-execution-final-rerun",
+  "date": "2026-12-22",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "gates": [
+    {
+      "gate": "typecheck",
+      "command": "npm.cmd run typecheck",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 49578
+    },
+    {
+      "gate": "api-test",
+      "command": "npm.cmd test --workspace apps/api",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 339713
+    },
+    {
+      "gate": "api-lint",
+      "command": "npx.cmd eslint src tests",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 32337
+    },
+    {
+      "gate": "lint-budget",
+      "command": "C:\\Program Files\\nodejs\\node.exe scripts/qa/lint-budget.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 40052
+    },
+    {
+      "gate": "audit-prod",
+      "command": "npm.cmd audit --omit=dev --audit-level=moderate",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1859
+    }
+  ],
+  "totals": {
+    "pass": 5,
+    "fail": 0,
+    "blocked": 0
+  }
+}

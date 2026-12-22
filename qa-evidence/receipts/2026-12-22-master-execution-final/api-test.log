@@ -1,0 +1,541 @@
+
+> @agrobridge/api@1.4.3 test
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/DST/projects/Agro bridge app/apps/api
+
+[global-setup] Prisma client is current for this schema — skipping generate
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": SQLite database "test.db" at "file:./test.db"
+
+SQLite database test.db created at file:./test.db
+
+23 migrations found in prisma/migrations
+
+Applying migration `20260824182238_init`
+Applying migration `20260825170000_add_organization`
+Applying migration `20260826092539_hardening_features`
+Applying migration `20260826120628_order_shipping_fields`
+Applying migration `20260826140000_partial_payment_pending`
+Applying migration `20260915000000_wallet_held_paisa`
+Applying migration `20261016000000_payment_pending_per_user`
+Applying migration `20261016010000_status_created_at_idx`
+Applying migration `20261018000000_hot_query_indexes`
+Applying migration `20261018120000_order_idempotency_feedback_indexes`
+Applying migration `20261019120000_durable_storage_ai_provenance_purge_queue`
+Applying migration `20261019140000_login_attempt_throttle`
+Applying migration `20261024000000_crop_cycle_active_unique`
+Applying migration `20261024010000_wallet_updated_at`
+Applying migration `20261024020000_otp_live_challenge_unique`
+Applying migration `20261110120000_money_idempotency_keys`
+Applying migration `20261110130000_fk_relation_indexes`
+Applying migration `20261122080000_user_totp_step_up`
+Applying migration `20261212090000_user_totp_last_step`
+Applying migration `20261212100000_booking_procurement_idempotency`
+Applying migration `20261212110000_retention_indexes`
+Applying migration `20261212120000_withdrawal_payer`
+Applying migration `20261221090000_login_attempt_last_failure`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20260824182238_init/
+    └─ migration.sql
+  └─ 20260825170000_add_organization/
+    └─ migration.sql
+  └─ 20260826092539_hardening_features/
+    └─ migration.sql
+  └─ 20260826120628_order_shipping_fields/
+    └─ migration.sql
+  └─ 20260826140000_partial_payment_pending/
+    └─ migration.sql
+  └─ 20260915000000_wallet_held_paisa/
+    └─ migration.sql
+  └─ 20261016000000_payment_pending_per_user/
+    └─ migration.sql
+  └─ 20261016010000_status_created_at_idx/
+    └─ migration.sql
+  └─ 20261018000000_hot_query_indexes/
+    └─ migration.sql
+  └─ 20261018120000_order_idempotency_feedback_indexes/
+    └─ migration.sql
+  └─ 20261019120000_durable_storage_ai_provenance_purge_queue/
+    └─ migration.sql
+  └─ 20261019140000_login_attempt_throttle/
+    └─ migration.sql
+  └─ 20261024000000_crop_cycle_active_unique/
+    └─ migration.sql
+  └─ 20261024010000_wallet_updated_at/
+    └─ migration.sql
+  └─ 20261024020000_otp_live_challenge_unique/
+    └─ migration.sql
+  └─ 20261110120000_money_idempotency_keys/
+    └─ migration.sql
+  └─ 20261110130000_fk_relation_indexes/
+    └─ migration.sql
+  └─ 20261122080000_user_totp_step_up/
+    └─ migration.sql
+  └─ 20261212090000_user_totp_last_step/
+    └─ migration.sql
+  └─ 20261212100000_booking_procurement_idempotency/
+    └─ migration.sql
+  └─ 20261212110000_retention_indexes/
+    └─ migration.sql
+  └─ 20261212120000_withdrawal_payer/
+    └─ migration.sql
+  └─ 20261221090000_login_attempt_last_failure/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+Running seed command `tsx prisma/seed.ts` ...
+Seed (reference): 8 products, 8 services, 3 membership plans
+Seed complete:
+  SUPER_ADMIN: 01700000000 / Demo@1234
+  ADMIN:       01700000001 / Demo@1234
+  FARMER:      01700000002 / Demo@1234
+  DEALER:      01700000003 / Demo@1234
+  PROCUREMENT: 01700000004 / Demo@1234
+
+The seed command has been executed.
+ ❯ tests/generated-docs-freshness.test.ts (4 tests | 1 failed) 171ms
+     × docs/env-reference.md matches a fresh render of config/env.ts + .env.example 42ms
+ ❯ tests/ref-no-and-shim-headers.test.ts (3 tests | 1 failed) 13ms
+     × finds the shims 5ms
+ ❯ tests/import-boundaries.test.ts (5 tests | 1 failed) 16ms
+     × modules/<a> only reaches modules/<b> through that module's routes.ts entry 9ms
+
+ Test Files  3 failed | 196 passed (199)
+      Tests  3 failed | 1083 passed | 2 skipped | 1 todo (1089)
+   Start at  11:28:48
+   Duration  352.24s (transform 5.43s, setup 1.27s, import 130.67s, tests 150.48s, environment 32ms)
+
+
+warn The configuration property `package.json#prisma` is deprecated and will be removed in Prisma 7. Please migrate to a Prisma config file (e.g., `prisma.config.ts`).
+For more information, see: https://pris.ly/prisma-config
+
+Environment variables loaded from .env
+warn The configuration property `package.json#prisma` is deprecated and will be removed in Prisma 7. Please migrate to a Prisma config file (e.g., `prisma.config.ts`).
+For more information, see: https://pris.ly/prisma-config
+
+Environment variables loaded from .env
+(node:83624) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88616) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83672) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88416) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83688) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89300) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89656) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:84320) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88560) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89668) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85328) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89312) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:82008) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:82740) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87236) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86140) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86548) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85440) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88808) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88832) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+reconcile-wallet: 1 mismatches [
+  {
+    "userId": "qa_wal_bad_u",
+    "stored": 100,
+    "computed": 0
+  }
+]
+reconcile-wallet: 1 mismatches [
+  {
+    "userId": "qa_wal_bad_u",
+    "stored": 100,
+    "computed": 0
+  }
+]
+reconcile-wallet: 1 mismatches [
+  {
+    "userId": "qa_wal_bad_u",
+    "stored": 100,
+    "computed": 0
+  }
+]
+(node:85324) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89452) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85628) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88768) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:61308) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89852) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85048) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88852) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86196) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87168) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89796) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:21396) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:32852) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89944) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87724) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88272) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85344) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88604) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83056) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85172) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87168) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87192) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88396) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88692) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87424) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89852) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88328) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:46248) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89264) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85588) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86028) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85776) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86492) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88764) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85676) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88140) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:84908) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88336) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86796) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86028) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:84652) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87916) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89044) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:90060) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85316) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86832) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:84376) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89480) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88200) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:84968) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87208) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88948) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89220) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88316) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87272) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85480) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:82772) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87332) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83808) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89428) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89808) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85840) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:61196) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:63152) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85832) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88972) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88164) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:90088) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:69620) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87916) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:43180) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88868) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87804) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:81936) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89212) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:80668) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88176) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87168) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89664) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:12912) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83808) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88932) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88600) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86468) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88964) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86452) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:72012) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:41336) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87304) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:62972) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87916) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88780) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89980) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89832) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86108) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:5808) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88892) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83808) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85008) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89580) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89172) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89344) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:86468) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87060) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:85680) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:73584) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83892) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89632) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:88260) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:87672) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:69164) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:89884) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:82952) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:46248) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:83448) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/generated-docs-freshness.test.ts > generated docs freshness > docs/env-reference.md matches a fresh render of config/env.ts + .env.example
+AssertionError: docs/env-reference.md is stale — regenerate with: node apps/api/scripts/generate-env-reference.mjs: expected '# Environment reference\n\n> Generate…' to be '# Environment reference\n\n> Generate…' // Object.is equality
+
+- Expected
++ Received
+
+@@ -9,28 +9,28 @@
+  | Variable | Type | Default | Required | Purpose | In `.env.example` |
+  |---|---|---|---|---|---|
+  | `NODE_ENV` | enum(development \| test \| production) | `"development"` | no | — | `development` |
+  | `PORT` | number | `4000` | no | — | `4000` |
+  | `WEB_ORIGIN` | string | `"http://localhost:5173"` | no | Comma-separated CORS/redirect allow-list. In production, plain-http localhost entries are DROPPED automatically (a dev origin on a live allow-list lets any locally-served page call the API); "https://localhost" is always kept because it is the Capacitor WebView origin of the Android build. | `http://localhost:5173` |
+- | `DEV_AUTH_SHORTCUTS` | enum(0 \| 1) | — (optional) | no | The dev-only auth shortcuts, as an EXPLICIT switch. Two behaviours hang off "not production" in `modules/auth/routes.ts`: a new registration is created with `phoneVerified: true`, and `/auth/otp/request` + `/auth/password/forgot` echo the OTP code in the response as `devCode`. `NODE_ENV` defaults to `development`, so a deployment that simply forgot to set `NODE_ENV=production` auto-verified every phone and returned every OTP in the API response — an OTP bypass reachable by operator omission. They now require this variable to be `1`, IN ADDITION to being outside production. Setting it is the deliberate act of accepting that phone verification and OTP secrecy are disabled on this instance; CI/tests and the local stack set it, a deployment never does. `docs/env-reference.md` records the rule. | `1` (commented) |
++ | `DEV_AUTH_SHORTCUTS` | enum(0 \| 1) | — (optional) | no | The dev-only auth shortcuts, as an EXPLICIT switch (F-77). Two behaviours hang off "not production" in `modules/auth/routes.ts`: a new registration is created with `phoneVerified: true`, and `/auth/otp/request` + `/auth/password/forgot` echo the OTP code in the response as `devCode`. `NODE_ENV` defaults to `development`, so a deployment that simply forgot to set `NODE_ENV=production` auto-verified every phone and returned every OTP in the API response — an OTP bypass reachable by operator omission. They now require this variable to be `1`, IN ADDITION to being outside production. Setting it is the deliberate act of accepting that phone verification and OTP secrecy are disabled on this instance; CI/tests and the local stack set it, a deployment never does. `docs/env-reference.md` records the rule. | `1` (commented) |
+  | `ALLOW_DEV_ORIGINS` | enum(0 \| 1) | — (optional) | no | Production escape hatch that re-admits http://localhost origins into the CORS allow-list. Only the local docker stack needs it (NODE_ENV=production there, but the web UI is served from http://localhost:8080). Never set it on a real deployment — a live allow-list containing a dev origin lets any locally-served page make cross-origin calls to this API. | `1` (commented) |
+  | `API_PUBLIC_URL` | string (url) | — (optional) | no | Public base URL of THIS API (no trailing /api/v1). Needed so a payment gateway can post the buyer back to us; derived from the request when unset. | repeated: `https://api.example.com` (some commented) |
+  | `DATABASE_URL` | string | — | yes | Development/test uses SQLite (file). Production uses PostgreSQL — but do NOT flip the provider inside apps/api/prisma/schema.prisma: that file is the SQLite variant of the dual-dialect schema (ADR-0004), and Vercel builds from prisma/postgres/schema.prisma via scripts/generate-prisma.mjs (VERCEL env). Point production DATABASE_URL at the PostgreSQL instance instead: | repeated: `"postgresql://user:pass@host:5432/agrobridge?schema=public"`, `"file:./prisma/dev.db"` (some commented) |
+- | `DATABASE_CONNECTION_LIMIT` | number | — (optional) | no | Prisma pool size for this instance. Unset keeps Prisma's default (`cpus 2 + 1`), which was 9 connections on the audited box — the fleet's total must stay inside the database's own `max_connections`, so the right value depends on how many instances run, not on a constant. Applied to PostgreSQL URLs only; the SQLite dev/test profile is untouched. | `20` (commented) |
++ | `DATABASE_CONNECTION_LIMIT` | number | — (optional) | no | Prisma pool size for this instance (F-06). Unset keeps Prisma's default (`cpus 2 + 1`), which was 9 connections on the audited box — the fleet's total must stay inside the database's own `max_connections`, so the right value depends on how many instances run, not on a constant. Applied to PostgreSQL URLs only; the SQLite dev/test profile is untouched. | `20` (commented) |
+  | `DATABASE_POOL_TIMEOUT_SECONDS` | number | — (optional) | no | Seconds a request may wait for a free pool connection before failing (Prisma default: 10). On expiry the API answers 503 + Retry-After rather than a bare 500 (see errorHandler's P2024 mapping). | `10` (commented) |
+  | `JWT_ACCESS_SECRET` | string | — | yes | — | `change-me-to-a-64-char-random-string-in-production` |
+  | `JWT_REFRESH_SECRET` | string | — | yes | Reserved: validated at startup but unused — refresh tokens are opaque random values stored as SHA-256 hashes, not JWTs, so nothing is signed with this. Kept so a future rotation scheme can adopt it without a config change. (This comment is the source of the description rendered into docs/env-reference.md.) | `change-me-to-another-64-char-random-string` |
+  | `ACCESS_TOKEN_TTL` | string | `"15m"` | no | — | `15m` |
+  | `REFRESH_TOKEN_TTL_DAYS` | number | `7` | no | — | `7` |
+  | `RATE_LIMIT_WINDOW_MINUTES` | number | `15` | no | — | `15` |
+  | `RATE_LIMIT_MAX` | number | `300` | no | Global budget per 15-minute window. Keyed per signed-in credential and per address otherwise, so a carrier-NAT address is not one shared quota (F-04). | `300` |
+- | `LOGIN_RATE_LIMIT_MAX` | number | `20` | no | Login attempts per window per ACCOUNT (from the 10k audit). Keyed by the account an attempt names, not by address, so one neighbour behind a carrier NAT cannot spend a user's budget — see middleware/rateLimitKeys.ts. CI's e2e job raises it for its throwaway instance because a browser suite signs in far more often than a person (observed 2026-10-17). | `20` |
++ | `LOGIN_RATE_LIMIT_MAX` | number | `20` | no | Login attempts per window per ACCOUNT (F-04 from the 10k audit). Keyed by the account an attempt names, not by address, so one neighbour behind a carrier NAT cannot spend a user's budget — see middleware/rateLimitKeys.ts. CI's e2e job raises it for its throwaway instance because a browser suite signs in far more often than a person (observed 2026-10-17). | `20` |
+- | `REFRESH_RATE_LIMIT_MAX` | number | `60` | no | Refresh rotations per window per PRESENTED TOKEN. /refresh used to share the login limiter, whose key fell back to the shared address for a body with no phone — a few dozen users behind one carrier-NAT address could log each other out mid-session. Keyed on the token fingerprint now, so the budget belongs to the session rather than the address; address-level flood control remains on the global limiter (see middleware/rateLimitKeys.ts). | `60` |
++ | `REFRESH_RATE_LIMIT_MAX` | number | `60` | no | Refresh rotations per window per PRESENTED TOKEN (SEC-01). /refresh used to share the login limiter, whose key fell back to the shared address for a body with no phone — a few dozen users behind one carrier-NAT address could log each other out mid-session. Keyed on the token fingerprint now, so the budget belongs to the session rather than the address; address-level flood control remains on the global limiter (see middleware/rateLimitKeys.ts). | `60` |
+  | `REGISTER_RATE_LIMIT_MAX` | number | `10` | no | Account creations per window per ADDRESS. Deliberately still address-keyed: this is the mass-registration control and the key would otherwise be attacker-supplied. Raise it on deployments that legitimately serve a large shared address (a village kiosk or a campus NAT). | `10` |
+- | `BCRYPT_POOL_SIZE` | number | — (optional) | no | Worker threads used for bcrypt hashing. Unset selects `min(4, cores - 1)`. `0` disables the pool and hashes on the event loop — the pre-fix behaviour, kept as an operational escape hatch. | `4` (commented) |
++ | `BCRYPT_POOL_SIZE` | number | — (optional) | no | Worker threads used for bcrypt hashing (F-02). Unset selects `min(4, cores - 1)`. `0` disables the pool and hashes on the event loop — the pre-fix behaviour, kept as an operational escape hatch. | `4` (commented) |
+- | `MAX_CONCURRENT_REQUESTS` | number | `128` | no | Largest number of requests this instance will work on at once. Beyond it the API answers 503 + Retry-After instead of queueing without bound. Measured on the audited box (one instance, ~150 req/s sustainable for a mixed authenticated read load), under a deliberately unbounded 1 000-user burst of the same query mix: ceiling 256 → 11 438 req served, 143 req/s, p50 1 142 ms, 14.6 % over 30 s, 0 shed ceiling 24 → 27 267 req handled, 341 req/s, p50 385 ms, 6.1 % over 30 s, 21 807 shed guard off → 12 203 req served, 153 req/s, p50 954 ms, 13.1 % over 30 s Too high a ceiling protects nothing: the excess waits in the socket accept backlog, where no middleware runs, so it is neither admitted nor refused and the caller still waits ~50 s. Sized near what the instance actually sustains, the guard turns that wait into an immediate retryable refusal — three times better p50 and 2.4x fewer timeouts, while serving more requests overall. Tune it to the instance; see docs/operations.md. `0` disables the guard. | `128` |
++ | `MAX_CONCURRENT_REQUESTS` | number | `128` | no | Largest number of requests this instance will work on at once. Beyond it the API answers 503 + Retry-After instead of queueing without bound (F-05). Measured on the audited box (one instance, ~150 req/s sustainable for a mixed authenticated read load), under a deliberately unbounded 1 000-user burst of the same query mix: ceiling 256 → 11 438 req served, 143 req/s, p50 1 142 ms, 14.6 % over 30 s, 0 shed ceiling 24 → 27 267 req handled, 341 req/s, p50 385 ms, 6.1 % over 30 s, 21 807 shed guard off → 12 203 req served, 153 req/s, p50 954 ms, 13.1 % over 30 s Too high a ceiling protects nothing: the excess waits in the socket accept backlog, where no middleware runs, so it is neither admitted nor refused and the caller still waits ~50 s. Sized near what the instance actually sustains, the guard turns that wait into an immediate retryable refusal — three times better p50 and 2.4x fewer timeouts, while serving more requests overall. Tune it to the instance; see docs/operations.md. `0` disables the guard. | `128` |
+- | `REQUEST_TIMEOUT_MS` | number | `30_000` | no | Socket-level timeouts, in milliseconds. Node's defaults are 300 s for a whole request and 60 s for headers, so a stalled or queued request could be held for minutes — longer than any client waits. Both are shortened to fail before the web client's own 45 s timeout expires. | `30000` |
++ | `REQUEST_TIMEOUT_MS` | number | `30_000` | no | Socket-level timeouts, in milliseconds (F-09). Node's defaults are 300 s for a whole request and 60 s for headers, so a stalled or queued request could be held for minutes — longer than any client waits. Both are shortened to fail before the web client's own 45 s timeout expires. | `30000` |
+  | `HEADERS_TIMEOUT_MS` | number | `20_000` | no | — | `20000` |
+  | `KEEPALIVE_TIMEOUT_MS` | number | — (optional) | no | Idle keep-alive socket lifetime. Unset keeps Node's 5 s default, which is the safe ordering in front of a typical 60 s load-balancer idle timeout: the server closes an idle connection before the balancer tries to reuse it. Only set this when the balancer in front closes idle connections first, and then set it above that idle timeout — and raise HEADERS_TIMEOUT_MS above this value too, or a connection can be closed while its next request's headers are still arriving. | `65000` (commented) |
+  | `SERVER_MAX_CONNECTIONS` | number | — (optional) | no | Cap on simultaneous open connections to this instance. Unset keeps Node's no limit. The one measured fact that makes this worth having: at 10 000 concurrent sessions the in-process admission guard capped the requests it *handled* (256) while excess demand piled up in the socket accept backlog invisible to it, so callers still waited ~50 s. Refusing the connection at the edge — a faster failure than any application-level response — is what a proxy or load balancer is there to do, and this is that knob inside the process. Set it well above legitimate concurrency, next to whatever sits in front. | `5000` (commented) |
+  | `TRUST_PROXY` | number | `1` | no | Number of trusted proxy hops in front of the API (nginx=1; "false" disables). | `1` |
+  | `METRICS_TOKEN` | string | — (optional) | no | Prometheus metrics exposed at /metrics (METRICS_TOKEN is REQUIRED in production — a private address proves nothing behind the platform's load balancer) | `change-me-metrics-token` (commented) |
+@@ -50,21 +50,21 @@
+  | `OPENAI_API_KEY` | string | — (optional) | no | — | `` |
+  | `OPENAI_BASE_URL` | string (url) | `"https://api.openai.com/v1"` | no | — | `https://api.openai.com/v1` |
+  | `OPENAI_MODEL` | string | `"gpt-4o-mini"` | no | — | `gpt-4o-mini` |
+  | `AI_MONTHLY_BUDGET_PAISA` | number | `500_00` | no | Monthly AI spend cap, in integer paisa. 50000 = ৳500, which is also the code default in apps/api/src/config/env.ts — keep the two equal, or a deployment that copies this template silently runs a different cap than an unset one (the pair diverged by 10x until 2026-11-10, audit F-82). Raising this is a spend decision, not a config tidy-up. | `50000` |
+  | `AI_USER_MONTHLY_BUDGET_PAISA` | number | `50_00` | no | One account's monthly share of the hosted AI spend (AI-5). Without it the tenant budget above was a single pool, so one heavy account could exhaust it and lock every other farmer out for the month. Default ৳50: a tenth of the default tenant budget. | `5000` |
+- | `AI_HOURLY_LIMIT` | number | `30` | no | Advisory requests per hour PER USER. The quota is now charged to the account rather than to the caller's address, so the fleet-wide ceiling is (active users x this) — the monthly budget breaker above guards spend, and this is the per-user fairness knob. | `30` |
++ | `AI_HOURLY_LIMIT` | number | `30` | no | Advisory requests per hour PER USER (F-03). The quota is now charged to the account rather than to the caller's address, so the fleet-wide ceiling is (active users x this) — the monthly budget breaker above guards spend, and this is the per-user fairness knob. | `30` |
+  | `AI_COST_PER_1K_TOKENS_PAISA` | number | `0` | no | REQUIRED (> 0) when AI_PROVIDER=openai-compatible in production: the monthly spend breaker multiplies usage by this price, so 0 makes the guard inert and production startup refuses to boot (A7-05). Set the provider's real per-1K-token price in paisa. | `0` |
+  | `PAYMENT_PROVIDER` | enum(sandbox \| sslcommerz) | `"sandbox"` | no | sandbox \| sslcommerz | `sandbox` |
+  | `SSLCOMMERZ_STORE_ID` | string | — (optional) | no | — | `` |
+  | `SSLCOMMERZ_STORE_PASSWORD` | string | — (optional) | no | — | `` |
+- | `SSLCOMMERZ_SANDBOX` | literal("true") | — (optional) | no | // Only the literals are accepted: sslcommerzMode treats every value // except the literal "false" as the sandbox host, so "False", "0" or "1" // used to fall through to sandbox silently. Fail fast at parse time instead. | `true` |
++ | `SSLCOMMERZ_SANDBOX` | literal("true") | — (optional) | no | // Only the literals are accepted (PAY-07): sslcommerzMode treats every value // except the literal "false" as the sandbox host, so "False", "0" or "1" // used to fall through to sandbox silently. Fail fast at parse time instead. | `true` |
+  | `ALLOW_SANDBOX_PAYMENTS_IN_PRODUCTION` | enum(0 \| 1) | — (optional) | no | Explicit, auditable opt-in for simulated payments on a production deployment (pilots/demos only). Without it, a production deployment with the sandbox provider refuses to fabricate a successful payment — see modules/payments/routes.ts. | `1` (commented) |
+  | `SMS_PROVIDER` | enum(sandbox \| none \| http) | `"sandbox"` | no | sandbox \| none \| http | `sandbox` |
+- | `STEP_UP_ENFORCEMENT` | enum(0 \| 1) | — (optional) | no | enforces the step-up gates on withdrawals and account deletion. Auto-on when SMS actually delivers (`SMS_PROVIDER=http`); an explicit opt-out (`0`) or opt-in (`1`) overrides that for deployments running the accepted placeholder providers — a gate whose code can never be delivered would strand pilot users on the Play-mandated deletion path. Waived enforcement is listed in the startup placeholder manifest and closes automatically the moment SMS delivers. | `1` (commented) |
++ | `STEP_UP_ENFORCEMENT` | enum(0 \| 1) | — (optional) | no | SEC-04: enforces the step-up gates on withdrawals and account deletion. Auto-on when SMS actually delivers (`SMS_PROVIDER=http`); an explicit opt-out (`0`) or opt-in (`1`) overrides that for deployments running the accepted placeholder providers — a gate whose code can never be delivered would strand pilot users on the Play-mandated deletion path. Waived enforcement is listed in the startup placeholder manifest and closes automatically the moment SMS delivers. | `1` (commented) |
+- | `REQUIRE_REDIS_LIMITER` | enum(0 \| 1) | — (optional) | no | when "1", a production boot without REDIS_URL refuses to start — per-instance in-memory limiters are then a configuration error instead of a quiet fail-open (ADR-0010 stays: the store itself still fails open on Redis errors). Default off; the operator flips it after provisioning Redis (see docs/runbooks/redis-limiter.md). | `1` (commented) |
++ | `REQUIRE_REDIS_LIMITER` | enum(0 \| 1) | — (optional) | no | WP-05: when "1", a production boot without REDIS_URL refuses to start — per-instance in-memory limiters are then a configuration error instead of a quiet fail-open (ADR-0010 stays: the store itself still fails open on Redis errors). Default off; the operator flips it after provisioning Redis (OA-03, docs/runbooks/redis-limiter.md). | `1` (commented) |
+- | `SMS_API_URL` | string (url) | — (optional) | no | Generic HTTP SMS gateway (SMS_PROVIDER=http): a POST endpoint that receives `{ to, text }` with an optional bearer token and sender id. Keeping it provider-agnostic means activating real OTP delivery is an operator env change, not a code change. | `https://sms-gateway.example.com/send` (commented) |
++ | `SMS_API_URL` | string (url) | — (optional) | no | Generic HTTP SMS gateway (SMS_PROVIDER=http): a POST endpoint that receives `{ to, text }` with an optional bearer token and sender id. Keeping it provider-agnostic means activating real OTP delivery is an operator env change, not a code change (OD-15). | `https://sms-gateway.example.com/send` (commented) |
+  | `SMS_API_KEY` | string | — (optional) | no | — | `` (commented) |
+  | `SMS_SENDER_ID` | string | — (optional) | no | — | `AgroBridge` (commented) |
+  | `STORAGE_PROVIDER` | enum(local \| s3 \| db) | `"local"` | no | local \| s3 \| db | `local` |
+  | `UPLOAD_BASE_DIR` | string | — (optional) | no | Base directory for STORAGE_PROVIDER=local uploads; default <api cwd>/uploads. | `` (commented) |
+  | `S3_BUCKET` | string | — (optional) | no | — | `` |
+
+ ❯ tests/generated-docs-freshness.test.ts:49:7
+     47|       committed,
+     48|       "docs/env-reference.md is stale — regenerate with: node apps/api…
+     49|     ).toBe(fresh);
+       |       ^
+     50|   });
+     51|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/import-boundaries.test.ts > import boundaries (apps/api/src) > modules/<a> only reaches modules/<b> through that module's routes.ts entry
+AssertionError: Deep cross-module import(s) found. Import the other module's routes.ts or service.ts,
+or move the shared helper to src/shared/**:
+  - apps/api/src/modules/auth/dataExport.ts → apps/api/src/modules/aiagent/index.ts (imports "../aiagent/index.js")
+  - apps/api/src/modules/marketplace/routes.ts → apps/api/src/modules/membership/index.ts (imports "../membership/index.js")
+  - apps/api/src/modules/payments/routes.ts → apps/api/src/modules/membership/index.ts (imports "../membership/index.js"): expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "apps/api/src/modules/auth/dataExport.ts → apps/api/src/modules/aiagent/index.ts (imports \"../aiagent/index.js\")",
++   "apps/api/src/modules/marketplace/routes.ts → apps/api/src/modules/membership/index.ts (imports \"../membership/index.js\")",
++   "apps/api/src/modules/payments/routes.ts → apps/api/src/modules/membership/index.ts (imports \"../membership/index.js\")",
++ ]
+
+ ❯ tests/import-boundaries.test.ts:131:7
+    129|         "or move the shared helper to src/shared/**:\n" +
+    130|         violations.map((v) => `  - ${v}`).join("\n"),
+    131|     ).toEqual([]);
+       |       ^
+    132|   });
+    133|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/ref-no-and-shim-headers.test.ts > re-export shim headers (PLT-14) > finds the shims
+AssertionError: expected 0 to be greater than 0
+ ❯ tests/ref-no-and-shim-headers.test.ts:32:52
+     30|     .filter(({ src }) => src.startsWith("// Re-export shim"));
+     31|
+     32|   it("finds the shims", () => expect(shims.length).toBeGreaterThan(0));
+       |                                                    ^
+     33|
+     34|   it.each(shims.map((s) => [s.f, s.src]))("%s cites its real target", …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path C:\Users\DST\projects\Agro bridge app\apps\api
+npm error workspace @agrobridge/api@1.4.3
+npm error location C:\Users\DST\projects\Agro bridge app\apps\api
+npm error command failed
+npm error command C:\WINDOWS\system32\cmd.exe /d /s /c vitest run

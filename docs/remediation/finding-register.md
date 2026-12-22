@@ -94,27 +94,27 @@ its fix lands; a finding that does not reproduce is marked `NOT REPRODUCED` with
 |---|---|---|---|---|
 | MP-PRD-01 | P1 | Fixture weather served as live in production; advisories derived from it | WP-1.2 guard, WP-4.1 final | GUARD-DONE on `wp/1.2-product-truth-guards` (re-verification in the 2026-12-21 execution) |
 | MP-PRD-02 | P1 | "AI Agro Agent" over 7 hard-coded, all-unsourced entries incl. urea/pesticide doses | WP-1.2 guard, WP-4.3 final | GUARD-DONE on `wp/1.2-product-truth-guards` (same re-verification) |
-| MP-PRD-03 | P1 | Registration issues tokens with `phoneVerified: false`; anyone can claim any number | WP-1.5 (D-16), WP-4.2 | OPEN |
-| MP-PRD-04 | P2 | Disease intake only; no classifier, no reviewer queue UI | WP-1.2 claims, WP-4.4 | OPEN (claims part in WP-1.2) |
+| MP-PRD-03 | P1 | Registration issues tokens with `phoneVerified: false`; anyone can claim any number | WP-1.5 (D-16), WP-4.2 | GUARD-DONE (REGISTRATION_MODE implemented; default `open` pending D-16) |
+| MP-PRD-04 | P2 | Disease intake only; no classifier, no reviewer queue UI | WP-1.2 claims, WP-4.4 | PARTIALLY VERIFIED (claims done in WP-1.2; reviewer queue WP-4.4 BLOCKED-OWNER) |
 | MP-PRD-05 | P2 | Sandbox payments in production behind one flag | WP-0.2, WP-4.5 | BLOCKED-OWNER (probe) |
 | MP-PRD-06 | P0? | Demo accounts with public password `Demo@1234` may exist in production DB | WP-0.2 | BLOCKED-OWNER (one read-only query) |
 | MP-PRD-07 | P3 | Public claims exceed what ships | WP-0.6, WP-1.2 | IN-PROGRESS |
-| MP-SEC-01 | P2 | Cookie session hardening inert cross-site; refresh token in JS-readable storage | WP-1.3 | OPEN |
-| MP-SEC-02 | P2 | Rate limits per serverless instance; fail open without Redis | WP-1.6 | OPEN |
-| MP-SEC-03 | P2 | TOTP secrets stored in plaintext | WP-1.5 | OPEN |
-| MP-SEC-04 | P3 | TOTP replayable within ±1 step | WP-1.5 | OPEN |
-| MP-SEC-05 | P3 | 72-character cap vs bcrypt 72-byte truncation; login schema uncapped | WP-1.5 interim, WP-2.7 final | OPEN |
-| MP-SEC-06 | P3 | Hard 15-min lock keyed by phone = anyone can lock out any farmer | WP-1.5 | OPEN |
-| MP-SEC-07 | P2 | Vite dev/preview on `0.0.0.0` + `cors: true` with critical advisory | WP-1.1 | OPEN |
-| MP-SEC-08 | P2 | Production `npm audit` gate failing (`semver` via `jsonwebtoken`) | WP-1.1 | OPEN (re-check: #137 bumped `semver` 7.8.6 on main) |
+| MP-SEC-01 | P2 | Cookie session hardening inert cross-site; refresh token in JS-readable storage | WP-1.3 | PARTIALLY VERIFIED (origin-policy transport + memory-only client done and unit/integration-tested 2026-12-22; production-topology verification needs WP-1.4 previews) |
+| MP-SEC-02 | P2 | Rate limits per serverless instance; fail open without Redis | WP-1.6 | PARTIALLY VERIFIED (Redis wiring verified in WP-05; OTP DB caps added 2026-12-22; Redis provisioning BLOCKED-OWNER D-24) |
+| MP-SEC-03 | P2 | TOTP secrets stored in plaintext | WP-1.5 | DONE (sealed at rest when TOTP_ENCRYPTION_KEY set; seal script added 2026-12-22; setting the key in production is the remaining owner action) |
+| MP-SEC-04 | P3 | TOTP replayable within ±1 step | WP-1.5 | DONE (verified already present in code 2026-12-22: totpLastStep atomic claim + tests) |
+| MP-SEC-05 | P3 | 72-character cap vs bcrypt 72-byte truncation; login schema uncapped | WP-1.5 interim, WP-2.7 final | GUARD-DONE (72-byte cap + login max 2026-12-22; Argon2id final in WP-2.7) |
+| MP-SEC-06 | P3 | Hard 15-min lock keyed by phone = anyone can lock out any farmer | WP-1.5 | DONE (progressive back-off 2026-12-22) |
+| MP-SEC-07 | P2 | Vite dev/preview on `0.0.0.0` + `cors: true` with critical advisory | WP-1.1 | DONE (loopback default, blanket CORS removed 2026-12-21) |
+| MP-SEC-08 | P2 | Production `npm audit` gate failing (`semver` via `jsonwebtoken`) | WP-1.1 | DONE (production audit 0 findings; critical dev-only cross-spawn forced fixed) |
 | MP-SEC-09 | P3 | One root secret feeds OTP pepper + throttle salt via HKDF | WP-2.7 | OPEN |
 | MP-SEC-10 | P3 | Hand-rolled TOTP/multipart/image strippers parse untrusted bytes | WP-2.7, WP-3.5 | OPEN |
-| MP-SEC-11 | P4 | OTP hash compared with `!==`, not constant-time | WP-1.5 | OPEN |
-| MP-SEC-12 | P4 | `/ready` unauthenticated, unthrottled, DB ping per call | WP-1.6 | OPEN |
-| MP-SEC-13 | P4 | Generic Capacitor `https://localhost` in credentialed CORS list | WP-1.3 | OPEN |
+| MP-SEC-11 | P4 | OTP hash compared with `!==`, not constant-time | WP-1.5 | DONE (timingSafeEqual 2026-12-22) |
+| MP-SEC-12 | P4 | `/ready` unauthenticated, unthrottled, DB ping per call | WP-1.6 | DONE (/ready 5s ping cache + 60/min limiter 2026-12-22) |
+| MP-SEC-13 | P4 | Generic Capacitor `https://localhost` in credentialed CORS list | WP-1.3 | PARTIALLY VERIFIED (NATIVE_APP_ORIGINS replaces the generic origin assumption 2026-12-22; deployed WEB_ORIGIN update is an owner env change) |
 | MP-SEC-14 | P3 | No external penetration test ever run | WP-5.4 | BLOCKED-OWNER |
 | MP-SEC-15 | P4 | CSP `style-src 'unsafe-inline'` possibly unnecessary | WP-5.4 | OPEN |
-| MP-SEC-16 | P3 | Full IPv6 in limiter keys; /64 rotation bypasses per-IP limits | WP-1.6 | OPEN |
+| MP-SEC-16 | P3 | Full IPv6 in limiter keys; /64 rotation bypasses per-IP limits | WP-1.6 | DONE (ipKeyGenerator /56 masking 2026-12-22) |
 | MP-DATA-01 | P2 | Dual-dialect SQLite/PostgreSQL; free-string statuses; DR-01 open | WP-2.2, WP-3.6 | BLOCKED-OWNER (D-01) |
 | MP-DATA-02 | P3 | Third schema copy `schema.postgresql.prisma` | WP-2.2 | OPEN |
 | MP-DATA-03 | P3 | Upload bytes in PostgreSQL (`StoredObject.data`) | WP-3.5 | BLOCKED-OWNER (D-04) |
@@ -128,7 +128,7 @@ its fix lands; a finding that does not reproduce is marked `NOT REPRODUCED` with
 | MP-AI-02 | P4 | Hosted-model default hard-coded to 2024-era model id | WP-4.3 | OPEN |
 | MP-AI-03 | P3 | No faithfulness evaluation for hosted path; tiny Bangla eval set | WP-4.3 | OPEN |
 | MP-ARCH-01 | P3 | God route modules (auth/payments/marketplace/farms) | WP-3.1 | OPEN (WP-16 seams partially landed) |
-| MP-ARCH-02 | P4 | Six `lib/` re-export shims; boundary laundered via `lib/membership.ts` | WP-3.2 | OPEN (re-check) |
+| MP-ARCH-02 | P4 | Six `lib/` re-export shims; boundary laundered via `lib/membership.ts` | WP-3.2 | PARTIALLY VERIFIED (shims deleted, canonical imports, depcruise gate 2026-12-22; index.ts entries exist where cross-imported) |
 | MP-ARCH-03 | P3 | Instance-local state (limiters, weather cache, bcrypt pool, prom registry) | WP-1.6/2.3/2.7/5.1 | OPEN |
 | MP-ARCH-04 | P3 | Express 4 maintenance; 94 `next(e)` blocks; `req.query` assignment | WP-2.6 | OPEN |
 | MP-ARCH-05 | P4 | No formatter configured | WP-2.5 | OPEN |
@@ -138,21 +138,21 @@ its fix lands; a finding that does not reproduce is marked `NOT REPRODUCED` with
 | MP-WEB-01 | P2 | UI freeze has no pixel gate; screenshot suite silently disabled | WP-0.3 | BLOCKED-ENVIRONMENT (Docker) |
 | MP-WEB-02 | P3 | React 18 / router 7 / Vite 6 / framer-motion 13 behind | WP-2.8 | OPEN |
 | MP-WEB-03 | P2 | No explicit `build.target`/browserslist; upgrades can drop old WebViews | WP-2.8 (D-15) | OPEN |
-| MP-WEB-04 | P3 | Web tests/e2e never type-checked | WP-0.4 | OPEN |
-| MP-WEB-05 | P4 | `vite-plugin-pwa` imported/installed but unused; drags vulnerable subtree | WP-1.1 | OPEN |
-| MP-WEB-06 | P4 | Kill switch calls non-existent `self.registration.getRegistrations()` | WP-1.1 | OPEN |
-| MP-WEB-07 | P3 | API accepts 8 MB uploads; Vercel rejects bodies over 4.5 MB | WP-1.7 | OPEN |
-| MP-WEB-08 | P3 | Entry bundle large; `offlineQueue` dynamic import ineffective | WP-6.1 | OPEN |
-| MP-WEB-09 | P2 | No crash reporting on web/API/Android | WP-1.8 | BLOCKED-OWNER (D-21) |
-| MP-WEB-10 | P4 | Profile object (`ab_session`) in `localStorage` | WP-1.3 | OPEN |
+| MP-WEB-04 | P3 | Web tests/e2e never type-checked | WP-0.4 | DONE (web tests type-checked 2026-12-21) |
+| MP-WEB-05 | P4 | `vite-plugin-pwa` imported/installed but unused; drags vulnerable subtree | WP-1.1 | DONE (vite-plugin-pwa removed 2026-12-21) |
+| MP-WEB-06 | P4 | Kill switch calls non-existent `self.registration.getRegistrations()` | WP-1.1 | DONE (kill-switch fix + test 2026-12-21) |
+| MP-WEB-07 | P3 | API accepts 8 MB uploads; Vercel rejects bodies over 4.5 MB | WP-1.7 | DONE (4MB ceiling both sides + tests 2026-12-21) |
+| MP-WEB-08 | P3 | Entry bundle large; `offlineQueue` dynamic import ineffective | WP-6.1 | PARTIALLY VERIFIED (offlineQueue truly lazy 2026-12-22, entry −5.2kB raw; re-measure after Phase 2) |
+| MP-WEB-09 | P2 | No crash reporting on web/API/Android | WP-1.8 | PARTIALLY VERIFIED (redaction helper + test done 2026-12-22; Sentry activation BLOCKED-OWNER D-21) |
+| MP-WEB-10 | P4 | Profile object (`ab_session`) in `localStorage` | WP-1.3 | DONE (ab_session removed 2026-12-22) |
 | MP-MOB-01 | P3 | Release builds without R8 shrinking/obfuscation | WP-2.9 | BLOCKED-OWNER (device verification) |
-| MP-MOB-02 | P3 | Refresh tokens in WebView JS storage; no Keystore plugin | WP-1.3 | OPEN |
-| MP-MOB-03 | P4 | Dependabot lacks Gradle ecosystem | WP-5.5 | OPEN |
-| MP-MOB-04 | P4 | Capacitor 8.5.2 → 8.7.1 patch step; 9.x gated | WP-1.1, WP-2.9 | OPEN |
-| MP-TEST-01 | P3 | No test-inventory ratchet; a suite vanished silently once | WP-0.4 | OPEN |
+| MP-MOB-02 | P3 | Refresh tokens in WebView JS storage; no Keystore plugin | WP-1.3 | PARTIALLY VERIFIED (memory-only tokens; Keystore plugin BLOCKED-OWNER) |
+| MP-MOB-03 | P4 | Dependabot lacks Gradle ecosystem | WP-5.5 | DONE (gradle Dependabot 2026-12-22) |
+| MP-MOB-04 | P4 | Capacitor 8.5.2 → 8.7.1 patch step; 9.x gated | WP-1.1, WP-2.9 | PARTIALLY VERIFIED (8.7.1 shipped 2026-12-21; Capacitor 9 in WP-2.9) |
+| MP-TEST-01 | P3 | No test-inventory ratchet; a suite vanished silently once | WP-0.4 | DONE (inventory ratchet live in CI 2026-12-21) |
 | MP-TEST-02 | P3 | Backend tests default to SQLite; production is PostgreSQL | WP-2.2 | OPEN |
 | MP-TEST-03 | P4 | Expected-error tests print full stack traces | WP-0.4 | OPEN |
-| MP-TEST-04 | P3 | No test runs the production topology (same-origin e2e only) | WP-1.3, WP-1.4 | OPEN |
+| MP-TEST-04 | P3 | No test runs the production topology (same-origin e2e only) | WP-1.3, WP-1.4 | PARTIALLY VERIFIED (transport-origin integration tests 2026-12-22; prod-topology Playwright BLOCKED-ENVIRONMENT) |
 | MP-DEP-01 | P2 | EOL toolchain: ESLint 8 (web) / 9 (API); Node 22 EOL 2027-04-30 | WP-2.1, WP-2.5 | OPEN |
 | MP-DEP-02 | P2 | Open `engines.node` range → Vercel may build on untested Node 26 | WP-0.2, WP-2.1 | BLOCKED-OWNER (build-log check) |
 | MP-DEP-03 | P3 | Majors behind across the stack | Phase 2 | OPEN |
@@ -162,7 +162,7 @@ its fix lands; a finding that does not reproduce is marked `NOT REPRODUCED` with
 | MP-DEP-07 | P4 | Root `test` API-only; `dev` orphans processes; API has no `lint` script | WP-2.5 | OPEN |
 | MP-CICD-01 | P2 | Previews not isolated; preview web pins production API | WP-1.4 | BLOCKED-OWNER (Neon–Vercel integration) |
 | MP-CICD-02 | P2 | Staging workflow never ran; no pre-production environment | WP-1.4 | BLOCKED-OWNER |
-| MP-CICD-03 | P2 | No rollback runbook or rehearsal | WP-5.2 | OPEN (runbook), rehearsal BLOCKED-ENVIRONMENT |
+| MP-CICD-03 | P2 | No rollback runbook or rehearsal | WP-5.2 | PARTIALLY VERIFIED (rollback runbook written 2026-12-22; rehearsal BLOCKED-ENVIRONMENT until staging exists) |
 | MP-CICD-04 | P3 | Five CI jobs not required checks; approvals 0 | WP-5.5 | BLOCKED-OWNER (ruleset) |
 | MP-CICD-05 | P4 | `ci.yml` ~1,058 lines repeating setup blocks | WP-5.5 | OPEN |
 | MP-CICD-06 | P4 | Two Vercel configs duplicating headers | WP-1.4 | BLOCKED-OWNER |
@@ -172,13 +172,13 @@ its fix lands; a finding that does not reproduce is marked `NOT REPRODUCED` with
 | MP-OPS-04 | P3 | Two deployment topologies maintained and drifting | WP-5.6 | OPEN |
 | MP-OPS-05 | P4 | `/health` reports neither runtime nor region | WP-2.1 | OPEN |
 | MP-OPS-06 | P2 | Production DB on Neon free tier; Vercel plan unconfirmed | WP-0.2 (D-25) | BLOCKED-OWNER |
-| MP-GOV-01 | P2 | Bangladesh PDPO 2025 unaddressed anywhere | WP-5.3 | OPEN (data map), counsel BLOCKED-OWNER |
+| MP-GOV-01 | P2 | Bangladesh PDPO 2025 unaddressed anywhere | WP-5.3 | PARTIALLY VERIFIED (PDPO data map written 2026-12-22; counsel mapping BLOCKED-OWNER) |
 | MP-GOV-02 | P3 | Solo maintainer, zero required approvals | WP-5.5 | BLOCKED-OWNER (D-11) |
 | MP-GOV-03 | P3 | `AGENTS.md` depended on files outside the repo | WP-0.5 | DONE (2026-12-21: rules inlined) |
 | MP-GOV-04 | P4 | Legal policies without counsel review; no owned domain | D-09 | BLOCKED-OWNER |
-| MP-DOC-01 | P3 | Self-certification scores in archived reports | WP-0.6 | OPEN |
-| MP-DOC-02 | P3 | Documentation sprawl (~152 md files under `docs/`) | WP-0.6 | OPEN |
-| MP-DOC-03 | P3 | Comment slop: 292 audit-ID tokens, duplicated rationale | WP-0.6 | OPEN |
-| MP-DOC-04 | P4 | Stale facts (versions, 8-vs-7 KB, stray STATUS line, CHANGELOG order) | WP-0.5, WP-0.6 | IN-PROGRESS |
-| MP-DOC-05 | P4 | Duplicate documents that disagree (CoC, design tokens) | WP-0.6 | OPEN |
-| MP-DOC-06 | P4 | Comments state false platform behaviour (CHIPS, cross-site cookies) | WP-1.3 | OPEN |
+| MP-DOC-01 | P3 | Self-certification scores in archived reports | WP-0.6 | BLOCKED-OWNER (archive deletion waits on the docs-archive tag, D-22) |
+| MP-DOC-02 | P3 | Documentation sprawl (~152 md files under `docs/`) | WP-0.6 | BLOCKED-OWNER (same tag gate as MP-DOC-01) |
+| MP-DOC-03 | P3 | Comment slop: 292 audit-ID tokens, duplicated rationale | WP-0.6 | DONE (comment-slop gate in CI; 203 tokens swept with byte-identical emit/bundle proof 2026-12-21) |
+| MP-DOC-04 | P4 | Stale facts (versions, 8-vs-7 KB, stray STATUS line, CHANGELOG order) | WP-0.5, WP-0.6 | DONE (AGENTS/STATUS/CHANGELOG/register facts corrected 2026-12-21–22) |
+| MP-DOC-05 | P4 | Duplicate documents that disagree (CoC, design tokens) | WP-0.6 | DONE (CoC and design-tokens merged 2026-12-22) |
+| MP-DOC-06 | P4 | Comments state false platform behaviour (CHIPS, cross-site cookies) | WP-1.3 | DONE (false cookie-platform comments rewritten in WP-1.3, 2026-12-22) |
