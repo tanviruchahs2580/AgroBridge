@@ -7,7 +7,7 @@ import {
   loginPhoneKey,
   recordLoginFailure,
 } from "../src/modules/auth/accountThrottle.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 // Progressive back-off replaces the hard 15-minute lock: after 5 failures
 // each further attempt waits min(2^(n-5), 300)s since the last failure, so

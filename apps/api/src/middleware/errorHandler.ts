@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { randomBytes, randomUUID } from "node:crypto";
 import { AppError } from "../shared/errors/index.js";
-import { logger } from "../lib/logger.js";
+import { logger } from "../shared/logging/logger.js";
 import { exposeInternalErrors } from "../config/env.js";
 import { fail } from "./context.js";
 

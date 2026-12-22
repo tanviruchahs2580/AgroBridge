@@ -1,5 +1,5 @@
-import { logger } from "../../lib/logger.js";
-import { prisma } from "../../lib/prisma.js";
+import { logger } from "../../shared/logging/logger.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { getStorageProvider } from "./index.js";
 
 /**

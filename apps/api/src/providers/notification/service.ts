@@ -1,6 +1,6 @@
 import { env } from "../../config/env.js";
-import { logger } from "../../lib/logger.js";
-import { prisma } from "../../lib/prisma.js";
+import { logger } from "../../shared/logging/logger.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 
 /**
  * DISEASE_REVIEW (AI-10): a disease photo is reviewed by a human agronomist and

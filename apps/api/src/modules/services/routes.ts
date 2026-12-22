@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission, hasPermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
 import { notFound, forbidden, unprocessable, conflict } from "../../shared/errors/index.js";
 import { ok } from "../../middleware/context.js";
 import { audit } from "../../middleware/audit.js";
-import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE, perBighaPricePaisa } from "../../lib/money.js";
+import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE, perBighaPricePaisa } from "../../shared/utils/money.js";
 import { notify } from "../../providers/notification/service.js";
 import { actorRegionLimit, assertSubjectInRegion } from "../../lib/territory.js";
 import { getAuth } from "../../shared/auth-context.js";

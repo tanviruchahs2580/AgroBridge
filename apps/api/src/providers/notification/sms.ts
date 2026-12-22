@@ -1,5 +1,5 @@
 import { env } from "../../config/env.js";
-import { logger } from "../../lib/logger.js";
+import { logger } from "../../shared/logging/logger.js";
 import { smsSendTotal } from "../../infrastructure/metrics.js";
 import { UpstreamHttpError, withResilience } from "../resilience.js";
 import { maskPhone } from "../../shared/utils/mask.js";

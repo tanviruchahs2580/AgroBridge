@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer, createFarmWithCrop, getAdmin } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * AUD-102 (S1): bookings were priced basePricePaisa × areaBigha for EVERY

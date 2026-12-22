@@ -159,6 +159,9 @@ jobs:
         run: node scripts/qa/test-inventory.mjs --check
       - name: comment-slop gate (no audit-ID tokens in source comments)
         run: node scripts/qa/comment-slop-gate.mjs
+      - name: module boundaries (dependency-cruiser)
+        working-directory: apps/api
+        run: npx depcruise src --config .dependency-cruiser.cjs
       # Lint every commit the change introduces, not just the tip: with
       # `--from=HEAD~1` a multi-commit branch carried malformed messages as long
       # as its last commit was well-formed (AUD-110). The base is the PR's base

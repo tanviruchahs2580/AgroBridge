@@ -2,12 +2,12 @@ import { Router } from "express";
 import type { Request } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { env } from "../../config/env.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { ok } from "../../middleware/context.js";
 import { forbidden, serviceUnavailable, walletReconciliationMismatch } from "../../shared/errors/index.js";
 import { runRetention } from "../../shared/retention.js";
 import { audit } from "../../middleware/audit.js";
-import { logger } from "../../lib/logger.js";
+import { logger } from "../../shared/logging/logger.js";
 import { retentionAbandonedPurgesTotal } from "../../infrastructure/metrics.js";
 // @ts-expect-error -- plain-JS production script with no type declarations (the
 // same import tests/reconciliation.test.ts already makes). The specifier

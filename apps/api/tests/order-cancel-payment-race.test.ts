@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app, registerFarmer, getAdmin, createFarmWithCrop, createUserWithRole } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * AUD-101 (S1): a cancelled order could still be paid.

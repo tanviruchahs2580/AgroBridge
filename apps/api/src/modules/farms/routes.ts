@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { notFound, forbidden, badRequest, conflict } from "../../shared/errors/index.js";

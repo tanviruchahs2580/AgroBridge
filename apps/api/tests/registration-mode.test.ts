@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer, uniquePhone } from "./helpers.js";
 import { env } from "../src/config/env.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 // Registration policy while SMS cannot deliver (owner decision pending; the
 // env default stays `open` so pilot behaviour is unchanged until the owner

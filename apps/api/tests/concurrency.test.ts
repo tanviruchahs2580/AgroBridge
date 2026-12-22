@@ -45,7 +45,7 @@ describe("Concurrency — PostgreSQL", () => {
 
     const after = await request(app).get(`/api/v1/products?search=Limited%20Item`).set("Authorization", `Bearer ${f.accessToken}`);
     void after;
-    const { prisma } = await import("../src/lib/prisma.js");
+    const { prisma } = await import("../src/infrastructure/database/prisma.js");
     const p = await prisma.product.findUnique({ where: { id: productId } });
     expect(p!.stockQty).toBe(0);               // invariant: never negative
   });

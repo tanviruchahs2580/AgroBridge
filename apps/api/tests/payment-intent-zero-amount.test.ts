@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 describe("zero-amount payment intents (PAY-21)", () => {
   it("a 0-paisa membership plan cannot be paid for, and no payment row is written", async () => {

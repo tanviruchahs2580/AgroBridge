@@ -1,7 +1,7 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
-import { logger } from "./lib/logger.js";
-import { prisma } from "./lib/prisma.js";
+import { logger } from "./shared/logging/logger.js";
+import { prisma } from "./infrastructure/database/prisma.js";
 
 const app = createApp();
 

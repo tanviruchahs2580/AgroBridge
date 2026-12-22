@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer, requestStepUpCode } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * F-01: `POST /wallet/withdrawals` had no idempotency mechanism of any kind —

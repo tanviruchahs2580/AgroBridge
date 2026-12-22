@@ -11,7 +11,7 @@ import { requirePermission } from "../../middleware/rbac.js";
 import { ok } from "../../middleware/context.js";
 import { getAuth } from "../../shared/auth-context.js";
 import { env } from "../../config/env.js";
-import { createRedisStore } from "../../lib/rateLimitRedis.js";
+import { createRedisStore } from "../../infrastructure/rateLimitRedis.js";
 import { DISEASE_IMAGE_MAX_BYTES, getCase, listOwnCases, readCaseImage, reviewCase, submitDiseaseCase } from "./service.js";
 
 export const diseaseRouter = Router();

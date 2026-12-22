@@ -1,10 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { notify } from "../../providers/notification/service.js";
 import { audit } from "../../middleware/audit.js";
-import { paymentIntentsTotal } from "../../lib/metrics.js";
-import { logger } from "../../lib/logger.js";
+import { paymentIntentsTotal } from "../../infrastructure/metrics.js";
+import { logger } from "../../shared/logging/logger.js";
 import { env } from "../../config/env.js";
 import { claimPendingPayment } from "./meta.js";
 import { mergePaymentMeta } from "../../lib/pendingIntents.js";

@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import type { StorageProvider } from "./types.js";
 
 /** Prefix every provider returns from `save` for disease uploads. */

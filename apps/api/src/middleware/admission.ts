@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env.js";
-import { logger } from "../lib/logger.js";
+import { logger } from "../shared/logging/logger.js";
 import { requestsShedTotal } from "../infrastructure/metrics.js";
 import { fail } from "./context.js";
 

@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "./prisma.js";
+import { prisma } from "../infrastructure/database/prisma.js";
 import { deriveSubkey } from "../shared/utils/kdf.js";
 import { AppError } from "../shared/errors/index.js";
 import { env } from "../config/env.js";

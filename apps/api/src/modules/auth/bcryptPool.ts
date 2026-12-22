@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { cpus } from "node:os";
 import { env, isTest } from "../../config/env.js";
-import { logger } from "../../lib/logger.js";
+import { logger } from "../../shared/logging/logger.js";
 
 /**
  * Password hashing off the event loop (from the 10k-concurrency audit).

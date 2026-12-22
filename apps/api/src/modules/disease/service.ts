@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { hasPermission } from "../../middleware/rbac.js";
 import { audit } from "../../middleware/audit.js";
 import type { UploadedFile } from "../../middleware/multipart.js";

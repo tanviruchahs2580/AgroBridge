@@ -1,5 +1,5 @@
-import { prisma } from "../../lib/prisma.js";
-import { liveGroundedRefs } from "../aiagent/routes.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { liveGroundedRefs } from "../aiagent/index.js";
 
 /**
  * Personal-data exportGDPR-style access request).

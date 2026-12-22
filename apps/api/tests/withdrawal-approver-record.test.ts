@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app, createUserWithRole, registerFarmer, requestStepUpCode } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { runRetention } from "../src/shared/retention.js";
 
 /**

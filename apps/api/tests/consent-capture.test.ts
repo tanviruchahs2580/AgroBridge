@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { readFileSync } from "node:fs";
 import { app, uniquePhone } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { POLICY_VERSION } from "../src/modules/auth/routes.js";
 
 /**

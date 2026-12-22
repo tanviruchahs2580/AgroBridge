@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { badRequest } from "../../shared/errors/index.js";
 import { afterCursor, splitPage } from "../../shared/utils/cursor.js";
 

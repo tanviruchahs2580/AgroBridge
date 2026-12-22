@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { SSLCommerzProvider } from "../src/providers/payment/sslcommerz.js";
 import { paymentMetaOf } from "../src/modules/payments/routes.js";
 

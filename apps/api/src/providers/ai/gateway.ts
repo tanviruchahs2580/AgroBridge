@@ -1,9 +1,9 @@
 import { env, isProd } from "../../config/env.js";
 import { markDown, markRecovered } from "../health.js";
 import { dhakaMonthStart } from "../../shared/utils/dhakaMonth.js";
-import { logger } from "../../lib/logger.js";
-import { prisma } from "../../lib/prisma.js";
-import { aiRequestsTotal } from "../../lib/metrics.js";
+import { logger } from "../../shared/logging/logger.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { aiRequestsTotal } from "../../infrastructure/metrics.js";
 import { OfflineAgroEngine } from "./offline-engine.js";
 import { OpenAiCompatibleProvider, MAX_OUTPUT_TOKENS } from "./openai-compat.js";
 import { AiAnswer, AiContext, AiProvider, AiProviderError } from "./types.js";

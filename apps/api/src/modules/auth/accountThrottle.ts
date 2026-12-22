@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { env } from "../../config/env.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { accountLocked } from "../../shared/errors/index.js";
 import { deriveSubkey } from "../../shared/utils/kdf.js";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { readSchemaState, resetSchemaStateCache } from "../src/infrastructure/schemaState.js";
 
 /**

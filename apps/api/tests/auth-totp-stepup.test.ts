@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { totpAt } from "../src/lib/otp.js";
 import { app, registerFarmer, createUserWithRole, requestStepUpCode } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * SEC-04 (FIX-14): the second-factor and step-up re-auth gates.

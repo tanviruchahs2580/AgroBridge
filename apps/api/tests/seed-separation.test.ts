@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { DEMO_PHONES, runSeed, seedPlan } from "../prisma/seed.js";
 
 /**

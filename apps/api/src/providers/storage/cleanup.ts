@@ -1,4 +1,4 @@
-import { logger } from "../../lib/logger.js";
+import { logger } from "../../shared/logging/logger.js";
 import { getStorageProvider } from "./index.js";
 import { enqueuePendingPurge } from "./purgeQueue.js";
 

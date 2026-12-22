@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env.js";
 import { phoneNotVerified, unauthorized } from "../shared/errors/index.js";
-import { prisma } from "../lib/prisma.js";
+import { prisma } from "../infrastructure/database/prisma.js";
 
 interface AccessPayload {
   sub: string;

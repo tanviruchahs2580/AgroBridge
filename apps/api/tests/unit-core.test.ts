@@ -6,7 +6,7 @@ import { vi, describe, expect, it } from "vitest";
 vi.hoisted(() => {
   process.env.AI_UNSOURCED_TREATMENT_MODE = "warn";
 });
-import { calcProcurement, tierDiscountPct } from "../src/lib/money.js";
+import { calcProcurement, tierDiscountPct } from "../src/shared/utils/money.js";
 import { deriveAgriRisks } from "../src/providers/weather/types.js";
 import { cropStageFor, cropCalendar } from "../src/modules/farms/routes.js";
 import { sanitizeQuestion, retrieve } from "../src/providers/ai/knowledge.js";

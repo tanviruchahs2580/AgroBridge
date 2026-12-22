@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DbStorageProvider } from "../src/providers/storage/db.js";
 import { LocalStorageProvider } from "../src/providers/storage/local.js";
 import { storageReadiness } from "../src/providers/storage/index.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * Durable uploads (AUD-165).

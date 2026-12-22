@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, getAdmin, registerFarmer } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { sslcommerzSignature } from "../src/modules/payments/settlement.js";
 import { env } from "../src/config/env.js";
 

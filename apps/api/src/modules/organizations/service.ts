@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { conflict, notFound } from "../../shared/errors/index.js";
 
 /**

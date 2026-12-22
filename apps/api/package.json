@@ -51,6 +51,7 @@
     "@types/supertest": "^6.0.2",
     "@vitest/coverage-v8": "^4.1.12",
     "autocannon": "^7.15.0",
+    "dependency-cruiser": "^18.9.1",
     "dotenv": "^16.4.7",
     "eslint": "^9.39.5",
     "eslint-plugin-vitest": "^0.5.4",

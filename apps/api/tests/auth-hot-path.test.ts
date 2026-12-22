@@ -5,7 +5,7 @@ import request from "supertest";
 import { app, registerFarmer, getAdmin } from "./helpers.js";
 import { verifyPasswordAgainst, storedHashIsCheaper } from "../src/modules/auth/password.js";
 import { bcryptCost } from "../src/modules/auth/bcryptPool.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { env } from "../src/config/env.js";
 
 /**

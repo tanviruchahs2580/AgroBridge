@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
 import { issueOtpChallenge } from "../src/modules/auth/service.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 // SMS send caps enforced in the service (database-backed, so they hold
 // across serverless instances): 3 per phone per hour, 10 per phone per

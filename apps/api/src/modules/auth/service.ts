@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { matchTotpStep, otpHash } from "../../lib/otp.js";
 import { needsSealing, openSecret, sealSecret } from "../../lib/secretBox.js";
 import { env } from "../../config/env.js";
 import { tooMany } from "../../shared/errors/index.js";
-import { logger } from "../../lib/logger.js";
+import { logger } from "../../shared/logging/logger.js";
 
 /**
  * Auth use cases with no Express types: OTP challenge issuance, the

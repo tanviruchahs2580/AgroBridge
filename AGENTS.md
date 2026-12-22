@@ -100,11 +100,14 @@ Production runs on Vercel (PostgreSQL). Local development and tests use SQLite.
 ## 4. Architecture boundaries — enforced, not advisory
 
 - **API modules are `apps/api/src/modules/<domain>/`, with two public entry points: `routes.ts` (the
-  HTTP adapter) and `service.ts` (use cases, no Express types).** Importing any other file of another
-  module fails `tests/import-boundaries.test.ts`, and so does `lib/`, `shared/`, `infrastructure/` or
-  `config/` importing a module (a re-export there used to launder module internals). New data access
-  goes in the service: `tests/route-data-access-ratchet.test.ts` caps direct `prisma.` calls per
-  `routes.ts` and only lets the cap fall.
+  HTTP adapter) and `service.ts` (use cases, no Express types), plus `index.ts` where another module
+  needs a public surface.** Cross-module imports go through the owning module's `index.ts` only;
+  importing any other file of another module fails `tests/import-boundaries.test.ts` and the
+  dependency-cruiser gate (`apps/api/.dependency-cruiser.cjs`, CI quality-gates), and so does `lib/`,
+  `shared/`, `infrastructure/` or `config/` importing a module. New data access goes in the service:
+  `tests/route-data-access-ratchet.test.ts` caps direct `prisma.` calls per `routes.ts` and only lets
+  the cap fall. Import canonical paths directly (`shared/logging/logger.js`,
+  `infrastructure/database/prisma.js`, …) — the old `src/lib/` re-export shims are gone.
 - Current modules (`apps/api/src/modules/`, 15 directories): `auth`, `farms`, `weather`, `aiagent`,
   `disease`, `marketplace` (products/cart/orders), `services` (services/bookings), `procurement`,
   `payments` (+ wallet and webhook routes in the same module), `membership` (service only — no

@@ -1,7 +1,7 @@
 import { Redis } from "ioredis";
 import type { Store, Options, ClientRateLimitInfo } from "express-rate-limit";
 import { limiterStoreErrorsTotal } from "../infrastructure/metrics.js";
-import { logger } from "../lib/logger.js";
+import { logger } from "../shared/logging/logger.js";
 
 /**
  * Multi-instance-safe rate-limit store backed by fixed-window counters in

@@ -3,7 +3,7 @@ import { DbStorageProvider } from "../src/providers/storage/db.js";
 import { getStorageProvider } from "../src/providers/storage/index.js";
 import { removeStoredUpload } from "../src/providers/storage/cleanup.js";
 import { drainPendingPurges } from "../src/providers/storage/purgeQueue.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * Retryable upload purges (honesty + retryability of account deletion):

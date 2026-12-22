@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import type { Request } from "express";
 import { app } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { AppError } from "../src/shared/errors/index.js";
 import { assertCronSecret } from "../src/modules/ops/routes.js";
 // @ts-expect-error -- plain-JS production script (no type declarations); the

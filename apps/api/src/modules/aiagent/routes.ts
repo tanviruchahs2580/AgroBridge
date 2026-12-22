@@ -2,14 +2,15 @@ import { Router } from "express";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
 import { askAgroAgent } from "../../providers/ai/gateway.js";
-import { KNOWLEDGE_BASE, canonicalCropOf, sourceRefOf, type KbSourceRef } from "../../providers/ai/knowledge.js";
-import { prisma } from "../../lib/prisma.js";
-import { logger } from "../../lib/logger.js";
+import { canonicalCropOf } from "../../providers/ai/knowledge.js";
+import { liveGroundedRefs, liveGroundedSources } from "./service.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { logger } from "../../shared/logging/logger.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { ok } from "../../middleware/context.js";
 import { env } from "../../config/env.js";
-import { createRedisStore } from "../../lib/rateLimitRedis.js";
+import { createRedisStore } from "../../infrastructure/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 import { userOrIpKey } from "../../middleware/rateLimitKeys.js";
 import { audit } from "../../middleware/audit.js";
@@ -141,44 +142,9 @@ aiRouter.post(
   }
 );
 
-/**
- * Stored `groundedRefs` may point at KB entries removed after the answer was
- * persisted. Resolve them against the current KB at read
- * time and return only refs that still exist, preserving stored order. The
- * field is additive, so existing clients keep working; a removed entry simply
- * disappears from a history row instead of being served as a live citation.
- */
-export function liveGroundedRefs(stored: string | null): string[] {
-  if (!stored) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stored);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-  const live = new Set(KNOWLEDGE_BASE.map((e) => e.id));
-  const out: string[] = [];
-  for (const ref of parsed) {
-    if (typeof ref === "string" && live.has(ref) && !out.includes(ref)) out.push(ref);
-  }
-  return out;
-}
-
-/**
- * Live citation metadata for a set of grounded ids (A3-01). Unknown ids — an
- * entry removed after the answer was stored — resolve to nothing rather than to
- * a guessed title, and the order of the incoming ids is preserved.
- */
-export function liveGroundedSources(ids: string[]): KbSourceRef[] {
-  const byId = new Map(KNOWLEDGE_BASE.map((e) => [e.id, e]));
-  const out: KbSourceRef[] = [];
-  for (const id of ids) {
-    const entry = byId.get(id);
-    if (entry) out.push(sourceRefOf(entry));
-  }
-  return out;
-}
+// Citation resolution lives in ./service.ts (the module's use-case surface);
+// re-exported here for existing importers.
+export { liveGroundedRefs, liveGroundedSources };
 
 aiRouter.get("/history", async (req, res, next) => {
   try {
