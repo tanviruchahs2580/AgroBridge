@@ -26,7 +26,8 @@ function buildIdentity() {
       // not a git checkout (e.g. source archive) — leave unknown
     }
   }
-  return { version, commit, builtAt: new Date().toISOString() };
+  // AGRO_BUILD_TIME pins the stamp for reproducible-build comparisons.
+  return { version, commit, builtAt: process.env.AGRO_BUILD_TIME ?? new Date().toISOString() };
 }
 
 export default defineConfig(async () => {
