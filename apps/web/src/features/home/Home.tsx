@@ -31,10 +31,13 @@ import { QuickServices } from "./QuickServices";
 function computeHealthScore(farms: FarmListItem[], weather: WeatherData | null): number {
   const cycles = farms.flatMap((f) => f.plots.flatMap((p) => p.cropCycles));
   const risks = actionableRisks(weather).length;
+  // An empty advisory list means none was computed (sample weather carries
+  // none): that is no news, not good news, so the weather term is withheld.
+  const advisoriesKnown = (weather?.risks.length ?? 0) > 0;
   let score = 60;
   if (farms.length > 0) score += 12;
   if (cycles.length > 0) score += 12;
-  if (weather) score += risks === 0 ? 10 : Math.max(0, 6 - risks * 3);
+  if (weather && advisoriesKnown) score += risks === 0 ? 10 : Math.max(0, 6 - risks * 3);
   return Math.min(96, score);
 }
 

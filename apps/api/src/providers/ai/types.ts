@@ -59,7 +59,7 @@ export interface AiAnswer {
   /**
    * Hosted provider only: share of the answer's content tokens that appear in
    * the retrieved reference text (0..1). `undefined` when nothing was
-   * retrieved. F-43: the hosted path used to report a fixed 0.75 whenever any
+   * retrieved.: the hosted path used to report a fixed 0.75 whenever any
    * entry was retrieved; confidence is now derived from retrieval scores plus
    * this support measure, and a low measure downgrades the answer to
    * low-confidence with no citations.
@@ -110,6 +110,18 @@ export function expertVerificationNote(lang: "bn" | "en"): string {
 }
 
 /**
+ * The answer given when nothing retrieved can be served: no citation, and the
+ * farmer is referred to an expert. Shared by both engines.
+ */
+export function abstainAnswer(lang: "bn" | "en"): string {
+  return (
+    (lang === "bn"
+      ? "আপনার প্রশ্নটি নির্দিষ্টভাবে উত্তর দেওয়ার মতো যথেষ্ট তথ্য আমার কাছে নেই। ফসলের নাম, অবস্থা (পাতা/কাণ্ড/শিকড়) এবং লক্ষণ বিস্তারিত লিখুন — অথবা AgroBridge কৃষিবিদের সাথে কথা বলুন।"
+      : "I do not have grounded information to answer this confidently. Please mention the crop name, affected part (leaf/stem/root), and symptoms in detail — or consult an AgroBridge agronomist.") + expertVerificationNote(lang)
+  );
+}
+
+/**
  * Agrochemical-input guardrail (A4-09).
  *
  * `containsAgrochemGuidance` detects advice that names or doses an agrochemical
@@ -136,7 +148,7 @@ export function containsAgrochemGuidance(text: string): boolean {
  * nothing was retrieved at all, in which case the text cannot be grounded in
  * any source and the note is the honest floor.
  *
- * F-44: this decision used to be inlined in the offline engine, so the hosted
+ * this decision used to be inlined in the offline engine, so the hosted
  * provider — the one path that can invent a dose from parametric memory —
  * never applied it. Both engines now call this single helper.
  */

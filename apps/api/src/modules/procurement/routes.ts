@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission, hasPermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
 import { forbidden, notFound, unprocessable } from "../../shared/errors/index.js";
 import { ok } from "../../middleware/context.js";
-import { refNo, calcProcurement } from "../../lib/money.js";
+import { refNo, calcProcurement } from "../../shared/utils/money.js";
 import { notify } from "../../providers/notification/service.js";
 import { audit } from "../../middleware/audit.js";
 import { actorRegionLimit, isTerritoryScopedRole } from "../../lib/territory.js";

@@ -1,5 +1,5 @@
 /**
- * My Farm screen (F-29 — 86 lines of farm/plot/crop UI with 0% coverage).
+ * My Farm screen (86 lines of farm/plot/crop UI with 0% coverage).
  *
  * The screen is where a farmer's records are entered, so the paths worth pinning
  * are the ones that write: the farm list and its stats come off one read, an

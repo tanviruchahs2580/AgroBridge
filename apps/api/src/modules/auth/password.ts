@@ -10,13 +10,13 @@ import { bcryptCompare } from "./bcryptPool.js";
  * comparison at the same cost: a real hash when there is one, the pool's dummy
  * hash when there is not.
  *
- * The work moved into the worker pool (F-02 from the 10k-concurrency audit):
+ * The work moved into the worker pool (from the 10k-concurrency audit):
  * 100 simultaneous logins used to pin the event loop at cost 12 for 77 seconds
  * while unrelated requests waited up to 74 s. The timing property is preserved
  * rather than weakened — both paths go through the same pool, and the pool
  * substitutes its own cost-matched dummy for a null hash, so the cost factor and
  * the single comparison are unchanged. The `hashSync(..., 12)` that used to run
- * here at module load is gone: it blocked every cold start (F-11), and the dummy
+ * here at module load is gone: it blocked every cold start, and the dummy
  * value it produced is now computed inside the workers.
  *
  * A null hash must be passed through as null (never substituted here): the pool
@@ -29,7 +29,7 @@ export async function verifyPasswordAgainst(hash: string | null, password: strin
 
 /**
  * Whether a stored hash was written at a cheaper factor than the one configured
- * now — the trigger for the transparent upgrade on login (F-02 option c).
+ * now — the trigger for the transparent upgrade on login (option c).
  *
  * Reads the cost field out of the hash itself rather than trusting the row, so a
  * mixed table (users who logged in since the change, users who have not) needs no

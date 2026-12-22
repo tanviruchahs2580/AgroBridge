@@ -26,6 +26,9 @@ type UploadState =
   | { kind: "queued" }
   | { kind: "error"; message: string };
 
+/** Same ceiling the API enforces; the platform rejects request bodies over 4.5 MB. */
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
 /** Client-side downscale + JPEG re-encode (max dim 1280, q 0.82) before upload. */
 async function compressImage(file: File): Promise<Blob> {
   try {
@@ -95,7 +98,7 @@ export default function Advisor() {
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   /**
-   * AUD-201: the case photo viewer. The bytes only exist behind an
+   * the case photo viewer. The bytes only exist behind an
    * authenticated endpoint, so the modal fetches a Blob and shows it from an
    * object URL; the URL is revoked on close so photos do not accumulate in
    * memory (or linger in the DOM after the session locks).
@@ -165,7 +168,7 @@ export default function Advisor() {
     const file = e.target.files?.[0];
     e.target.value = ""; // allow re-selecting the same file
     if (!file || uploading) return;
-    if (file.size > 8 * 1024 * 1024) {
+    if (file.size > MAX_UPLOAD_BYTES) {
       setUpload({ kind: "error", message: t("imageTooLarge", lang) });
       return;
     }
@@ -173,6 +176,12 @@ export default function Advisor() {
     track("disease_upload");
     try {
       const blob = await compressImage(file);
+      // Compression is best-effort and may fall back to the original file;
+      // never send a body the platform would reject unscored.
+      if (blob.size > MAX_UPLOAD_BYTES) {
+        setUpload({ kind: "error", message: t("imageTooLarge", lang) });
+        return;
+      }
       const fd = new FormData();
       fd.append("image", blob, "crop.jpg");
       await api("POST", "/disease/cases", fd);
@@ -185,7 +194,7 @@ export default function Advisor() {
   }
 
   /**
-   * Fetch the stored photo of a case and show it in the modal (AUD-201).
+   * Fetch the stored photo of a case and show it in the modal.
    *
    * The request carries a sequence number: a response that lost the race to a
    * newer click (or to a close) must not overwrite the modal's state, and the

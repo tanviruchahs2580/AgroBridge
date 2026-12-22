@@ -1,6 +1,6 @@
-import { prisma } from "./prisma.js";
+import { prisma } from "../infrastructure/database/prisma.js";
 import { forbidden } from "../shared/errors/index.js";
-import { logger } from "./logger.js";
+import { logger } from "../shared/logging/logger.js";
 
 /**
  * Roles whose authority is limited to farmers in their own `user.region`.

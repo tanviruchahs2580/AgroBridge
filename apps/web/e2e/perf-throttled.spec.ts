@@ -49,7 +49,7 @@ async function throttle(page: Page) {
 async function measure(page: Page) {
   await page.waitForLoadState("load");
   await page.waitForTimeout(2500);
-  return page.evaluate(() => {
+  return page.evaluate((): { lcp: number; cls: number; inp: number; fcp: number; top: string[]; jsBytes: number; pageBytes: number } => {
     const perf = (window as unknown as { __perf: Record<string, number> }).__perf;
     const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
     const transfer = (filter: (u: string) => boolean) =>
@@ -61,11 +61,13 @@ async function measure(page: Page) {
       .slice(0, 10)
       .map((r) => `${Math.round((r.transferSize || 0) / 1024)}KB ${r.name.split("/").slice(-1)[0]} @${Math.round(r.responseEnd)}ms`);
     return {
-      ...perf,
+      lcp: perf.lcp ?? 0,
+      cls: perf.cls ?? 0,
+      inp: perf.inp ?? 0,
       fcp,
       top,
       jsBytes: transfer((u) => u.endsWith(".js") || u.includes(".js?")),
-      pageBytes: resources.reduce((s, r) => s + (r.transferSize || 0), 0) + (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)?.transferSize,
+      pageBytes: resources.reduce((s, r) => s + (r.transferSize || 0), 0) + ((performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)?.transferSize ?? 0),
     };
   });
 }

@@ -131,7 +131,8 @@ describe("lib/i18n — guest language fallback (regression lock)", () => {
 
   it("sessionExpired toast uses same fallback — lock it", () => {
     const sessionNull: { lang?: Lang } | null = null;
-    const lang = (sessionNull?.lang ?? "bn") as Lang;
+    const readLang = (s: { lang?: Lang } | null) => s?.lang;
+    const lang = (readLang(sessionNull) ?? "bn") as Lang;
     expect(t("sessionExpired", lang)).toBe("সেশনের মেয়াদ শেষ — আবার লগইন করুন।");
     const sessionEn = { lang: "en" as Lang };
     expect(t("sessionExpired", sessionEn.lang)).toBe("Session expired — please log in again.");

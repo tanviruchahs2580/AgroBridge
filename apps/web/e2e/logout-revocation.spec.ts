@@ -41,7 +41,7 @@ test("logout through the UI revokes the refresh token server-side", async ({ pag
   await page.waitForURL(/\/login/, { timeout: 15_000 });
 
   expect(logoutBody, "the UI never called POST /auth/logout").not.toBeNull();
-  const refreshToken = String((logoutBody as Record<string, unknown>).refreshToken ?? "");
+  const refreshToken = String((logoutBody as unknown as Record<string, unknown>).refreshToken ?? "");
   expect(
     refreshToken.length,
     `logout sent no refresh token (body was ${JSON.stringify(logoutBody)}), so the server revoked nothing`

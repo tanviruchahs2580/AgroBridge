@@ -1,0 +1,9 @@
+
+> agrobridge@1.4.3 qa:versioncode
+> node scripts/qa/check-versioncode.mjs
+
+version.json : version 1.4.3 (versionCode 14003)
+newest tag   : v1.4.0 (versionCode 14000)
+monotonic    : versionCode 14003 > 14000 (delta 3)
+versionCode check clean
+

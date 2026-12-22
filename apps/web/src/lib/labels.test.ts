@@ -1,5 +1,5 @@
 /**
- * lib/labels — the raw-enum fallback contract (F-37).
+ * lib/labels — the raw-enum fallback contract.
  *
  * `SellCrop` used to call `t(GRADE_KEYS[raw])` directly, so a `qualityGrade` the
  * map did not know (the API types it `string | null`) became `t(undefined)` and

@@ -1,9 +1,9 @@
 /**
- * Feature test for the sell-crop form's validation path (AUD-V3 F1). Mounts
+ * Feature test for the sell-crop form's validation path. Mounts
  * the real SellCrop screen with canned resources and drives the field
  * validations the farmer hits before any offer is filed: required farm/crop,
  * quantity bounds mirrored from the server zod schema (1..1,000,000 kg,
- * AUD-V3 L-3), and the moisture-parse guard that used to let `NaN` through
+ * L-3), and the moisture-parse guard that used to let `NaN` through
  * as null. Rejection paths never touch the API.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -11,7 +11,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { ReactElement } from "react";
 
-const mockApi = vi.fn(() => Promise.resolve({}));
+const mockApi = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 
 vi.mock("../../lib/session", () => ({
   useSession: () => ({ session: { lang: "bn", fullName: "Test", role: "FARMER" }, refresh: async () => {} }),

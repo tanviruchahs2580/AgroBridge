@@ -3,7 +3,7 @@ import request from "supertest";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { app, registerFarmer, createFarmWithCrop, requestStepUpCode } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { getStorageProvider } from "../src/providers/storage/index.js";
 import { uploadImage, jpegWithExif } from "./upload-helper.js";
 

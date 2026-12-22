@@ -19,6 +19,15 @@ describe("AUD-106: production CORS origin policy", () => {
     expect(corsOrigins(raw, { prod: true, allowDevOrigins: true })).toEqual(["https://agro.example.com", "http://localhost:8080"]);
   });
 
+  it("always admits configured native app origins, deduped", () => {
+    const raw = "https://agro.example.com,https://localhost";
+    expect(corsOrigins(raw, { prod: true, nativeOrigins: "https://agrobridge.local, https://localhost/" })).toEqual([
+      "https://agro.example.com",
+      "https://localhost",
+      "https://agrobridge.local",
+    ]);
+  });
+
   it("never lets an unparseable entry match an origin", () => {
     expect(corsOrigins("not-a-url,https://ok.example.com", { prod: true })).toEqual(["https://ok.example.com"]);
   });

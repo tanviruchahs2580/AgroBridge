@@ -53,6 +53,19 @@
   "overrides": [
     {
       "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx"
+      ],
+      "plugins": [
+        "vitest"
+      ],
+      "rules": {
+        "vitest/no-focused-tests": "error",
+        "vitest/no-disabled-tests": "error"
+      }
+    },
+    {
+      "files": [
         "*.ts",
         "*.tsx"
       ],

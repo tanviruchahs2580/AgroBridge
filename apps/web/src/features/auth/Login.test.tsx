@@ -8,22 +8,22 @@
  * copy — not just state. This mounts the real Login form (no testing-library in
  * this repo; raw react-dom/client + act, mirroring components/ui.test.tsx) and
  * drives the two validation branches that exist:
- *   - empty submit → both required-field messages render as role="alert"
- *   - invalid phone + blur → the BD-phone message replaces the field state
- *   - a SHORT password is deliberately not a client-side error here (F-35):
- *     the registration length policy does not apply to authentication, and the
- *     submit is allowed to reach the API with it
- *   - the TOTP second step (SEC-04): a 401 TOTP_REQUIRED reveals the
- *     authenticator-code field, the retry carries `totp`, and both TOTP codes
- *     surface through errors-ui's dedicated bilingual copy
- * No network is touched: the component's own validation returns before api().
+ * - empty submit → both required-field messages render as role="alert"
+ * - invalid phone + blur → the BD-phone message replaces the field state
+ * - a SHORT password is deliberately not a client-side error here:
+ * the registration length policy does not apply to authentication, and the
+ * submit is allowed to reach the API with it
+ * - the TOTP second step: a 401 TOTP_REQUIRED reveals the
+ * authenticator-code field, the retry carries `totp`, and both TOTP codes
+ * surface through errors-ui's dedicated bilingual copy
+ * No network is touched: the component's own validation returns before api.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 
-const mockApi = vi.fn(() => Promise.resolve({}));
+const mockApi = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 
 // Keep the test on the form's own logic: no session provider, no API, no analytics.
 vi.mock("../../lib/session", () => ({

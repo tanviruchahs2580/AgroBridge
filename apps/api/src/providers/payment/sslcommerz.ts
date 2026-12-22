@@ -1,6 +1,6 @@
 import { env } from "../../config/env.js";
 import type { CreatePaymentInput, OrderValidation, PaymentIntent, PaymentProvider } from "./types.js";
-import { logger } from "../../lib/logger.js";
+import { logger } from "../../shared/logging/logger.js";
 
 /**
  * The provider is constructed only when both credentials are configured

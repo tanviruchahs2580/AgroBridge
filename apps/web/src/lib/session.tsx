@@ -64,7 +64,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Dark mode — the boot script in index.html already set data-theme before
   // React mounted; keep the context state and browser-chrome colors in sync
   // and follow live OS preference changes while the user has no explicit choice.
-  //
   // The paint is keyed on `dark`, not run once on mount. It used to run once
   // with the listener calling only setDark, so when the OS flipped light→dark the
   // icon and aria-pressed moved while html[data-theme] stayed light: the control
@@ -91,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!getTokens().accessToken) {
-      // SEC-02: tokens no longer persist across reloads. A plausible session
+      // tokens no longer persist across reloads. A plausible session
       // (the per-tab fallback mirror, or the readable half of the session-
       // cookie pair) mints an access token from /auth/refresh before the
       // /auth/me restore below; a guest boots with no auth call at all,
@@ -150,9 +149,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onChange(({ tokens }) => {
-        if (!tokens.accessToken) setSession((current) => (current ? null : current));
+        if (!tokens.accessToken) {
+          // Another tab changed the session. If this tab holds no token but
+          // the cookie pair is alive (login in the other tab), restore from
+          // it; after a logout the server has cleared the cookies, so the
+          // restore attempt simply lands signed-out.
+          if (hasPlausibleSession()) {
+            void refresh();
+          } else {
+            setSession((current) => (current ? null : current));
+          }
+        }
       }),
-    []
+    [refresh]
   );
 
   // Keep <html lang> in sync with the active UI language.
@@ -164,7 +173,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // The refresh token MUST reach the server or the server-side row stays
     // valid for its full 7-day TTL (a copied token kept minting access tokens
     // after the user had logged out — measured on the running stack; the API
-    // test suite asserts the revocation contract). SEC-02 layering: the
+    // test suite asserts the revocation contract). layering: the
     // per-tab mirror rides the body when present (every browser), and the
     // HttpOnly session cookie backs the rare case where the mirror is empty
     // but the cookie still names the session.

@@ -5,7 +5,7 @@ import path from "node:path";
 import { app, registerFarmer, createUserWithRole, createFarmWithCrop, getAdmin, uniquePhone, requestStepUpCode } from "./helpers.js";
 import { uploadImage, tinyPng } from "./upload-helper.js";
 import { totpAt } from "../src/lib/otp.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * Response-shape contract guard.

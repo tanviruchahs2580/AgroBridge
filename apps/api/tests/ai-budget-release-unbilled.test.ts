@@ -17,12 +17,12 @@ const fetchMock = vi.fn();
 vi.stubGlobal("fetch", fetchMock);
 
 let gateway: typeof import("../src/providers/ai/gateway.js");
-let prisma: typeof import("../src/lib/prisma.js")["prisma"];
+let prisma: typeof import("../src/infrastructure/database/prisma.js")["prisma"];
 const IDS = ["release-429", "release-400", "keep-network"];
 
 beforeAll(async () => {
   gateway = await import("../src/providers/ai/gateway.js");
-  ({ prisma } = await import("../src/lib/prisma.js"));
+  ({ prisma } = await import("../src/infrastructure/database/prisma.js"));
 }, 120_000);
 afterEach(() => fetchMock.mockReset());
 afterAll(async () => {

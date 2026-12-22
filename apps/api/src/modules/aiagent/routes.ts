@@ -2,14 +2,15 @@ import { Router } from "express";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
 import { askAgroAgent } from "../../providers/ai/gateway.js";
-import { KNOWLEDGE_BASE, canonicalCropOf, sourceRefOf, type KbSourceRef } from "../../providers/ai/knowledge.js";
-import { prisma } from "../../lib/prisma.js";
-import { logger } from "../../lib/logger.js";
+import { canonicalCropOf } from "../../providers/ai/knowledge.js";
+import { liveGroundedRefs, liveGroundedSources } from "./service.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { logger } from "../../shared/logging/logger.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { ok } from "../../middleware/context.js";
 import { env } from "../../config/env.js";
-import { createRedisStore } from "../../lib/rateLimitRedis.js";
+import { createRedisStore } from "../../infrastructure/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 import { userOrIpKey } from "../../middleware/rateLimitKeys.js";
 import { audit } from "../../middleware/audit.js";
@@ -21,7 +22,7 @@ export const aiRouter = Router();
 aiRouter.use(requireAuth);
 
 /**
- * Membership tier that decides this account's advisory quota (F-62). Read from
+ * Membership tier that decides this account's advisory quota. Read from
  * the database — never from the request — and any error falls back to the base
  * tier so a failure can never grant a larger quota.
  */
@@ -47,12 +48,12 @@ const aiLimiter = rateLimit({
   // Operator-tunable base (documented in .env.example) multiplied by the
   // caller's membership tier: BRONZE ×1, SILVER ×4, GOLD ×10. Previously a flat
   // limit for every account while the paid tier benefits promised "Unlimited AI
-  // advisory" (F-62) — the promise is gone and the grant is real.
+  // advisory" — the promise is gone and the grant is real.
   limit: async (req) => advisoryHourlyLimitForTier(await advisoryTierOf(getAuth(req).userId), env.AI_HOURLY_LIMIT),
   standardHeaders: true,
   legacyHeaders: false,
   store: aiStore,
-  // The quota is per account (F-03): under carrier-grade NAT an IP key would
+  // The quota is per account: under carrier-grade NAT an IP key would
   // charge every customer for one shared budget. requireAuth runs first.
   keyGenerator: userOrIpKey,
   handler: rateLimitHandler,
@@ -60,7 +61,7 @@ const aiLimiter = rateLimit({
 });
 
 /**
- * Farm/farmer context for one advisory request (F-07 extraction): the farmer
+ * Farm/farmer context for one advisory request (extraction): the farmer
  * row, their newest farm's active crop cycle and the canonical crop vocabulary
  * key. Only canonical keys ("rice", "wheat", …) leave this function — an
  * unrecognised client value is dropped in favour of the farm's active crop,
@@ -102,7 +103,7 @@ aiRouter.post(
     body: z.object({
       question: z.string().trim().min(5).max(1000),
       lang: z.enum(["bn", "en"]).default("bn"),
-      // F-07: user-supplied and previously interpolated raw into the hosted
+      // user-supplied and previously interpolated raw into the hosted
       // system prompt. Reject control characters / line separators outright —
       // no legitimate crop name contains them — and allow-list the value
       // against the known crop vocabulary below.
@@ -110,7 +111,7 @@ aiRouter.post(
         .string()
         .trim()
         .max(80)
-        // eslint-disable-next-line no-control-regex -- rejecting C0/C1 controls and line separators is the point (F-07)
+        // eslint-disable-next-line no-control-regex -- rejecting C0/C1 controls and line separators is the point
         .refine((v) => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v), "cropName must be a single line")
         .optional(),
     }),
@@ -141,44 +142,9 @@ aiRouter.post(
   }
 );
 
-/**
- * Stored `groundedRefs` may point at KB entries removed after the answer was
- * persisted. Resolve them against the current KB at read
- * time and return only refs that still exist, preserving stored order. The
- * field is additive, so existing clients keep working; a removed entry simply
- * disappears from a history row instead of being served as a live citation.
- */
-export function liveGroundedRefs(stored: string | null): string[] {
-  if (!stored) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stored);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-  const live = new Set(KNOWLEDGE_BASE.map((e) => e.id));
-  const out: string[] = [];
-  for (const ref of parsed) {
-    if (typeof ref === "string" && live.has(ref) && !out.includes(ref)) out.push(ref);
-  }
-  return out;
-}
-
-/**
- * Live citation metadata for a set of grounded ids (A3-01). Unknown ids — an
- * entry removed after the answer was stored — resolve to nothing rather than to
- * a guessed title, and the order of the incoming ids is preserved.
- */
-export function liveGroundedSources(ids: string[]): KbSourceRef[] {
-  const byId = new Map(KNOWLEDGE_BASE.map((e) => [e.id, e]));
-  const out: KbSourceRef[] = [];
-  for (const id of ids) {
-    const entry = byId.get(id);
-    if (entry) out.push(sourceRefOf(entry));
-  }
-  return out;
-}
+// Citation resolution lives in ./service.ts (the module's use-case surface);
+// re-exported here for existing importers.
+export { liveGroundedRefs, liveGroundedSources };
 
 aiRouter.get("/history", async (req, res, next) => {
   try {

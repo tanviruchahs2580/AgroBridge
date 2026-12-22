@@ -2,7 +2,8 @@
 
 `GET /api/v1/weather?lat=..&lng=..&cropStage=..` (authenticated) returns current
 conditions, a 3-day forecast and derived agricultural risks. Providers:
-`WEATHER_PROVIDER=mock` (fixture data, default outside production) or
+`WEATHER_PROVIDER=mock` (fixture data, default outside production; accepted in production
+only behind `ALLOW_PLACEHOLDER_PROVIDERS=1`) or
 `openweather` (requires `OPENWEATHER_API_KEY`). Code:
 `apps/api/src/providers/weather/` (adapters, risk rules, Dhaka-day helper) and
 `apps/api/src/modules/weather/` (route + TTL cache).
@@ -40,6 +41,15 @@ advisories as crop-calibrated advice. Crop-specific thresholds are future work.
 Titles/detail strings are bilingual (Bengali title + English title/detail);
 `detailEn` is the field the web renders today.
 
+**Fixture data carries no advisory.** The mock provider's values are samples, not
+observations, so in production the route never derives risks from them: the
+response is `simulated: true` with `risks: []` (`modules/weather/routes.ts`;
+`tests/weather-simulated-production.test.ts`). Outside production the risks are
+still derived, so the rule table above stays testable. An empty `risks` list
+means "no advisory was computed", not "conditions favourable" — the `INFO` row
+only exists when rules ran. The web labels a simulated payload "নমুনা তথ্য" /
+"sample data" and leaves it out of the farm-readiness score.
+
 ## Provenance contract (AUD-126 / A5-01)
 
 Every successful response carries:
@@ -51,6 +61,7 @@ Every successful response carries:
 | `current.observedAt` | The provider's own observation instant (OpenWeather `dt`). **Absent** — never invented — when the provider reports none |
 | `forecast[].date` | The forecast bucket's calendar day in **Asia/Dhaka** (UTC+6, no DST). Slots from 18:00Z onward belong to the next Dhaka day; see `day.ts` and `tests/timezone-boundaries.test.ts` |
 | `cached` | `true` when this response was served from the in-memory cache |
+| `simulated` | `true` only for a fixture provider (`WeatherProvider.simulated`), i.e. the values are samples, not observations. Production serves such a payload with `risks: []`. Older deployments omit the field; clients treat a missing value as `false` |
 
 The mock provider is **fully deterministic**: all temperature/rain values derive
 from latitude and a fixed reference instant (`MOCK_REFERENCE_NOW`), so tests can

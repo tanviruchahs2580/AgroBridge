@@ -22,12 +22,12 @@ const PENDING_WITHDRAWAL_KEY = "withdrawal:pendingReqId";
 
 /**
  * One idempotency key per withdrawal attempt, reused across retries and even a
- * page reload (F-01): the API dedupes on it, so a retried or double-tapped
+ * page reload: the API dedupes on it, so a retried or double-tapped
  * request replays the original withdrawal instead of reserving a second hold.
- * The shipped `api()` helper cannot set an `Idempotency-Key` header, so the key
+ * The shipped `api` helper cannot set an `Idempotency-Key` header, so the key
  * travels in the body's `clientRequestId` field — the same contract checkout
- * already uses. Mirrors Market.tsx's checkout key, with the same `uuid()` helper
- * (never a bare `crypto.randomUUID()`, which throws on old WebViews).
+ * already uses. Mirrors Market.tsx's checkout key, with the same `uuid` helper
+ * (never a bare `crypto.randomUUID`, which throws on old WebViews).
  */
 function pendingWithdrawalKey(): string {
   let stored: string | null = null;
@@ -77,7 +77,7 @@ export default function WalletPage() {
   const [wdOpen, setWdOpen] = useState(false);
   const [wdAmount, setWdAmount] = useState("");
   const [wdChannel, setWdChannel] = useState<(typeof CHANNELS)[number]>("BKASH");
-  // The step-up code the withdrawal submit must carry (SEC-04): the API
+  // The step-up code the withdrawal submit must carry: the API
   // refuses the request without it, before any hold is reserved. The send-code
   // button and input are the shared StepUpAuth widget (account deletion in
   // Settings mounts the same one).

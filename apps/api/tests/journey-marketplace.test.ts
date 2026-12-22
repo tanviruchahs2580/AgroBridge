@@ -91,7 +91,7 @@ describe("Journey 6 — Marketplace to order", () => {
   it("silver member gets discount at checkout (membership benefit engine)", async () => {
     // Upgrade tier directly in DB (admin-manageable config), then checkout
     const f = await registerFarmer();
-    const { prisma } = await import("../src/lib/prisma.js");
+    const { prisma } = await import("../src/infrastructure/database/prisma.js");
     await prisma.farmerProfile.update({ where: { userId: f.user.id }, data: { membershipTier: "SILVER" } }).catch(() => undefined);
 
     const list = await request(app).get("/api/v1/products?search=ট্রাইকোডার্মা").set("Authorization", `Bearer ${f.accessToken}`);
@@ -155,7 +155,7 @@ describe("Order deletion — owner-only, terminal orders only", () => {
 
     const list = await request(app).get("/api/v1/orders").set("Authorization", `Bearer ${f.accessToken}`);
     expect(list.body.data.some((o: { id: string }) => o.id === orderId)).toBe(false);
-    const { prisma } = await import("../src/lib/prisma.js");
+    const { prisma } = await import("../src/infrastructure/database/prisma.js");
     const paymentRows = await prisma.payment.count({ where: { purposeType: "ORDER", purposeId: orderId } });
     expect(paymentRows).toBe(0); // sandbox payment rows go with the order (wallet cleanliness)
   });

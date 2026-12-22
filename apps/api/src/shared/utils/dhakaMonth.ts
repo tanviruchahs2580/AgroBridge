@@ -10,7 +10,7 @@
  * exactly 18:00Z on the last day of the previous UTC month.
  *
  * Shared by the wallet summary (modules/payments) and the AI monthly budget
- * window (providers/ai/gateway) so both calendars agree (AUD-V3: they used
+ * window (providers/ai/gateway) so both calendars agree (they used
  * to differ — server-local month vs Dhaka business month).
  */
 export function dhakaMonthStart(now: Date = new Date()): Date {
@@ -24,8 +24,8 @@ export function dhakaMonthStart(now: Date = new Date()): Date {
  * A calendar date as an Asia/Dhaka reader would say it.
  *
  * User-visible dates must not be formatted in the host's zone: the API runs on
- * UTC, so `toDateString()` on a visit scheduled for 06:00 Dhaka announced the
- * previous day in a booking confirmation (AUD-119). Same reasoning as
+ * UTC, so `toDateString` on a visit scheduled for 06:00 Dhaka announced the
+ * previous day in a booking confirmation. Same reasoning as
  * `dhakaMonthStart` — read the calendar with Intl, never with local getters.
  */
 export function dhakaDateLabel(when: Date, locale: "bn-BD" | "en-GB" = "en-GB"): string {

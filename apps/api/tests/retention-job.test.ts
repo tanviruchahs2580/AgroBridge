@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { registerFarmer } from "./helpers.js";
 // Canonical module shared by the CLI and the production cron endpoint.
 import { RETENTION_POLICY, runRetention } from "../src/shared/retention.js";

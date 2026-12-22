@@ -15,8 +15,7 @@ import { useCallback, useEffect, useState } from "react";
  * What this deliberately does NOT do:
  *   - no service worker. Chrome's current install criteria do not require one,
  *     and `public/sw.js` is a documented one-time kill switch (root AGENTS.md
- *     §8 / the pwa-capacitor-release skill): `main.tsx` registers nothing and
- *     `vite.config.ts` keeps `VitePWA` out of `plugins`.
+ *     §8): `main.tsx` registers nothing and no PWA plugin is used.
  *   - no storage. The browser is the single source of truth for both the event
  *     and the installed state (display-mode / `navigator.standalone`), so there
  *     is nothing to persist and nothing to go stale.
@@ -65,7 +64,7 @@ function isStandalone(): boolean {
 
 /**
  * The hook's return shape. Deliberately NOT exported: nothing outside this
- * module imports the interface, and the strengthened knip gate (F-67) flags an
+ * module imports the interface, and the strengthened knip gate flags an
  * export with no importer — the same class of finding it raised for the Quick
  * Services default export. Callers that want the type use
  * `ReturnType<typeof useInstallPrompt>`.

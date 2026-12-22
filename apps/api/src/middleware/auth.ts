@@ -1,8 +1,8 @@
 import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env.js";
-import { unauthorized } from "../shared/errors/index.js";
-import { prisma } from "../lib/prisma.js";
+import { phoneNotVerified, unauthorized } from "../shared/errors/index.js";
+import { prisma } from "../infrastructure/database/prisma.js";
 
 interface AccessPayload {
   sub: string;
@@ -48,10 +48,21 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   // PostgreSQL 17). `subject` is a bound parameter, and the quoted "User"
   // matches the table both migration chains create.
   try {
-    const rows = await prisma.$queryRaw<{ status: string; role: string }[]>`
-      SELECT "status", "role" FROM "User" WHERE "id" = ${subject}`;
+    const rows = await prisma.$queryRaw<{ status: string; role: string; phoneVerified: boolean }[]>`
+      SELECT "status", "role", "phoneVerified" FROM "User" WHERE "id" = ${subject}`;
     const user = rows[0];
     if (!user || user.status !== "ACTIVE") return next(unauthorized("Account is not active"));
+    // Registration policy: in verified-only mode an unverified account may
+    // read, but every write outside /auth (where verification itself lives)
+    // answers PHONE_NOT_VERIFIED. Default mode `open` changes nothing.
+    if (
+      env.REGISTRATION_MODE === "verified-only" &&
+      !user.phoneVerified &&
+      !["GET", "HEAD", "OPTIONS"].includes(req.method)
+    ) {
+      const path = (req.originalUrl ?? "").split("?")[0];
+      if (!path.startsWith("/api/v1/auth/") && path !== "/api/v1/auth") return next(phoneNotVerified());
+    }
     req.auth = { userId: subject, role: user.role };
     return next();
   } catch (e) {

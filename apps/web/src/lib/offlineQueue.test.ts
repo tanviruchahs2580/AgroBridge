@@ -429,7 +429,7 @@ describe("lib/offlineQueue — synced/drop outcome signalling (G-07)", () => {
   });
 
   it("dropToastMessage maps conflict vs discarded to different copy (both languages)", async () => {
-    const entry = { url: "/cart/items/9", method: "DELETE", clientUuid: "x", payloadHash: "y" };
+    const entry = { url: "/cart/items/9", method: "DELETE", clientUuid: "x", payloadHash: "y", queuedAt: 0, ownerId: "test-owner" };
     for (const lang of ["bn", "en"] as const) {
       const conflict = dropToastMessage(entry, "conflict", lang);
       const discarded = dropToastMessage(entry, "discarded", lang);
@@ -599,7 +599,7 @@ describe("lib/offlineQueue — session scoping, expiry and storage honesty", () 
     purgeQueue("test cleanup");
   });
 
-  // AUD-107: the purge used to report only to console.warn, so a logout silently
+  // the purge used to report only to console.warn, so a logout silently
   // discarded queued field work that the offline badge was counting seconds
   // earlier — the one outcome this queue exists to prevent.
   it("purging an own-session queue tells the user what was dropped, and an identity switch does not", () => {
@@ -685,7 +685,7 @@ describe("lib/offlineQueue — OFFLINE BARRIER GAP (characterization — documen
 });
 
 /**
- * AUD-V3 H-6: boot calls flushAll directly AND the online subscription's
+ * H-6: boot calls flushAll directly AND the online subscription's
  * registration callback fires a second flush synchronously (lib/api.ts
  * invokes the listener with the current state on subscribe). Without the
  * in-flight mutex both callers loaded the same persisted list before either

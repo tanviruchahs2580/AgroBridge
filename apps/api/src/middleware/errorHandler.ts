@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { randomBytes, randomUUID } from "node:crypto";
 import { AppError } from "../shared/errors/index.js";
-import { logger } from "../lib/logger.js";
+import { logger } from "../shared/logging/logger.js";
 import { exposeInternalErrors } from "../config/env.js";
 import { fail } from "./context.js";
 
@@ -30,37 +30,45 @@ function correlationId(req: Request, res: Response): string {
   return id;
 }
 
+/** Prisma known-error mappings (avoid leaking internals); null when unmapped. */
+function prismaKnownError(anyErr: { code?: string }): { status: number; code: string; message: string; log: string | null } | null {
+  if (anyErr?.code === "P2002") {
+    return { status: 409, code: "CONFLICT", message: "A record with these unique values already exists", log: "prisma P2002 conflict" };
+  }
+  if (anyErr?.code === "P2025") {
+    return { status: 404, code: "NOT_FOUND", message: "Resource not found", log: null };
+  }
+  // Foreign-key restriction: the row is referenced by other records that must
+  // not be cascaded (e.g. a farm with bookings or purchase orders). Without
+  // this mapping the conflict surfaced as a raw 500.
+  if (anyErr?.code === "P2003") {
+    return { status: 409, code: "DEPENDENT_RECORDS", message: "This record is still referenced by other data and cannot be removed yet", log: "prisma P2003 foreign key restriction" };
+  }
+  return null;
+}
+
+function setRetryAfter(res: Response, err: AppError): void {
+  if (err.retryAfterSeconds !== undefined && !res.headersSent) {
+    res.setHeader("Retry-After", String(Math.max(0, Math.ceil(err.retryAfterSeconds))));
+  }
+}
+
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   const reference = referenceCode();
   const requestId = correlationId(req, res);
 
   if (err instanceof AppError) {
     logger.info({ requestId, method: req.method, path: req.path, reference, code: err.code, status: err.status }, "app error");
+    setRetryAfter(res, err);
     return fail(res, err.status, err.code, err.message, err.details, reference);
   }
 
   // Prisma known errors -> structured API errors (avoid leaking internals)
   const anyErr = err as { code?: string; message?: string };
-  if (anyErr?.code === "P2002") {
-    logger.warn({ requestId, method: req.method, path: req.path, reference }, "prisma P2002 conflict");
-    return fail(res, 409, "CONFLICT", "A record with these unique values already exists", undefined, reference);
-  }
-  if (anyErr?.code === "P2025") {
-    return fail(res, 404, "NOT_FOUND", "Resource not found", undefined, reference);
-  }
-  // Foreign-key restriction: the row is referenced by other records that must
-  // not be cascaded (e.g. a farm with bookings or purchase orders). Without
-  // this mapping the conflict surfaced as a raw 500.
-  if (anyErr?.code === "P2003") {
-    logger.warn({ requestId, method: req.method, path: req.path, reference }, "prisma P2003 foreign key restriction");
-    return fail(
-      res,
-      409,
-      "DEPENDENT_RECORDS",
-      "This record is still referenced by other data and cannot be removed yet",
-      undefined,
-      reference
-    );
+  const known = prismaKnownError(anyErr);
+  if (known) {
+    if (known.log) logger.warn({ requestId, method: req.method, path: req.path, reference }, known.log);
+    return fail(res, known.status, known.code, known.message, undefined, reference);
   }
 
   // Pool exhaustion. Prisma stops waiting for a free connection after

@@ -4,8 +4,10 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * AgroBridge Android wrapper.
  * - Bundled SPA mode (default): webDir = dist, API base injected at build time
  *   via VITE_API_BASE_URL (see apps/web/src/lib/api.ts).
- * - The deployed WEB_ORIGIN must include "https://localhost" (Capacitor origin)
- *   or the absolute site URL when using server.url mode.
+ * - The app origin is https://agrobridge.local (server.hostname below), NOT
+ *   the generic https://localhost every Capacitor app shares. The API must
+ *   list it in NATIVE_APP_ORIGINS (body session transport) and WEB_ORIGIN
+ *   (CORS) in every environment the APK talks to.
  *
  * Launch screen: themed natively by the Android splash resources
  * (res/values/styles.xml for API < 31, res/values-v31/styles.xml for 31+,
@@ -35,6 +37,7 @@ const config: CapacitorConfig = {
   },
   server: {
     androidScheme: "https",
+    hostname: "agrobridge.local",
   },
 };
 

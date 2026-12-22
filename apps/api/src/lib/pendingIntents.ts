@@ -33,8 +33,8 @@ export function idempotencyKeyOfMeta(metaStr: string | null): string | null {
 /**
  * Composes a payment's next metaStr from its CURRENT value, preserving the
  * client idempotency key when one is present. A plain
- * `JSON.stringify({ ...next })` silently destroys the key — which is exactly
- * how the webhook (F-02) and both void paths (F-23) turned a keyed retry into a
+ * `JSON.stringify({...next })` silently destroys the key — which is exactly
+ * how the webhook and both void paths turned a keyed retry into a
  * brand-new intent instead of a replay.
  */
 export function mergePaymentMeta(before: string | null, next: Record<string, unknown>): string {
@@ -57,7 +57,7 @@ export function mergePaymentMeta(before: string | null, next: Record<string, unk
  * Rows are read first and each is updated through its own conditional claim,
  * because a single `updateMany` cannot merge per-row JSON: the only shape it
  * can write is one constant `metaStr`, which is what used to shred the client's
- * key (F-23). At most one PENDING row can exist per (user, purpose) thanks to
+ * key. At most one PENDING row can exist per (user, purpose) thanks to
  * `Payment_user_purpose_pending_key`, so this is a one-row loop in practice;
  * a row settled between the read and its update simply fails the claim and is
  * not counted.

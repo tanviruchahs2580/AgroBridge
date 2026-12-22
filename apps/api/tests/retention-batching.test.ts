@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { registerFarmer } from "./helpers.js";
 import { runRetention } from "../src/shared/retention.js";
 // @ts-expect-error -- plain-JS production script (no type declarations).

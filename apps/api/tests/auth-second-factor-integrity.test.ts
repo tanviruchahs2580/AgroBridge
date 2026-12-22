@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { consumeOtpChallenge, totpAt } from "../src/lib/otp.js";
 import { app, registerFarmer, createUserWithRole, requestStepUpCode } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
+import { LOGIN_THROTTLE } from "../src/modules/auth/accountThrottle.js";
 
 /**
  * Second-factor integrity:
@@ -17,7 +18,7 @@ import { prisma } from "../src/lib/prisma.js";
 
 const nowStep = () => Math.floor(Date.now() / 30_000);
 const IMPOSSIBLE_CODE = "000000";
-const MAX_FAILURES = 10;
+const MAX_FAILURES = LOGIN_THROTTLE.BACKOFF_AFTER_FAILURES;
 
 async function enrolledAdmin() {
   const admin = await createUserWithRole("ADMIN");
@@ -30,7 +31,7 @@ async function enrolledAdmin() {
 }
 
 describe("AUTH-3 — wrong TOTP codes count toward the account lockout", () => {
-  it("ten wrong codes with the right password lock the account, even against the right code", async () => {
+  it("repeated wrong codes back the account off, even against the right code", async () => {
     const admin = await enrolledAdmin();
     for (let i = 0; i < MAX_FAILURES; i++) {
       const res = await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
@@ -46,7 +47,8 @@ describe("AUTH-3 — wrong TOTP codes count toward the account lockout", () => {
   it("a login that completes both factors still clears earlier failures", async () => {
     const admin = await enrolledAdmin();
     for (let i = 0; i < MAX_FAILURES - 1; i++) {
-      await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
+      const bad = await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
+      expect(bad.body.error.code).toBe("TOTP_INVALID");
     }
     const good = await request(app)
       .post("/api/v1/auth/login")
@@ -60,12 +62,15 @@ describe("AUTH-3 — wrong TOTP codes count toward the account lockout", () => {
   it("the TOTP prompt itself (no code sent) neither counts nor clears", async () => {
     const admin = await enrolledAdmin();
     for (let i = 0; i < MAX_FAILURES - 1; i++) {
-      await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
+      const bad = await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
+      expect(bad.body.error.code).toBe("TOTP_INVALID");
     }
     const prompt = await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234" });
     expect(prompt.body.error.code).toBe("TOTP_REQUIRED");
-    // Nothing was cleared by the password-only step: the tenth wrong code locks.
-    await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
+    // Nothing was cleared by the password-only step: the next wrong code
+    // reaches the threshold, and the attempt after that is backed off.
+    const fifth = await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234", totp: IMPOSSIBLE_CODE });
+    expect(fifth.body.error.code).toBe("TOTP_INVALID");
     const locked = await request(app).post("/api/v1/auth/login").send({ phone: admin.phone, password: "Test@1234" });
     expect(locked.status).toBe(429);
   });

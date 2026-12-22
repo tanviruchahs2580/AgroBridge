@@ -3,7 +3,7 @@ import { RETRIEVAL_WEIGHTS } from "./knowledge.js";
 import { LOW_CONFIDENCE_THRESHOLD, type AiContext } from "./types.js";
 
 /**
- * Score → confidence mapping for BOTH engines, in one place (F-43).
+ * Score → confidence mapping for BOTH engines, in one place.
  *
  * The offline engine used to compute this inline and the hosted adapter
  * hardcoded `0.75`/`0.45` — "grounded" meant only "something was retrieved", so

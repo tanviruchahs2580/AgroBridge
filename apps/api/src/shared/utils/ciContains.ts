@@ -1,5 +1,5 @@
 /**
- * Case-insensitive substring match across BOTH dialects (AUD-V3).
+ * Case-insensitive substring match across BOTH dialects.
  *
  * SQLite's LIKE is ASCII-case-insensitive; PostgreSQL's is case-sensitive —
  * so the same `contains` filter silently behaved differently in dev (SQLite)

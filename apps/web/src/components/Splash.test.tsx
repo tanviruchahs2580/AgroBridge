@@ -1,5 +1,5 @@
 /**
- * Splash overlay (F-29 — 0% coverage) and the shared public-language key.
+ * Splash overlay (0% coverage) and the shared public-language key.
  *
  * `staticOnly` is the reduced-motion / test path: no timers, no animation, the
  * branded frame and the ready line. The language comes from the storage key the

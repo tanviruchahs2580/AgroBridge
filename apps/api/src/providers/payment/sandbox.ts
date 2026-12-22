@@ -4,16 +4,16 @@ import { CreatePaymentInput, PaymentIntent, PaymentProvider } from "./types.js";
 /**
  * Deterministic sandbox payment provider.
  * - Succeeds unless input.forceFail is set, in which case it refuses to open a
- *   session (the same failure shape a live gateway produces when it cannot
- *   create one).
+ * session (the same failure shape a live gateway produces when it cannot
+ * create one).
  * - Every response clearly carries mode:"sandbox".
  * NEVER exposed as a real payment method in production UI.
  *
- * F-14: the payments route's sandbox branch does not call this class — it
+ * the payments route's sandbox branch does not call this class — it
  * builds its own SBX- ref — so the methods below are exercised directly by
  * tests/payment-sandbox-provider.test.ts instead of through the route. The
- * class is still the configured provider object (`getPaymentProvider()`), so
- * `name`/`mode` drive `paymentsReadiness()` and the route's mode check.
+ * class is still the configured provider object (`getPaymentProvider`), so
+ * `name`/`mode` drive `paymentsReadiness` and the route's mode check.
  */
 export class SandboxPaymentProvider implements PaymentProvider {
   readonly name = "sandbox";

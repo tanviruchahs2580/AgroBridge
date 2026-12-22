@@ -64,6 +64,7 @@ apps/web/playwright-report/
 .env*
 !.env.example
 !.env.production
+!.env.android
 
 # Local debug/validation artifacts (never commit)
 *.apk
@@ -105,6 +106,7 @@ qa-evidence/*
 # …except the committed verification receipts (see CONTRIBUTING.md)
 !qa-evidence/receipts/
 !qa-evidence/receipts/**
+!qa-evidence/test-inventory.json
 
 # Quality-tool outputs (knip/jscpd)
 jscpd-report/

@@ -122,7 +122,7 @@ jobs:
 
       - name: Build PWA bundle
         working-directory: apps/web
-        run: npm run build
+        run: npm run build:android
 
       - name: Decode keystore from secret
         env:

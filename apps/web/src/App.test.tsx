@@ -1,12 +1,12 @@
 /**
- * The application shell (F-29 — App.tsx was 380 lines at 0% coverage).
+ * The application shell (App.tsx was 380 lines at 0% coverage).
  *
  * App.tsx owns the routing table, the signed-in chrome (header, nav, skip link,
  * theme + language toggles), the per-route document title and the guest/authed
  * split. The behaviours pinned here are the ones with meaning beyond markup:
  * a guest hitting a protected route lands on /login, an authed user never sees
  * /login, an unknown path renders the 404 with the app-name title, the language
- * control's accessible name contains its visible text (WCAG 2.5.3, F-34), and
+ * control's accessible name contains its visible text (WCAG 2.5.3, ), and
  * clicking a nav link re-titles the document.
  *
  * The lazy route chunk for Home is stubbed: this file is about the shell, not

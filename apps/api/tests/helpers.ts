@@ -1,7 +1,7 @@
 import request from "supertest";
 import bcrypt from "bcryptjs";
 import { createApp } from "../src/app.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 export const app = createApp();
 

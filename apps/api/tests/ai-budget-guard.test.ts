@@ -34,12 +34,12 @@ vi.stubGlobal("fetch", fetchMock);
 type Gateway = typeof import("../src/providers/ai/gateway.js");
 
 let gateway: Gateway;
-let prisma: typeof import("../src/lib/prisma.js")["prisma"];
+let prisma: typeof import("../src/infrastructure/database/prisma.js")["prisma"];
 let registry: typeof import("../src/infrastructure/metrics.js")["registry"];
 
 beforeAll(async () => {
   gateway = await import("../src/providers/ai/gateway.js");
-  ({ prisma } = await import("../src/lib/prisma.js"));
+  ({ prisma } = await import("../src/infrastructure/database/prisma.js"));
   ({ registry } = await import("../src/infrastructure/metrics.js"));
 }, 120_000);
 

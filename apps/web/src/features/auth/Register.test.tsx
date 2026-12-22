@@ -1,5 +1,5 @@
 /**
- * Component test for the consent checkbox (PRD-05/AUD-150).
+ * Component test for the consent checkbox (PRD-05/).
  *
  * Registering now requires accepting the Terms + Privacy Policy: the API
  * refuses a body without `consent: true`, so the form must (a) block submit
@@ -12,7 +12,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 
-const { mockApi, mockSetTokens } = vi.hoisted(() => ({ mockApi: vi.fn(() => Promise.resolve({ accessToken: "a", refreshToken: "r" })), mockSetTokens: vi.fn() }));
+const { mockApi, mockSetTokens } = vi.hoisted(() => ({ mockApi: vi.fn((..._args: unknown[]) => Promise.resolve({ accessToken: "a", refreshToken: "r" })), mockSetTokens: vi.fn() }));
 
 vi.mock("../../lib/session", () => ({
   useSession: () => ({ session: { lang: "bn", fullName: "Test", role: "FARMER" }, refresh: async () => {} }),

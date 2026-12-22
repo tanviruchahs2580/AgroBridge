@@ -63,7 +63,7 @@ export interface PaymentProvider {
    * Server-to-server validation of a gateway-issued val_id, where the gateway
    * offers one. The webhook holds every adapter that exposes this to a
    * VALID/VALIDATED verdict before it settles — an IPN's signature proves the
-   * POST came from the gateway, not that the transaction settled (PAY-01).
+   * POST came from the gateway, not that the transaction settled.
    * Adapters without it (sandbox) settle on their own documented contract.
    */
   validateOrder?(valId: string): Promise<OrderValidation>;

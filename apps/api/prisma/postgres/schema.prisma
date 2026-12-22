@@ -627,8 +627,9 @@ model PendingUploadPurge {
 }
 
 model LoginAttempt {
-  phoneKey    String    @id // salted sha256 of the normalized phone — no PII at rest
-  count       Int       @default(0)
-  lockedUntil DateTime?
-  updatedAt   DateTime  @updatedAt
+  phoneKey      String    @id // salted sha256 of the normalized phone — no PII at rest
+  count         Int       @default(0)
+  lockedUntil   DateTime? // legacy hard-lock window (pre-back-off rows); honoured until it lapses
+  lastFailureAt DateTime? // most recent failed login; the progressive back-off is measured from here
+  updatedAt     DateTime  @updatedAt
 }

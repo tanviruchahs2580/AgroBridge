@@ -1,7 +1,7 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
-import { logger } from "./lib/logger.js";
-import { prisma } from "./lib/prisma.js";
+import { logger } from "./shared/logging/logger.js";
+import { prisma } from "./infrastructure/database/prisma.js";
 
 const app = createApp();
 
@@ -9,7 +9,7 @@ const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, "AgroBridge API started");
 });
 
-// Bound the socket lifecycle (F-09). Node's defaults hold a request for up to
+// Bound the socket lifecycle. Node's defaults hold a request for up to
 // 300 s and headers for 60 s — longer than any client waits, which is how a
 // queued request turns into a user staring at a spinner while the instance keeps
 // the work alive. These values fail first, so the client's own timeout is not the
@@ -20,7 +20,7 @@ server.headersTimeout = env.HEADERS_TIMEOUT_MS;
 // front of a 60 s load-balancer idle timeout. See config/env.ts.
 if (env.KEEPALIVE_TIMEOUT_MS !== undefined) server.keepAliveTimeout = env.KEEPALIVE_TIMEOUT_MS;
 // Opt-in for the same reason: a limit belongs where the fronting proxy is sized,
-// because Node's accept queue is exactly the place F-05 measured as invisible to
+// because Node's accept queue is exactly the place measured as invisible to
 // the in-process guard. Node's default is no limit.
 if (env.SERVER_MAX_CONNECTIONS !== undefined) server.maxConnections = env.SERVER_MAX_CONNECTIONS;
 logger.info(

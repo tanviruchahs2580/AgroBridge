@@ -2,27 +2,27 @@ import type { PrismaClient } from "@prisma/client";
 import { drainPendingPurges } from "../providers/storage/purgeQueue.js";
 
 /**
- * Data-retention enforcement (SEC-06 / ADR-0011) — the single source of truth
+ * Data-retention enforcement (ADR-0011) — the single source of truth
  * for the policy and its executor. Two callers share this module:
- *   - `npm run retention` (scripts/retention.mjs, manual/CI), and
- *   `GET /api/v1/ops/retention` (the Vercel cron that runs it in production —
- *   apps/api/vercel.json `crons`), so the scheduled and manual paths can never
- *   drift apart.
+ * - `npm run retention` (scripts/retention.mjs, manual/CI), and
+ * `GET /api/v1/ops/retention` (the Vercel cron that runs it in production —
+ * apps/api/vercel.json `crons`), so the scheduled and manual paths can never
+ * drift apart.
  *
  * Policy — stated here and in docs/data-protection.md:
- *   - expired or revoked refresh tokens older than 30 days;
- *   - consumed or expired OTP challenges older than 24 hours (dead auth
- *     secrets have no retention value);
- *   - AuditLog rows older than 180 days (security-trail retention window);
- *   - PendingUploadPurge rows older than 30 days — but only AFTER one final
- *     drain attempt, so the last failure reason is retried before the row is
- *     dropped (otherwise a permanently failing key would pin the row forever).
- *     A dropped row is the last record of a blob that was never deleted, so
- *     the run returns those keys (`abandonedPurgeKeys`, DOM-4) and the caller
- *     logs and counts them — the drop is policy, the leak must be visible;
- *   - AnalyticsEvent / Notification / AiUsageLog / AdvisoryQuery rows older
- *     than 180 days — these four previously sat outside every retention
- *     window and grew without bound (AUD-V3).
+ * - expired or revoked refresh tokens older than 30 days;
+ * - consumed or expired OTP challenges older than 24 hours (dead auth
+ * secrets have no retention value);
+ * - AuditLog rows older than 180 days (security-trail retention window);
+ * - PendingUploadPurge rows older than 30 days — but only AFTER one final
+ * drain attempt, so the last failure reason is retried before the row is
+ * dropped (otherwise a permanently failing key would pin the row forever).
+ * A dropped row is the last record of a blob that was never deleted, so
+ * the run returns those keys (`abandonedPurgeKeys`, DOM-4) and the caller
+ * logs and counts them — the drop is policy, the leak must be visible;
+ * - AnalyticsEvent / Notification / AiUsageLog / AdvisoryQuery rows older
+ * than 180 days — these four previously sat outside every retention
+ * window and grew without bound.
  */
 export const RETENTION_POLICY = {
   refreshTokensDays: 30,

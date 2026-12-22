@@ -130,7 +130,9 @@ describe("features/advisor — upload status survives a language switch", () => 
     await act(async () => {});
 
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
-    const big = new File([new Uint8Array(8 * 1024 * 1024 + 1)], "big.jpg", { type: "image/jpeg" });
+    // 5 MB: over the 4 MB ceiling the API and the platform enforce. In jsdom
+    // compression cannot run, so this also covers the fallback-original path.
+    const big = new File([new Uint8Array(5 * 1024 * 1024)], "big.jpg", { type: "image/jpeg" });
     Object.defineProperty(input, "files", { value: [big], configurable: true });
     await act(async () => {
       input?.dispatchEvent(new Event("change", { bubbles: true }));

@@ -1,5 +1,5 @@
 /**
- * Build/CI config invariants that nothing else gates (F-33, F-42).
+ * Build/CI config invariants that nothing else gates (see ).
  *
  * Both defects were the same shape: a config value that made a gate *vacuous*
  * or *blind* rather than red, so the failure mode was a green run nobody could

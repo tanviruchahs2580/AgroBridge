@@ -3,15 +3,18 @@ import { withResilience } from "../resilience.js";
 import {
   AiContext,
   AiAnswer,
+  abstainAnswer,
   expertVerificationNote,
   unreviewedTreatmentNote,
   unreviewedTreatmentRequired,
+  LOW_CONFIDENCE_THRESHOLD,
   AiProvider,
   AiProviderError,
 } from "./types.js";
 import { retrieve, sanitizeQuestion, KB_VERSION, kbVersionOf, sourceRefOf, type KbEntry } from "./knowledge.js";
 import { assessHostedAnswer } from "./scoring.js";
 import { buildChatMessages, type ChatMessage } from "./prompt.js";
+import { servableEntry, withholdTreatment, UnsourcedTreatmentMode } from "./treatment.js";
 
 export { buildChatMessages };
 export type { ChatMessage };
@@ -24,7 +27,7 @@ export type { ChatMessage };
  * `promptVersion` and in gateway log context; the offline engine has no prompt
  * and omits the field (`kb-retrieval-v1` is its template identity).
  *
- * v2 — F-07 restructure: farm context (crop/stage/district/weather) moved from
+ * v2 restructure: farm context (crop/stage/district/weather) moved from
  * the instruction region into the delimited untrusted-reference block, and the
  * language line is now a fixed literal per enum value; v1 interpolated the raw
  * user-supplied crop name above the fence.
@@ -113,22 +116,28 @@ export class OpenAiCompatibleProvider implements AiProvider {
   private readonly retryDelayMs: number;
   private readonly corpus: KbEntry[] | undefined;
   private readonly kbVersion: string;
+  private readonly treatmentMode: UnsourcedTreatmentMode | undefined;
 
   /**
-   * `corpus` is an evaluation-only override, as on the offline engine:
-   * production constructs the adapter without one and retrieves from the
-   * built-in KB; an override reports its own content hash as the KB version.
+   * `corpus` and `treatmentMode` are evaluation-only overrides, as on the
+   * offline engine: production constructs the adapter without them, retrieves
+   * from the built-in KB and follows AI_UNSOURCED_TREATMENT_MODE. An override
+   * reports its own content hash as the KB version.
    */
-  constructor(opts: { retryDelayMs?: number; corpus?: KbEntry[] } = {}) {
+  constructor(opts: { retryDelayMs?: number; corpus?: KbEntry[]; treatmentMode?: UnsourcedTreatmentMode } = {}) {
     this.retryDelayMs = opts.retryDelayMs ?? RETRY_DELAY_MS;
     this.corpus = opts.corpus;
+    this.treatmentMode = opts.treatmentMode;
     this.kbVersion = opts.corpus ? kbVersionOf(opts.corpus) : KB_VERSION;
   }
 
   async ask(question: string, ctx: AiContext): Promise<AiAnswer> {
     const sanitized = sanitizeQuestion(question);
     const { entries, scores } = retrieve(sanitized.toLowerCase(), ctx.cropName, this.corpus);
-    const messages = buildChatMessages(sanitized, ctx, entries);
+    const mode = this.treatmentMode ?? env.AI_UNSOURCED_TREATMENT_MODE;
+    // An unsourced entry's treatment sentences never reach the model: the
+    // reference carries only what may be served.
+    const messages = buildChatMessages(sanitized, ctx, mode === "withhold" ? entries.map((e) => servableEntry(e, mode)) : entries);
 
     const res = await withResilience(
       "openai-compatible",
@@ -157,9 +166,35 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const assessment = assessHostedAnswer(answer, entries, scores, ctx.lang);
     const refs = assessment.supported ? entries.map((e) => e.id) : [];
     const sources = assessment.supported ? entries.map(sourceRefOf) : [];
+    const namesUnreviewedInput = unreviewedTreatmentRequired(answer, assessment.supported ? entries : []);
 
-    let text = answer;
-    if (assessment.lowConfidenceFlag) {
+    // Withhold mode: the model may still repeat a dose from memory. A generated
+    // answer that names or doses an input loses those sentences and is served
+    // in the low-confidence band; an answer that was all treatment becomes the
+    // abstention, citing nothing.
+    const withheld =
+      mode === "withhold" && namesUnreviewedInput ? withholdTreatment(answer) : { text: answer, withheld: false };
+    if (withheld.withheld && !withheld.text) {
+      return {
+        answer: abstainAnswer(ctx.lang),
+        confidence: 0.3,
+        provider: this.name,
+        model: this.model,
+        lowConfidenceFlag: true,
+        groundedRefs: [],
+        groundedSources: [],
+        tokensIn: usage?.prompt_tokens,
+        tokensOut: usage?.completion_tokens,
+        kbVersion: this.kbVersion,
+        promptVersion: PROMPT_VERSION,
+        responseModel: providerText(body.model, 80),
+        systemFingerprint: providerText(body.system_fingerprint, 80),
+      };
+    }
+    const lowConfidenceFlag = withheld.withheld || assessment.lowConfidenceFlag;
+
+    let text = withheld.text;
+    if (lowConfidenceFlag) {
       text += expertVerificationNote(ctx.lang);
     }
     // F-44: the same unreviewed-agrochemical guard the offline engine applies.
@@ -167,16 +202,16 @@ export class OpenAiCompatibleProvider implements AiProvider {
     // an ungrounded answer that names/doses an input is always flagged. The
     // guard sees only the entries that SUPPORT the answer (AI-3): an
     // unsupported answer must not borrow a retrieved entry's review status.
-    if (unreviewedTreatmentRequired(answer, assessment.supported ? entries : [])) {
+    if (!withheld.withheld && namesUnreviewedInput) {
       text += unreviewedTreatmentNote(ctx.lang);
     }
 
     return {
       answer: text,
-      confidence: assessment.confidence,
+      confidence: withheld.withheld ? Math.min(assessment.confidence, LOW_CONFIDENCE_THRESHOLD - 0.05) : assessment.confidence,
       provider: this.name,
       model: this.model,
-      lowConfidenceFlag: assessment.lowConfidenceFlag,
+      lowConfidenceFlag,
       groundedRefs: refs,
       groundedSources: sources,
       tokensIn: usage?.prompt_tokens,

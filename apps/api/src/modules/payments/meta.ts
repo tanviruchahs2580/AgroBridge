@@ -13,15 +13,15 @@ import { mergePaymentMeta } from "../../lib/pendingIntents.js";
  *
  * Two things happen in one conditional update, so a caller cannot do one
  * without the other:
- *  - the `status: "PENDING"` predicate is the idempotency gate: `true` means
- *    THIS caller won the claim; a lost claim means another settlement path
- *    (webhook, sandbox confirm, reconciliation) already applied it, and the
- *    caller must not apply side effects again;
- *  - the final `metaStr` is composed from the row's CURRENT value, so a client
- *    idempotency key survives settlement — a client retrying intent creation
- *    after a lost response must still find this payment once it is no longer
- *    PENDING (F-02: the webhook used to overwrite metaStr wholesale and destroy
- *    the key, turning the retry into a second payable intent).
+ * - the `status: "PENDING"` predicate is the idempotency gate: `true` means
+ * THIS caller won the claim; a lost claim means another settlement path
+ * (webhook, sandbox confirm, reconciliation) already applied it, and the
+ * caller must not apply side effects again;
+ * - the final `metaStr` is composed from the row's CURRENT value, so a client
+ * idempotency key survives settlement — a client retrying intent creation
+ * after a lost response must still find this payment once it is no longer
+ * PENDING (the webhook used to overwrite metaStr wholesale and destroy
+ * the key, turning the retry into a second payable intent).
  */
 export async function claimPendingPayment(
   tx: Prisma.TransactionClient,

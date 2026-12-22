@@ -7,14 +7,22 @@ import { otherLang, t } from "./lib/i18n";
 import type { DictKey, Lang } from "./lib/i18n";
 import { usePublicLang } from "./lib/publicLanguage";
 import { isOnline, onOnlineStatusChange, wakeBackend } from "./lib/api";
-import { flushAll, onDrop as onQueueDrop, onSync as onQueueSync, onStorageError as onQueueStorageError, dropToastMessage, syncToastMessage, size as queuedMutations, subscribe as subscribeQueue } from "./lib/offlineQueue";
+
+// The offline queue loads lazily (one shared promise): it is not on the
+// first-paint path, and a static import here would pull it into the entry
+// chunk and defeat the dynamic import in lib/api.ts. Effects subscribe once
+// the module lands; the boot flush runs after subscribing, in load order.
+let queuePromise: Promise<typeof import("./lib/offlineQueue")> | null = null;
+function loadQueue(): Promise<typeof import("./lib/offlineQueue")> {
+  queuePromise ??= import("./lib/offlineQueue");
+  return queuePromise;
+}
 import { track } from "./lib/analytics";
 import { BottomNav, Sidebar, Skeleton, UiLangProvider, useToast } from "./components/ui";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PageTransition } from "./components/PageTransition";
 import { TopBar } from "./components/TopBar";
 import { Splash } from "./components/Splash";
-import { onEnqueue as onOfflineEnqueue } from "./lib/offlineQueue";
 // `m` (not `motion`): the animation features are provided once at the root via
 // LazyMotion in main.tsx, which keeps the full motion component — gestures,
 // drag, layout projection — out of the initial bundle. Same component, same
@@ -72,8 +80,20 @@ function useIsOnline(): boolean {
 
 /** Pending offline mutation count for UI badges. */
 function useQueuedCount(): number {
-  const [count, setCount] = useState(queuedMutations());
-  useEffect(() => subscribeQueue(setCount), []);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    let unsubscribe: (() => void) | undefined;
+    void loadQueue().then((oq) => {
+      if (!live) return;
+      setCount(oq.size());
+      unsubscribe = oq.subscribe(setCount);
+    });
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, []);
   return count;
 }
 
@@ -323,10 +343,19 @@ export default function App() {
   // Offline mutation queue: flush at boot and whenever connectivity returns.
   useEffect(() => {
     wakeBackend(); // warm the idle-spun-down hosted API during splash/login
-    void flushAll();
-    return onOnlineStatusChange((online) => {
-      if (online) void flushAll();
+    let live = true;
+    let unsubscribeOnline: (() => void) | undefined;
+    void loadQueue().then((oq) => {
+      if (!live) return;
+      void oq.flushAll();
+      unsubscribeOnline = onOnlineStatusChange((online) => {
+        if (online) void oq.flushAll();
+      });
     });
+    return () => {
+      live = false;
+      unsubscribeOnline?.();
+    };
   }, []);
 
   // Queued-change outcomes. A flush that saved work says so, once, with
@@ -336,24 +365,62 @@ export default function App() {
   // callback, and the window-event mirror that used to sit beside it made every
   // queued mutation raise the toast twice.
   const toast = useToast();
-  useEffect(() => onOfflineEnqueue(() => toast.info(t("offlineBanner", lang))), [toast, lang]);
-  useEffect(() => onQueueSync((count) => toast.success(syncToastMessage(count, lang))), [toast, lang]);
+  useEffect(() => {
+    let live = true;
+    let unsubscribe: (() => void) | undefined;
+    void loadQueue().then((oq) => {
+      if (!live) return;
+      unsubscribe = oq.onEnqueue(() => toast.info(t("offlineBanner", lang)));
+    });
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, [toast, lang]);
+  useEffect(() => {
+    let live = true;
+    let unsubscribe: (() => void) | undefined;
+    void loadQueue().then((oq) => {
+      if (!live) return;
+      unsubscribe = oq.onSync((count) => toast.success(oq.syncToastMessage(count, lang)));
+    });
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, [toast, lang]);
 
   // Permanent queue drop: the server refused the queued change for
   // good and the queue discarded it — the user hears which change was lost
   // instead of the failure staying in console.warn.
-  useEffect(
-    () => onQueueDrop((entry, _status, outcome) => toast.error(dropToastMessage(entry, outcome, lang))),
-    [toast, lang]
-  );
+  useEffect(() => {
+    let live = true;
+    let unsubscribe: (() => void) | undefined;
+    void loadQueue().then((oq) => {
+      if (!live) return;
+      unsubscribe = oq.onDrop((entry, _status, outcome) => toast.error(oq.dropToastMessage(entry, outcome, lang)));
+    });
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, [toast, lang]);
 
   // Queue persistence failure: private-mode/quota storage rejects the write and
   // the queued change survives only in this tab's memory. Say so at once —
   // finding out after the reload that closed the app is how work is lost twice.
-  useEffect(
-    () => onQueueStorageError(() => toast.error(t("queueStorageFailed", lang))),
-    [toast, lang]
-  );
+  useEffect(() => {
+    let live = true;
+    let unsubscribe: (() => void) | undefined;
+    void loadQueue().then((oq) => {
+      if (!live) return;
+      unsubscribe = oq.onStorageError(() => toast.error(t("queueStorageFailed", lang)));
+    });
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, [toast, lang]);
 
   // Route-view analytics + bilingual document.title + move focus to main on navigation.
   useEffect(() => {

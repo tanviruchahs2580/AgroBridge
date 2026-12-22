@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { totpAt } from "../src/lib/otp.js";
 import { app, createUserWithRole, requestStepUpCode } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * AUTH-18: the TOTP secret sat in `User.totpSecret` as plaintext base32, so a

@@ -67,7 +67,7 @@ export default function Settings() {
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpErr, setOtpErr] = useState<string | null>(null);
 
-  // The step-up code the deletion submit must carry (SEC-04); the send-code
+  // The step-up code the deletion submit must carry; the send-code
   // button and input are the shared StepUpAuth widget (the wallet's withdrawal
   // form mounts the same one).
   const [delOtp, setDelOtp] = useState("");
@@ -79,7 +79,7 @@ export default function Settings() {
   const [deleteErr, setDeleteErr] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  // ── Administrator two-step verification (SEC-04) ──
+  // ── Administrator two-step verification ──
   // No status read exists for the enrolment, so the panel starts unknown/off
   // and learns "enabled" the only two ways it can: a successful activation, or
   // the API's 409 when an already-enrolled admin asks to enrol again.

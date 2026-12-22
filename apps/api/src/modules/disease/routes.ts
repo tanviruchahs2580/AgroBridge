@@ -11,7 +11,7 @@ import { requirePermission } from "../../middleware/rbac.js";
 import { ok } from "../../middleware/context.js";
 import { getAuth } from "../../shared/auth-context.js";
 import { env } from "../../config/env.js";
-import { createRedisStore } from "../../lib/rateLimitRedis.js";
+import { createRedisStore } from "../../infrastructure/rateLimitRedis.js";
 import { DISEASE_IMAGE_MAX_BYTES, getCase, listOwnCases, readCaseImage, reviewCase, submitDiseaseCase } from "./service.js";
 
 export const diseaseRouter = Router();
@@ -46,7 +46,7 @@ diseaseRouter.post("/cases", uploadLimiter, async (req, res, next) => {
     const upload = await readSingleFileUpload(req, {
       fileField: "image",
       maxFileBytes: DISEASE_IMAGE_MAX_BYTES,
-      fileTooLargeMessage: "Image exceeds 8MB limit",
+      fileTooLargeMessage: `Image exceeds ${DISEASE_IMAGE_MAX_BYTES / 1024 / 1024}MB limit`,
       fieldNames: ["cropCycleId", "cropGuess"],
       maxFieldBytes: 1024,
     });

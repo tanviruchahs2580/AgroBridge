@@ -1,7 +1,7 @@
 import { Redis } from "ioredis";
 import type { Store, Options, ClientRateLimitInfo } from "express-rate-limit";
 import { limiterStoreErrorsTotal } from "../infrastructure/metrics.js";
-import { logger } from "../lib/logger.js";
+import { logger } from "../shared/logging/logger.js";
 
 /**
  * Multi-instance-safe rate-limit store backed by fixed-window counters in
@@ -18,7 +18,7 @@ import { logger } from "../lib/logger.js";
  * bucket stayed rate-limited until someone deleted the key by hand. The
  * `ttl == -1` branch heals exactly those orphans (pre-existing keys that
  * lost their TTL get one re-attached) instead of locking their holders out
- * forever (AUD-V3).
+ * forever.
  */
 const BUMP_AND_TTL_LUA = `local count = redis.call('INCR', KEYS[1])
 local ttl = redis.call('TTL', KEYS[1])
@@ -47,7 +47,7 @@ function connectionFor(redisUrl: string): SharedConnection {
     // A hung limiter must not hang a request: every command gets a bounded
     // window, and when disconnected commands fail immediately instead of
     // queueing — the store fails open (ADR-0010) rather than buffering an
-    // unbounded backlog (WP-05 serverless shape; TLS comes from the rediss://
+    // unbounded backlog (serverless shape; TLS comes from the rediss://
     // URL itself).
     commandTimeout: 2_000,
     enableOfflineQueue: false,

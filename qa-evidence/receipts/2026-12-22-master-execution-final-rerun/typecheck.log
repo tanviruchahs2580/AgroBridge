@@ -1,0 +1,13 @@
+
+> agrobridge@1.4.3 typecheck
+> npm run typecheck --workspace apps/api && npm run typecheck --workspace apps/web
+
+
+> @agrobridge/api@1.4.3 typecheck
+> tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.json
+
+
+> @agrobridge/web@1.4.3 typecheck
+> tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json
+
+

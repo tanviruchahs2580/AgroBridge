@@ -1,4 +1,6 @@
 export class AppError extends Error {
+  /** When set, the error handler emits it as a `Retry-After` header (seconds). */
+  public retryAfterSeconds?: number;
   constructor(
     public status: number,
     public code: string,
@@ -24,6 +26,7 @@ export const forbidden = (msg = "You do not have permission to perform this acti
   new AppError(403, "FORBIDDEN", msg);
 export const notFound = (entity = "Resource") => new AppError(404, "NOT_FOUND", `${entity} not found`);
 export const conflict = (msg: string) => new AppError(409, "CONFLICT", msg);
+export const payloadTooLarge = (msg = "Payload too large") => new AppError(413, "PAYLOAD_TOO_LARGE", msg);
 export const unprocessable = (msg: string, details?: unknown) => new AppError(422, "UNPROCESSABLE", msg, details);
 export const tooMany = (msg = "Too many requests, please try again later") =>
   new AppError(429, "RATE_LIMITED", msg);
@@ -32,8 +35,12 @@ export const tooMany = (msg = "Too many requests, please try again later") =>
  * it fires for unknown numbers too — the message must never reveal whether the
  * account exists.
  */
-export const accountLocked = (msg = "Too many failed attempts for this account. Try again in a few minutes.") =>
-  new AppError(429, "ACCOUNT_LOCKED", msg);
+export const accountLocked = (msg = "Too many failed attempts for this account. Try again in a few minutes.", retryAfterSeconds?: number) => {
+  const err = new AppError(429, "ACCOUNT_LOCKED", msg);
+  if (retryAfterSeconds !== undefined) err.retryAfterSeconds = retryAfterSeconds;
+  return err;
+};
+export const registrationClosed = () => new AppError(403, "REGISTRATION_CLOSED", "Registration is currently closed");
 /** Password-reset OTP rejected: the code was wrong (attempt counted).*/
 export const otpInvalid = (msg = "Incorrect verification code") => new AppError(400, "OTP_INVALID", msg);
 /** Password-reset OTP missing, consumed, expired or out of attempts.*/

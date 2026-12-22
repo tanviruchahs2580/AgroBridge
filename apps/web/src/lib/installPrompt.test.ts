@@ -14,7 +14,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { useInstallPrompt } from "./installPrompt";
-import type { InstallPrompt } from "./installPrompt";
+
+type InstallPrompt = ReturnType<typeof useInstallPrompt>;
 
 /** The hook's latest return value, captured from the probe's render. */
 let latest: InstallPrompt | null = null;

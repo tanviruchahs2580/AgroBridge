@@ -655,6 +655,7 @@
     "risks[].titleBn: string",
     "risks[].titleEn: string",
     "risks[].type: string",
+    "simulated: boolean",
     "source: string"
   ]
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer, createUserWithRole } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * Security matrix: IDOR, privilege escalation, token abuse, upload abuse.
@@ -77,7 +77,7 @@ describe("Security deep-dive", () => {
   it("upload abuse: oversized image rejected before write", async () => {
     const f = await registerFarmer();
     const boundary = "abuse-test";
-    const huge = Buffer.alloc(9 * 1024 * 1024, 0xff); // >8MB fake jpeg
+    const huge = Buffer.alloc(9 * 1024 * 1024, 0xff); // >4MB fake jpeg
     huge[0] = 0xff; huge[1] = 0xd8;
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="x.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`),

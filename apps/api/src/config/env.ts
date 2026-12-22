@@ -16,7 +16,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
   /**
-   * The dev-only auth shortcuts, as an EXPLICIT switch (F-77).
+   * The dev-only auth shortcuts, as an EXPLICIT switch.
    *
    * Two behaviours hang off "not production" in `modules/auth/routes.ts`: a new
    * registration is created with `phoneVerified: true`, and
@@ -48,7 +48,7 @@ const schema = z.object({
   API_PUBLIC_URL: z.string().url().optional(),
   DATABASE_URL: z.string().min(1),
   /**
-   * Prisma pool size for this instance (F-06). Unset keeps Prisma's default
+   * Prisma pool size for this instance. Unset keeps Prisma's default
    * (`cpus * 2 + 1`), which was 9 connections on the audited box — the fleet's
    * total must stay inside the database's own `max_connections`, so the right
    * value depends on how many instances run, not on a constant. Applied to
@@ -68,7 +68,7 @@ const schema = z.object({
   RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().positive().default(15),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   /**
-   * Login attempts per window per ACCOUNT (F-04 from the 10k audit). Keyed by the
+   * Login attempts per window per ACCOUNT (from the 10k audit). Keyed by the
    * account an attempt names, not by address, so one neighbour behind a carrier
    * NAT cannot spend a user's budget — see middleware/rateLimitKeys.ts. CI's e2e
    * job raises it for its throwaway instance because a browser suite signs in far
@@ -76,7 +76,7 @@ const schema = z.object({
    */
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   /**
-   * Refresh rotations per window per PRESENTED TOKEN (SEC-01). /refresh used to
+   * Refresh rotations per window per PRESENTED TOKEN. /refresh used to
    * share the login limiter, whose key fell back to the shared address for a
    * body with no phone — a few dozen users behind one carrier-NAT address could
    * log each other out mid-session. Keyed on the token fingerprint now, so the
@@ -92,22 +92,22 @@ const schema = z.object({
    */
   REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   /**
-   * Worker threads used for bcrypt hashing (F-02). Unset selects
+   * Worker threads used for bcrypt hashing. Unset selects
    * `min(4, cores - 1)`. `0` disables the pool and hashes on the event loop —
    * the pre-fix behaviour, kept as an operational escape hatch.
    */
   BCRYPT_POOL_SIZE: z.coerce.number().int().min(0).max(16).optional(),
   /**
    * Largest number of requests this instance will work on at once. Beyond it the
-   * API answers 503 + Retry-After instead of queueing without bound (F-05).
+   * API answers 503 + Retry-After instead of queueing without bound.
    *
    * Measured on the audited box (one instance, ~150 req/s sustainable for a
    * mixed authenticated read load), under a deliberately unbounded 1 000-user
    * burst of the same query mix:
    *
    *   ceiling 256  → 11 438 req served, 143 req/s, p50 1 142 ms, 14.6 % over 30 s, 0 shed
-   *   ceiling  24  → 27 267 req handled, 341 req/s, p50   385 ms,  6.1 % over 30 s, 21 807 shed
-   *   guard off    → 12 203 req served, 153 req/s, p50   954 ms, 13.1 % over 30 s
+   *   ceiling 24   → 27 267 req handled, 341 req/s, p50 385 ms, 6.1 % over 30 s, 21 807 shed
+   *   guard off    → 12 203 req served, 153 req/s, p50 954 ms, 13.1 % over 30 s
    *
    * Too high a ceiling protects nothing: the excess waits in the socket accept
    * backlog, where no middleware runs, so it is neither admitted nor refused and
@@ -118,7 +118,7 @@ const schema = z.object({
    */
   MAX_CONCURRENT_REQUESTS: z.coerce.number().int().nonnegative().default(128),
   /**
-   * Socket-level timeouts, in milliseconds (F-09). Node's defaults are 300 s for
+   * Socket-level timeouts, in milliseconds. Node's defaults are 300 s for
    * a whole request and 60 s for headers, so a stalled or queued request could be
    * held for minutes — longer than any client waits. Both are shortened to fail
    * before the web client's own 45 s timeout expires.
@@ -157,6 +157,27 @@ const schema = z.object({
    * next accepted code. Rotating it strands sealed secrets (re-enrolment needed).
    */
   TOTP_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "TOTP_ENCRYPTION_KEY must be 64 hex characters (32 bytes)").optional(),
+  /**
+   * Who may register while SMS cannot deliver. `open` (default) preserves
+   * pilot behaviour: registration issues tokens before phone verification.
+   * `verified-only` lets unverified accounts read but answers every write
+   * outside /auth with PHONE_NOT_VERIFIED. `closed` refuses registration
+   * (403) unless the normalized phone is in REGISTRATION_ALLOWED_PHONES.
+   * Flip to `closed`/`verified-only` when real SMS lands (owner decision).
+   */
+  REGISTRATION_MODE: z.enum(["open", "verified-only", "closed"]).default("open"),
+  /** Comma-separated phone numbers admitted while REGISTRATION_MODE=closed. */
+  REGISTRATION_ALLOWED_PHONES: z.string().optional(),
+  /**
+   * Session transport policy. `origin-policy` (default): requests from a web
+   * Origin (or no Origin) are cookie-only — responses never carry a refresh
+   * token and a body-carried one is rejected; requests from an origin listed
+   * in NATIVE_APP_ORIGINS keep the body transport. `legacy` restores dual
+   * transport for one release as the rollback switch.
+   */
+  SESSION_TRANSPORT: z.enum(["origin-policy", "legacy"]).default("origin-policy"),
+  /** Comma-separated native-app origins (e.g. the Capacitor origin) that keep body transport. */
+  NATIVE_APP_ORIGINS: z.string().optional(),
   /** pino level (debug|info|warn|error|silent); unset = info, silent in tests. */
   LOG_LEVEL: z.string().optional(),
   REDIS_URL: z.string().optional(), // when set, rate limiting uses Redis (multi-instance safe)
@@ -169,6 +190,14 @@ const schema = z.object({
    */
   WEATHER_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().default(600),
   AI_PROVIDER: z.enum(["offline", "openai-compatible"]).default("offline"),
+  /**
+   * What an UNSOURCED knowledge-base entry may serve. `withhold` removes every
+   * sentence that names or doses a fertiliser or pesticide and appends the
+   * expert-verification referral; `warn` serves the entry unchanged with the
+   * review-pending note. The default withholds: a warning does not undo a
+   * wrong dose.
+   */
+  AI_UNSOURCED_TREATMENT_MODE: z.enum(["withhold", "warn"]).default("withhold"),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
   OPENAI_MODEL: z.string().default("gpt-4o-mini"),
@@ -181,7 +210,7 @@ const schema = z.object({
    */
   AI_USER_MONTHLY_BUDGET_PAISA: z.coerce.number().int().positive().default(50_00),
   /**
-   * Advisory requests per hour PER USER (F-03). The quota is now charged to the
+   * Advisory requests per hour PER USER. The quota is now charged to the
    * account rather than to the caller's address, so the fleet-wide ceiling is
    * (active users x this) — the monthly budget breaker above guards spend, and
    * this is the per-user fairness knob.
@@ -191,7 +220,7 @@ const schema = z.object({
   PAYMENT_PROVIDER: z.enum(["sandbox", "sslcommerz"]).default("sandbox"),
   SSLCOMMERZ_STORE_ID: z.string().optional(),
   SSLCOMMERZ_STORE_PASSWORD: z.string().optional(),
-  // Only the literals are accepted (PAY-07): sslcommerzMode treats every value
+  // Only the literals are accepted: sslcommerzMode treats every value
   // except the literal "false" as the sandbox host, so "False", "0" or "1"
   // used to fall through to sandbox silently. Fail fast at parse time instead.
   SSLCOMMERZ_SANDBOX: z.union([z.literal("true"), z.literal("false")]).optional(),
@@ -204,7 +233,7 @@ const schema = z.object({
   ALLOW_SANDBOX_PAYMENTS_IN_PRODUCTION: z.enum(["0", "1"]).optional(),
   SMS_PROVIDER: z.enum(["sandbox", "none", "http"]).default("sandbox"),
   /**
-   * SEC-04: enforces the step-up gates on withdrawals and account deletion.
+   * enforces the step-up gates on withdrawals and account deletion.
    * Auto-on when SMS actually delivers (`SMS_PROVIDER=http`); an explicit
    * opt-out (`0`) or opt-in (`1`) overrides that for deployments running the
    * accepted placeholder providers — a gate whose code can never be delivered
@@ -214,18 +243,18 @@ const schema = z.object({
    */
   STEP_UP_ENFORCEMENT: z.enum(["0", "1"]).optional(),
   /**
-   * WP-05: when "1", a production boot without REDIS_URL refuses to start —
+   * when "1", a production boot without REDIS_URL refuses to start —
    * per-instance in-memory limiters are then a configuration error instead of
    * a quiet fail-open (ADR-0010 stays: the store itself still fails open on
    * Redis errors). Default off; the operator flips it after provisioning Redis
-   * (OA-03, docs/runbooks/redis-limiter.md).
+   * (see docs/runbooks/redis-limiter.md).
    */
   REQUIRE_REDIS_LIMITER: z.enum(["0", "1"]).optional(),
   /**
    * Generic HTTP SMS gateway (SMS_PROVIDER=http): a POST endpoint that
    * receives `{ to, text }` with an optional bearer token and sender id.
    * Keeping it provider-agnostic means activating real OTP delivery is an
-   * operator env change, not a code change (OD-15).
+   * operator env change, not a code change.
    */
   SMS_API_URL: z.string().url().optional(),
   SMS_API_KEY: z.string().optional(),
@@ -495,22 +524,36 @@ export const primaryWebOrigin = primaryOriginOf(env.WEB_ORIGIN);
  * that is the Capacitor WebView origin the Android build uses. The docker
  * development stack opts back in via ALLOW_DEV_ORIGINS=1.
  */
-export function corsOrigins(webOrigin: string, opts: { prod: boolean; allowDevOrigins?: boolean }): string[] {
+export function corsOrigins(
+  webOrigin: string,
+  opts: { prod: boolean; allowDevOrigins?: boolean; nativeOrigins?: string },
+): string[] {
   const list = webOrigin.split(",").map((s) => s.trim()).filter(Boolean);
-  if (!opts.prod || opts.allowDevOrigins) return list;
-  return list.filter((origin) => {
-    let url: URL;
-    try {
-      url = new URL(origin);
-    } catch {
-      return false; // unparseable entries cannot be matched safely — drop them
-    }
-    const localHostname = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
-    return !(url.protocol === "http:" && localHostname);
-  });
+  const kept =
+    !opts.prod || opts.allowDevOrigins
+      ? list
+      : list.filter((origin) => {
+          let url: URL;
+          try {
+            url = new URL(origin);
+          } catch {
+            return false; // unparseable entries cannot be matched safely — drop them
+          }
+          const localHostname = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+          return !(url.protocol === "http:" && localHostname);
+        });
+  // Native app origins are deliberate operator configuration (the Capacitor
+  // WebView origin): always admitted, so setting NATIVE_APP_ORIGINS covers
+  // both the body session transport and CORS in one place.
+  const native = (opts.nativeOrigins ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  return [...new Set([...kept, ...native])];
 }
 
 export const corsAllowedOrigins = corsOrigins(env.WEB_ORIGIN, {
   prod: isProd,
   allowDevOrigins: env.ALLOW_DEV_ORIGINS === "1",
+  nativeOrigins: env.NATIVE_APP_ORIGINS,
 });

@@ -1,0 +1,98 @@
+
+> agrobridge@1.4.3 qa:knip
+> node scripts/knip-gate.mjs
+
+
+file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294
+  const arrayBuffer = new ArrayBuffer(ARRAY_BUFFER_SIZE);
+                      ^
+
+RangeError: Array buffer allocation failed
+    at new ArrayBuffer (<anonymous>)
+    at createBuffer (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294:23)
+    at prepareRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:208:55)
+    at parseSyncRawImpl (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:42:53)
+    at parseSyncRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/eager.js:16:10)
+    at parseSync (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/index.js:60:12)
+    at parseFile (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/typescript/ast-nodes.js:13:12)
+    at runPlugin (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:348:47)
+    at async WorkspaceWorker.runPlugins (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:428:33)
+    at async build (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/graph/build.js:181:35)
+
+Node.js v24.19.0
+node:internal/errors:985
+  const err = new Error(message);
+              ^
+
+Error: Command failed: npx knip --no-progress --no-exit-code --config knip.jsonc --exclude types,nsTypes --reporter json
+file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294
+  const arrayBuffer = new ArrayBuffer(ARRAY_BUFFER_SIZE);
+                      ^
+
+RangeError: Array buffer allocation failed
+    at new ArrayBuffer (<anonymous>)
+    at createBuffer (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294:23)
+    at prepareRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:208:55)
+    at parseSyncRawImpl (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:42:53)
+    at parseSyncRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/eager.js:16:10)
+    at parseSync (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/index.js:60:12)
+    at parseFile (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/typescript/ast-nodes.js:13:12)
+    at runPlugin (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:348:47)
+    at async WorkspaceWorker.runPlugins (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:428:33)
+    at async build (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/graph/build.js:181:35)
+
+Node.js v24.19.0
+
+    at genericNodeError (node:internal/errors:985:15)
+    at wrappedFn (node:internal/errors:539:14)
+    at checkExecSyncError (node:child_process:942:11)
+    at execFileSync (node:child_process:978:15)
+    at file:///C:/Users/DST/projects/Agro%20bridge%20app/scripts/knip-gate.mjs:150:13
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+    at async node:internal/modules/esm/loader:643:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  status: 1,
+  signal: null,
+  output: [
+    null,
+    '',
+    'file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294\r\n' +
+      '  const arrayBuffer = new ArrayBuffer(ARRAY_BUFFER_SIZE);\r\n' +
+      '                      ^\r\n' +
+      '\r\n' +
+      'RangeError: Array buffer allocation failed\r\n' +
+      '    at new ArrayBuffer (<anonymous>)\r\n' +
+      '    at createBuffer (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294:23)\r\n' +
+      '    at prepareRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:208:55)\r\n' +
+      '    at parseSyncRawImpl (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:42:53)\r\n' +
+      '    at parseSyncRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/eager.js:16:10)\r\n' +
+      '    at parseSync (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/index.js:60:12)\r\n' +
+      '    at parseFile (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/typescript/ast-nodes.js:13:12)\r\n' +
+      '    at runPlugin (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:348:47)\r\n' +
+      '    at async WorkspaceWorker.runPlugins (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:428:33)\r\n' +
+      '    at async build (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/graph/build.js:181:35)\r\n' +
+      '\r\n' +
+      'Node.js v24.19.0\r\n'
+  ],
+  pid: 86096,
+  stdout: '',
+  stderr: 'file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294\r\n' +
+    '  const arrayBuffer = new ArrayBuffer(ARRAY_BUFFER_SIZE);\r\n' +
+    '                      ^\r\n' +
+    '\r\n' +
+    'RangeError: Array buffer allocation failed\r\n' +
+    '    at new ArrayBuffer (<anonymous>)\r\n' +
+    '    at createBuffer (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:294:23)\r\n' +
+    '    at prepareRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:208:55)\r\n' +
+    '    at parseSyncRawImpl (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/common.js:42:53)\r\n' +
+    '    at parseSyncRaw (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/raw-transfer/eager.js:16:10)\r\n' +
+    '    at parseSync (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/oxc-parser/src-js/index.js:60:12)\r\n' +
+    '    at parseFile (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/typescript/ast-nodes.js:13:12)\r\n' +
+    '    at runPlugin (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:348:47)\r\n' +
+    '    at async WorkspaceWorker.runPlugins (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/WorkspaceWorker.js:428:33)\r\n' +
+    '    at async build (file:///C:/Users/DST/projects/Agro%20bridge%20app/node_modules/knip/dist/graph/build.js:181:35)\r\n' +
+    '\r\n' +
+    'Node.js v24.19.0\r\n'
+}
+
+Node.js v24.19.0

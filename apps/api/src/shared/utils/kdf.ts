@@ -4,7 +4,7 @@ import { hkdfSync } from "node:crypto";
  * Domain-separated key derivation from a root secret (RFC 5869 HKDF).
  *
  * Purpose-bound subkeys so no consumer reuses raw root-secret material in
- * another domain (SEC-03): OTP hashing and login-throttle salting both used
+ * another domain: OTP hashing and login-throttle salting both used
  * JWT_ACCESS_SECRET verbatim, so a compromise or reuse in one domain carried
  * into the others. Deterministic — no stored state, no new env var — and the
  * root secret stays the one artifact rotation manages

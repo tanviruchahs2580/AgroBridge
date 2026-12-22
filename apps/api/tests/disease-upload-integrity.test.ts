@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync, existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { registerFarmer } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { getStorageProvider } from "../src/providers/storage/index.js";
 import { stripJpegMetadata, JpegMetadataStripError } from "../src/shared/utils/jpeg.js";
 import {

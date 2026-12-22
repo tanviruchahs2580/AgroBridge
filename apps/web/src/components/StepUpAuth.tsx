@@ -8,7 +8,7 @@ import { mapError } from "../lib/errors-ui";
 import { Button, ErrorBanner, Input, Label, Spinner } from "./ui";
 
 /**
- * The step-up pair (SEC-04): request a fresh one-time code on the signed-in
+ * The step-up pair: request a fresh one-time code on the signed-in
  * account's phone, then hold the six digits the caller's submit must carry as
  * `otp`. Every gated action — account deletion and TOTP enrolment (Settings,
  * AUTH-5) and the wallet withdrawal — uses this same widget against the same endpoint, so the send

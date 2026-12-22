@@ -12,10 +12,10 @@ import { fileURLToPath } from "node:url";
  *  a. No import cycles — a cycle makes load order observable, so behaviour can
  *     differ between `tsx` (lazy) and a bundled build.
  *  b. Cross-module imports go through the other module's public entry points
- *     only: `routes.ts` (its HTTP adapter) or `service.ts` (its use cases).
- *     Reaching into any other `modules/<b>/<file>` couples two modules'
- *     internals. A service-only module (membership) is reached through its
- *     service.ts.
+ *     only: `index.ts` (its published surface), `routes.ts` (its HTTP
+ *     adapter) or `service.ts` (its use cases). Reaching into any other
+ *     `modules/<b>/<file>` couples two modules' internals. A service-only
+ *     module (membership) is reached through its index.ts.
  *  c. `providers/**` never imports `modules/**`: adapters are leaf
  *     dependencies of the application layer, not the other way round.
  *  d. The shared layers (`lib/**`, `shared/**`, `infrastructure/**`,
@@ -120,13 +120,13 @@ describe("import boundaries (apps/api/src)", () => {
       const to = /^apps\/api\/src\/modules\/([^/]+)\/(.+)$/.exec(e.to);
       if (!from || !to) return false;
       if (from[1] === to[1]) return false; // same module
-      return to[2] !== "routes.ts" && to[2] !== "service.ts";
+      return to[2] !== "routes.ts" && to[2] !== "service.ts" && to[2] !== "index.ts";
     };
     const violations = edges.filter(offender).map((e) => `${e.from} → ${e.to} (imports "${e.specifier}")`);
     expect(
       violations,
-      "Deep cross-module import(s) found. Import the other module's routes.ts or service.ts,\n" +
-        "or move the shared helper to src/shared/**:\n" +
+      "Deep cross-module import(s) found. Import the other module's index.ts (public entry),\n" +
+        "routes.ts or service.ts, or move the shared helper to src/shared/**:\n" +
         violations.map((v) => `  - ${v}`).join("\n"),
     ).toEqual([]);
   });
@@ -139,7 +139,7 @@ describe("import boundaries (apps/api/src)", () => {
     expect(
       violations,
       "A shared layer importing an application module — import the module's\n" +
-        "routes.ts/service.ts from the consumer instead, or move the piece down:\n" +
+        "index.ts/routes.ts/service.ts from the consumer instead, or move the piece down:\n" +
         violations.map((v) => `  - ${v}`).join("\n"),
     ).toEqual([]);
   });

@@ -1,6 +1,7 @@
 // @ts-check
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
+import vitest from "eslint-plugin-vitest";
 
 /**
  * Type-aware linting: the untyped `recommended` set cannot see promise misuse
@@ -61,7 +62,11 @@ export default tseslint.config(
   },
   {
     files: ["tests/**/*.ts"],
+    plugins: { vitest },
     rules: {
+      // A focused or disabled test silently shrinks the executed suite.
+      "vitest/no-focused-tests": "error",
+      "vitest/no-disabled-tests": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-floating-promises": "error",

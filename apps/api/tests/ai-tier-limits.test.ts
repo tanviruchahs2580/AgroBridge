@@ -23,12 +23,12 @@ process.env.AI_HOURLY_LIMIT = "2";
 
 let app: Express;
 let registerFarmer: typeof import("./helpers.js")["registerFarmer"];
-let prisma: typeof import("../src/lib/prisma.js")["prisma"];
+let prisma: typeof import("../src/infrastructure/database/prisma.js")["prisma"];
 let limits: typeof import("../src/modules/aiagent/limits.js");
 
 beforeAll(async () => {
   ({ app, registerFarmer } = await import("./helpers.js"));
-  ({ prisma } = await import("../src/lib/prisma.js"));
+  ({ prisma } = await import("../src/infrastructure/database/prisma.js"));
   limits = await import("../src/modules/aiagent/limits.js");
 }, 120_000);
 

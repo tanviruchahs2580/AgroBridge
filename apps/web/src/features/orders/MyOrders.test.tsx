@@ -1,5 +1,5 @@
 /**
- * Feature test for the orders screen's derived UI (AUD-V3 F1: 11 of 14
+ * Feature test for the orders screen's derived UI (11 of 14
  * feature directories had no unit tests — this covers one of the most-visited
  * screens). Mounts the real MyOrders with a canned list through the real
  * useResource seam and asserts what the farmer actually sees: localized

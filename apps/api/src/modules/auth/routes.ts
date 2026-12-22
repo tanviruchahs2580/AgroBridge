@@ -2,8 +2,8 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { randomBytes, createHash } from "node:crypto";
-import { prisma } from "../../lib/prisma.js";
-import { unauthorized, invalidCredentials, conflict, unprocessable, otpInvalid, otpExpired, forbidden, AppError } from "../../shared/errors/index.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { unauthorized, invalidCredentials, conflict, unprocessable, otpInvalid, otpExpired, forbidden, registrationClosed, AppError } from "../../shared/errors/index.js";
 import { requireAuth, signAccessToken } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { audit } from "../../middleware/audit.js";
@@ -11,9 +11,9 @@ import { limitersWaived, isTest, env, devAuthShortcuts } from "../../config/env.
 import { ok } from "../../middleware/context.js";
 import rateLimit from "express-rate-limit";
 import type { Store } from "express-rate-limit";
-import { createRedisStore } from "../../lib/rateLimitRedis.js";
+import { createRedisStore } from "../../infrastructure/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
-import { logger } from "../../lib/logger.js";
+import { logger } from "../../shared/logging/logger.js";
 import { normalizeBdPhone } from "../../shared/utils/phone.js";
 import { verifyPasswordAgainst, storedHashIsCheaper } from "./password.js";
 import { bcryptCost, bcryptHash } from "./bcryptPool.js";
@@ -26,7 +26,7 @@ import { assertStepUpOk, assertTotpLogin, consumeOtpChallenge, generateTotpSecre
 import { sealSecret } from "../../lib/secretBox.js";
 import { consumeTotp, issueOtpChallenge, OTP_TTL_MINUTES, resetCodeBudgetLeft, revokeOtherSessions, rotateRefreshToken } from "./service.js";
 import { maskPhone, maskEmail } from "../../shared/utils/mask.js";
-import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches } from "../../lib/sessionCookies.js";
+import { clearSessionCookies, CSRF_COOKIE, newCsrfToken, readCookie, REFRESH_COOKIE, setSessionCookies, csrfMatches, sessionTransportFor } from "../../lib/sessionCookies.js";
 import { stepUpEnforced } from "../../config/env.js";
 import { getAuth } from "../../shared/auth-context.js";
 
@@ -44,6 +44,7 @@ const redisStoreFor = (prefix: string, windowMs: number) =>
 const loginStore = redisStoreFor("auth-login", 15 * 60 * 1000);
 const refreshStore = redisStoreFor("auth-refresh", 15 * 60 * 1000);
 const otpRequestStore = redisStoreFor("auth-otp-request", 60 * 60 * 1000);
+const otpIpStore = redisStoreFor("auth-otp-ip", 60 * 60 * 1000);
 const otpVerifyStore = redisStoreFor("auth-otp-verify", 60 * 60 * 1000);
 const forgotStore = redisStoreFor("auth-pw-forgot", 60 * 60 * 1000);
 const resetStore = redisStoreFor("auth-pw-reset", 60 * 60 * 1000);
@@ -54,7 +55,7 @@ const addressCeilingStore = redisStoreFor("auth-address-ceiling", env.RATE_LIMIT
 export const authRouter = Router();
 
 // Brute-force protection: stricter than global limiter for auth endpoints.
-// Keyed by the ACCOUNT the attempt names, not by address (F-04): an IP-keyed
+// Keyed by the ACCOUNT the attempt names, not by address: an IP-keyed
 // login budget of 20/15min is spent by whoever gets there first, so one
 // neighbour behind the same carrier NAT can lock every other user out of their
 // own account. Per-account keying keeps the brute-force guarantee where it
@@ -94,7 +95,7 @@ const addressCeilingLimiter = rateLimit({
   handler: rateLimitHandler,
 });
 
-// Refresh limiter (SEC-01): rotation is high-entropy, so flooding it must still
+// Refresh limiter: rotation is high-entropy, so flooding it must still
 // cost something — but the budget belongs to the PRESENTED TOKEN, not to the
 // address. /refresh used to share loginLimiter, whose key fell back to `ip:`
 // for a body that carries no phone: with 15-minute access tokens and carrier-
@@ -116,7 +117,7 @@ const refreshLimiter = rateLimit({
 });
 
 // OTP request limiter: prevents SMS-pumping abuse. Keyed per authenticated user
-// (F-04) — the route is authenticated, so the budget belongs to the account
+// — the route is authenticated, so the budget belongs to the account
 // requesting codes rather than to everyone sharing its address. Mass abuse still
 // meets the per-address registration limit before it can create the accounts
 // this endpoint would drain.
@@ -128,6 +129,23 @@ const otpLimiter = rateLimit({
   keyGenerator: userOrIpKey,
   skip: () => limitersWaived || isTest,
   store: otpRequestStore,
+  message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many OTP requests. Please try again later." } },
+  handler: rateLimitHandler,
+});
+
+// Per-address OTP send ceiling (10/hour per IP bucket): the per-user limiter
+// above bounds one account; this bounds one address minting accounts to drain
+// SMS credit. The per-phone caps in the service are the instance-independent
+// guard; this is the address-level complement, following the otpLimiter
+// pattern (shared Redis store in production, memory otherwise).
+const otpIpLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  skip: () => limitersWaived || isTest,
+  store: otpIpStore,
   message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many OTP requests. Please try again later." } },
   handler: rateLimitHandler,
 });
@@ -162,7 +180,7 @@ const exportLimiter = rateLimit({
 });
 
 // Registration limiter: prevents mass account creation abuse. Deliberately
-// ADDRESS-keyed even after F-04 — this is the control that stops one actor
+// ADDRESS-keyed even after — this is the control that stops one actor
 // minting accounts in bulk, and an account-naming key here would be supplied by
 // the attacker. The NAT cost is real and accepted: the default allows a
 // household, and an operator serving a genuinely large shared address can raise
@@ -180,7 +198,7 @@ const registerLimiter = rateLimit({
 
 // Password-reset limiters: keyed by IP + the submitted phone so neither a
 // single source nor a single account can pump reset SMS or grind codes. The
-// phone in the key is NORMALIZED (SEC-03): the raw body value is
+// phone in the key is NORMALIZED: the raw body value is
 // caller-controlled, so raw-keying handed `+8801…`, `8801…` and Bengali-digit
 // spellings of one number separate budgets — a respelling bypass. Collapsing
 // every valid spelling onto its canonical form makes the budget
@@ -227,11 +245,21 @@ const bdPhoneSchema = z
  */
 export const POLICY_VERSION = "1.1";
 
+/**
+ * bcrypt truncates at 72 BYTES, so the ceiling is enforced in bytes: a
+ * 25-char Bengali password is 75 bytes and must be refused whole rather
+ * than silently truncated to its first 24 characters.
+ */
+const passwordSchema = z
+  .string()
+  .min(8)
+  .refine((p) => Buffer.byteLength(p, "utf8") <= 72, { message: "Password must be at most 72 bytes" });
+
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   phone: bdPhoneSchema,
   email: z.string().email().optional(),
-  password: z.string().min(8).max(72),
+  password: passwordSchema,
   langPref: z.enum(["bn", "en"]).default("bn"),
   // Consent capture (PRD-05/AUD-150): strictly true and required. A client
   // that does not send it gets 400 BAD_REQUEST by design — registration
@@ -241,7 +269,9 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   phone: z.string().min(1),
-  password: z.string().min(1),
+  // Bounded so the credential check itself cannot be fed unbounded input;
+  // generous enough that every registrable password (≤72 bytes) fits.
+  password: z.string().min(1).max(1024),
   // SEC-04: demanded only from accounts that enrolled a TOTP secret — the
   // login response says TOTP_REQUIRED first, then the code rides here.
   totp: z.string().regex(/^\d{6}$/).optional(),
@@ -260,9 +290,18 @@ async function issueRefreshToken(userId: string, deviceInfo?: string): Promise<s
   return raw;
 }
 
+/** Whether `phone` (already normalized) is admitted while registration is closed. */
+function registrationAllowed(phone: string): boolean {
+  return (env.REGISTRATION_ALLOWED_PHONES ?? "")
+    .split(",")
+    .map((p) => normalizeBdPhone(p.trim()))
+    .some((p) => p === phone);
+}
+
 authRouter.post("/register", registerLimiter, validate({ body: registerSchema }), async (req, res, next) => {
   try {
     const { fullName, phone, email, password, langPref } = req.body as z.infer<typeof registerSchema>;
+    if (env.REGISTRATION_MODE === "closed" && !registrationAllowed(phone)) throw registrationClosed();
 
     // Enumeration-safe duplicate handling: when the phone is already
     // registered the response is a plain success with guidance, so an attacker
@@ -313,15 +352,14 @@ authRouter.post("/register", registerLimiter, validate({ body: registerSchema })
     });
 
     const refreshToken = await issueRefreshToken(user.id, req.headers["user-agent"]);
-    // SEC-02: the token also rides the HttpOnly ab_rt cookie (with its readable
-    // CSRF pair) so browser clients can stop persisting tokens; the body copy
-    // stays for the migration window (Android, request-fixture clients).
+    // Cookie transport by default; the body copy rides only for native
+    // origins (see sessionCookies.ts).
     setSessionCookies(res, refreshToken, newCsrfToken());
     ok(
       res,
       {
         accessToken: signAccessToken(user.id, user.role),
-        refreshToken,
+        ...(sessionTransportFor(req) === "cookie+body" ? { refreshToken } : {}),
         user: { id: user.id, fullName: user.fullName, role: user.role, langPref: user.langPref },
       },
       201
@@ -417,11 +455,10 @@ authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: 
     await audit({ actorId: user.id, action: "AUTH_LOGIN", entityType: "User", entityId: user.id, ip: req.ip });
 
     const refreshToken = await issueRefreshToken(user.id, req.headers["user-agent"]);
-    // SEC-02: HttpOnly cookie alongside the body copy — see /refresh.
     setSessionCookies(res, refreshToken, newCsrfToken());
     ok(res, {
       accessToken: signAccessToken(user.id, user.role),
-      refreshToken,
+      ...(sessionTransportFor(req) === "cookie+body" ? { refreshToken } : {}),
       user: { id: user.id, fullName: user.fullName, role: user.role, langPref: user.langPref },
     });
   } catch (e) {
@@ -432,20 +469,27 @@ authRouter.post("/login", addressCeilingLimiter, loginLimiter, validate({ body: 
 // Refresh carries its own per-token budget (SEC-01) — see refreshLimiter above.
 // It must NOT share loginLimiter: that limiter's key falls back to the shared
 // address for a phone-less body, which is exactly the mass-logout failure mode.
-// SEC-02: the token arrives as the HttpOnly ab_rt cookie OR the request body —
-// the body transport stays accepted for the Android migration window and the
-// e2e request fixture; cookie-transport callers (no body token) must pass the
-// CSRF double-submit (X-CSRF-Token mirroring the readable ab_csrf cookie),
-// because a cross-site form/fetch can ride along with cookies but cannot read
-// them to fill the header.
+// Transport by Origin (see sessionCookies.ts): cookie-only callers send no
+// body token and must pass the CSRF double-submit (X-CSRF-Token mirroring the
+// readable ab_csrf cookie), because a cross-site form/fetch can ride along
+// with cookies but cannot read them to fill the header. Native origins keep
+// the body transport; SESSION_TRANSPORT=legacy restores it for everyone.
 authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshToken: z.string().min(10).max(2048).optional() }) }), async (req, res, next) => {
   try {
     const bodyToken = (req.body as { refreshToken?: string }).refreshToken;
     const cookieToken = readCookie(req, REFRESH_COOKIE);
-    if (!bodyToken && !csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE))) {
+    const transport = sessionTransportFor(req);
+    if (transport === "cookie") {
+      // Cookie-only callers: a body-carried token is never accepted, and the
+      // CSRF double-submit is mandatory.
+      if (bodyToken) throw unauthorized("Refresh token invalid or expired");
+      if (!csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE))) {
+        throw unauthorized("Missing or invalid CSRF token");
+      }
+    } else if (!bodyToken && !csrfMatches(req.headers["x-csrf-token"], readCookie(req, CSRF_COOKIE))) {
       throw unauthorized("Missing or invalid CSRF token");
     }
-    const refreshToken = bodyToken ?? cookieToken ?? "";
+    const refreshToken = (transport === "cookie" ? cookieToken : (bodyToken ?? cookieToken)) ?? "";
     if (refreshToken.length < 10) throw unauthorized("Refresh token invalid or expired");
 
     const stored = await prisma.refreshToken.findUnique({ where: { tokenHash: sha256(refreshToken) }, include: { user: true } });
@@ -471,7 +515,7 @@ authRouter.post("/refresh", refreshLimiter, validate({ body: z.object({ refreshT
 
     ok(res, {
       accessToken: signAccessToken(stored.user.id, stored.user.role),
-      refreshToken: newRaw,
+      ...(transport === "cookie+body" ? { refreshToken: newRaw } : {}),
     });
   } catch (e) {
     next(e);
@@ -614,7 +658,7 @@ authRouter.patch("/me", requireAuth, validate({ body: profileSchema }), async (r
  * (F-04); a request that has no valid session is rejected as 401 without
  * consuming anyone's window.
  */
-authRouter.post("/otp/request", requireAuth, otpLimiter, async (req, res, next) => {
+authRouter.post("/otp/request", requireAuth, otpLimiter, otpIpLimiter, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: getAuth(req).userId } });
     if (!user) throw unauthorized();
@@ -690,7 +734,7 @@ authRouter.post(
   "/password/reset",
   addressCeilingLimiter,
   resetLimiter,
-  validate({ body: z.object({ phone: bdPhoneSchema, otp: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(72) }) }),
+  validate({ body: z.object({ phone: bdPhoneSchema, otp: z.string().regex(/^\d{6}$/), newPassword: passwordSchema }) }),
   async (req, res, next) => {
     try {
       const { phone, otp, newPassword } = req.body as { phone: string; otp: string; newPassword: string };
@@ -727,7 +771,7 @@ authRouter.post(
  * a step-up code from being consumed by phone verification or password reset,
  * and vice versa.
  */
-authRouter.post("/otp/stepup", requireAuth, otpLimiter, async (req, res, next) => {
+authRouter.post("/otp/stepup", requireAuth, otpLimiter, otpIpLimiter, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: getAuth(req).userId } });
     if (!user) throw unauthorized();

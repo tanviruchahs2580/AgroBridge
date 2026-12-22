@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { retryDelayMs } from "./api.js";
 
 /**
- * F-08 from the 10k-concurrency audit.
+ * from the 10k-concurrency audit.
  *
  * Retries used to be exactly 300 ms then 900 ms. Every client that failed at the
  * same moment — which is what a degrading server produces, since they all failed

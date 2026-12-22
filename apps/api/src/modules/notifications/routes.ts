@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { ok } from "../../middleware/context.js";
@@ -15,7 +15,7 @@ notificationsRouter.use(requireAuth);
 
 const listQuery = z.object({
   // Case-insensitive on input; unknown categories are rejected (400) instead of
-  // silently returning the unfiltered list (F-04).
+  // silently returning the unfiltered list.
   category: z
     .string()
     .transform((s) => s.toUpperCase())

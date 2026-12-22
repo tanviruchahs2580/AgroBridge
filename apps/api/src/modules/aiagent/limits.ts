@@ -1,5 +1,5 @@
 /**
- * Per-tier AI advisory quota (F-62).
+ * Per-tier AI advisory quota.
  *
  * The seed advertised "Unlimited AI advisory" on SILVER/GOLD while every
  * account was capped at the flat `AI_HOURLY_LIMIT` (default 30) — a sold

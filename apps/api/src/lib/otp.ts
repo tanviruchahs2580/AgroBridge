@@ -1,23 +1,23 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "./prisma.js";
+import { prisma } from "../infrastructure/database/prisma.js";
 import { deriveSubkey } from "../shared/utils/kdf.js";
 import { AppError } from "../shared/errors/index.js";
 import { env } from "../config/env.js";
 
 /**
  * The OTP/TOTP core, shared by the auth module (phone verification, password
- * reset, step-up issuance) and the money-path re-auth gates (SEC-04).
+ * reset, step-up issuance) and the money-path re-auth gates.
  *
  * OTP challenges: hashed with a domain-separated HKDF subkey of
- * JWT_ACCESS_SECRET (SEC-03 — see shared/utils/kdf.ts), attempts consumed by
+ * JWT_ACCESS_SECRET (see shared/utils/kdf.ts), attempts consumed by
  * ONE atomic conditional update before the code comparison, so parallel
  * guesses can never exceed the cap on either engine.
  */
 
 const OTP_MAX_ATTEMPTS = 5;
 
-// Domain-separated OTP pepper (SEC-03): this used to be JWT_ACCESS_SECRET
+// Domain-separated OTP pepper: this used to be JWT_ACCESS_SECRET
 // itself, reusing the token-signing key as a hash pepper. One-time deploy
 // effect (documented in shared/utils/kdf.ts): in-flight challenges invalidate.
 const OTP_PEPPER = deriveSubkey(env.JWT_ACCESS_SECRET, "otp-hash-v1");
@@ -62,7 +62,9 @@ export async function consumeOtpChallenge(
     const now = await prisma.otpChallenge.findUnique({ where: { id: challenge.id } });
     return !now || now.consumedAt || now.expiresAt <= new Date() ? "no_active" : "too_many";
   }
-  if (challenge.codeHash !== otpHash(challenge.phone, code)) return "invalid";
+  const expectedHash = Buffer.from(otpHash(challenge.phone, code), "utf8");
+  const storedHash = Buffer.from(challenge.codeHash, "utf8");
+  if (expectedHash.length !== storedHash.length || !timingSafeEqual(expectedHash, storedHash)) return "invalid";
   const consumed = await prisma.$transaction(async (tx) => {
     const claim = await tx.otpChallenge.updateMany({ where: { id: challenge.id, consumedAt: null }, data: { consumedAt: new Date() } });
     if (claim.count !== 1) return false;
@@ -147,7 +149,7 @@ export function totpOtpauthUrl(phone: string, secret: string): string {
 }
 
 /**
- * Login-time TOTP gate (SEC-04): throwing, not boolean, so the caller's
+ * Login-time TOTP gate: throwing, not boolean, so the caller's
  * continuation is guarded by exception flow — the session is issued only when
  * this returns normally, and the user-supplied code never appears in a
  * caller-side condition. An absent code fails the verifier (it cannot match

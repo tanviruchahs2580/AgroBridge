@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -27,7 +26,8 @@ function buildIdentity() {
       // not a git checkout (e.g. source archive) — leave unknown
     }
   }
-  return { version, commit, builtAt: new Date().toISOString() };
+  // AGRO_BUILD_TIME pins the stamp for reproducible-build comparisons.
+  return { version, commit, builtAt: process.env.AGRO_BUILD_TIME ?? new Date().toISOString() };
 }
 
 export default defineConfig(async () => {
@@ -63,11 +63,9 @@ export default defineConfig(async () => {
         });
       },
     },
-    // NOTE: VitePWA is intentionally disabled. The plugin's build-time Rollup
-    // resolver cannot follow bare .ts relative imports (Vite 6 limitation),
-    // and no service worker is built: public/sw.js is the one-time kill switch
-    // only. main.tsx registers nothing — offline writes queue in
-    // lib/offlineQueue.ts and sync when connectivity returns.
+    // No service worker is built: public/sw.js is the one-time kill switch
+    // for the legacy precaching worker only. main.tsx registers nothing —
+    // offline writes queue in lib/offlineQueue.ts and sync on reconnect.
   ],
   resolve: {
     extensions: [".mjs", ".js", ".ts", ".tsx", ".json"],
@@ -76,10 +74,13 @@ export default defineConfig(async () => {
     },
   },
   server: {
-    host: "0.0.0.0",
+    // Loopback by default: a network-exposed dev server is a remote-code
+    // execution surface (Vite advisory GHSA-p4f5-76q4-ffq7). Set
+    // AGRO_DEV_HOST=0.0.0.0 only for physical-device testing on a trusted
+    // network. No `cors: true`: Vite's default origin restriction stays.
+    host: process.env.AGRO_DEV_HOST ?? "localhost",
     port: 5173,
     strictPort: true,
-    cors: true,
     // No hard-coded LAN IP: set AGRO_HMR_HOST to the machine's LAN address
     // (and optionally AGRO_HMR_PORT) when testing from physical devices.
     hmr: process.env.AGRO_HMR_HOST
@@ -90,10 +91,9 @@ export default defineConfig(async () => {
     },
   },
   preview: {
-    host: "0.0.0.0",
+    host: process.env.AGRO_DEV_HOST ?? "localhost",
     port: 4173,
     strictPort: true,
-    cors: true,
   },
   };
 });

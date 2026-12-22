@@ -70,6 +70,22 @@ CLI-side (config loading); the query engine is unaffected. Verified: `npm audit 
 findings**, the prisma CLI (migrate deploy / generate / db seed via the test suite's global setup)
 runs clean under 3.22.5, and the API suite is green.
 
+Resolved by remediation (2026-12-21, master-plan WP-1.1): `cross-spawn` (critical,
+GHSA-ghv9-86vm-4v8m + 2 high) forced to `^7.1.2` and the nested `@babel/*` `semver` copies
+(GHSA-rfgr-cjwv-66j6) forced to `^7.8.6`, both via root `overrides` — the parents' ranges pinned the
+vulnerable copies, the fixed versions are same-major. `vite@6.4.5 → 6.4.6` (exact pin),
+`@capacitor/* 8.5.2 → 8.7.1`, `helmet 8.3.0 → 8.3.1`, and the unused `vite-plugin-pwa` removed.
+Verified: `npm audit --omit=dev --audit-level=moderate` = **0 findings**; full tree has no
+critical/high findings. The 16 remaining moderate nodes are all dev-only tooling chains, waived
+below until their gated major bumps land.
+
+| CVE/GHSA | Package | Severity | Why accepted | Compensating control | Expiry date |
+|---|---|---|---|---|---|
+| GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g (via `minimatch`) | glob, flat-cache, rimraf, file-entry-cache, eslint (web) | Moderate | The chain enters through ESLint 8.57.1 (web), end-of-life upstream; every fix path is ESLint 10, which is master-plan WP-2.5 (gated on the runtime work). No in-range fix exists | Web lint tooling only, run locally and in CI over this repository's own paths; never installed in production images. Production tree audited clean (2026-12-21) | **2027-02-19** |
+| GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 | minimatch (via `@typescript-eslint/*`, knocked on into `eslint-plugin-vitest`, `typescript-eslint`) | Moderate | Patched minimatch is 11.x; the installed copies come from ranges declared by the current typescript-eslint line, so clearing it needs that major refresh (master-plan WP-2.5). Supersedes the 2026-11-12 minimatch row above (same GHSA-g3hv) | Lint tooling only over repository-owned paths; no attacker-supplied glob reaches it. Production tree audited clean (2026-12-21) | **2027-02-19** |
+| GHSA-w5hq-g745-h8pq (via `uuid`) | autocannon, hyperid, uuid | Moderate | `autocannon` is pinned at 7.15 by master-plan WP-6.2 (8.x/9.x are single releases with no patch, barred by the version policy §3.3). The vulnerable `uuid` functions are never invoked — see the 2026-11-12 row above for the per-caller proof | Local load-test tooling only (`scripts/loadtest.mjs`); not present in any shipped image. Production tree audited clean (2026-12-21) | **2027-02-19** |
+| GHSA-rwwr-mcmf-whxp (via `plist`/`simple-plist`, `xcode`, `native-run`, `@capacitor/cli`) | @capacitor/cli dev chain | High | `plist` <5.0.1 reachable only through `@capacitor/cli`'s iOS tooling (`xcode`, `native-run`). This repository is Android-only: no iOS target exists, no workflow runs iOS project generation, and the Android build/sync paths do not load those parsers. The fixed `plist` 5.x is a major its immediate parents do not accept; clearing it needs a Capacitor major (master-plan WP-2.9, device-gated) | DevDependency of the web workspace only; never in production images or the APK's runtime. Production tree audited clean (2026-12-22). Revisit with WP-2.9 | **2027-02-19** |
+
 Rules:
 
 - No waivers for runtime dependencies without staff-engineer + security-engineer sign-off.

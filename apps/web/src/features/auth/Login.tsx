@@ -25,7 +25,7 @@ export default function Login() {
   const [fieldErrs, setFieldErrs] = useState<{ phone?: string; password?: string; totp?: string }>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // TOTP second step (SEC-04): the first, password-only attempt is answered
+  // TOTP second step: the first, password-only attempt is answered
   // with 401 TOTP_REQUIRED for accounts that enforce the authenticator factor.
   // The field stays hidden until the server asks for it, so a plain
   // login form never shows an input it does not need.
@@ -169,7 +169,7 @@ export default function Login() {
           </div>
         </Field>
 
-        {/* SEC-04: the second step, revealed only on 401 TOTP_REQUIRED. Same
+        {/*: the second step, revealed only on 401 TOTP_REQUIRED. Same
             digits-only one-time-code shape as the SMS code inputs (Reset,
             Settings); the label names the authenticator app, not SMS. */}
         {needsTotp && (

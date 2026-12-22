@@ -99,7 +99,7 @@ describe("password reset via SMS code", () => {
   // account itself now caps how many reset codes it is issued per hour.
   it("caps reset codes issued to one account per hour, whatever the address (AUTH-2)", async () => {
     const f = await registerFarmer();
-    const { prisma } = await import("../src/lib/prisma.js");
+    const { prisma } = await import("../src/infrastructure/database/prisma.js");
     // Five codes already issued this hour (as if from five other addresses).
     for (let i = 0; i < 5; i++) {
       await prisma.otpChallenge.create({

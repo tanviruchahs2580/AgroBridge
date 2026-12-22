@@ -1,6 +1,6 @@
 import busboy from "busboy";
 import type { Request } from "express";
-import { AppError, badRequest } from "../shared/errors/index.js";
+import { AppError, badRequest, payloadTooLarge } from "../shared/errors/index.js";
 
 export interface UploadedFile {
   data: Buffer;
@@ -51,7 +51,7 @@ class UploadCollector {
     }
     const chunks: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-    stream.on("limit", () => this.fail(badRequest(this.options.fileTooLargeMessage)));
+    stream.on("limit", () => this.fail(payloadTooLarge(this.options.fileTooLargeMessage)));
     this.fileDone = new Promise((settle) => {
       stream.on("end", () => {
         if (!stream.truncated) this.file = { data: Buffer.concat(chunks), declaredMimeType: info.mimeType.trim().toLowerCase() };
@@ -130,7 +130,7 @@ export function readSingleFileUpload(req: Request, options: SingleFileUploadOpti
     let received = 0;
     req.on("data", (chunk: Buffer) => {
       received += chunk.length;
-      if (received > options.maxFileBytes + ENVELOPE_OVERHEAD_BYTES && !collector.failure) abandon(badRequest("Payload too large"));
+      if (received > options.maxFileBytes + ENVELOPE_OVERHEAD_BYTES && !collector.failure) abandon(payloadTooLarge("Payload too large"));
     });
     req.on("end", () => collector.failure && settle());
     req.on("error", () => {

@@ -1,11 +1,11 @@
 /**
- * Account & settings screen (F-29 — 113 lines, 0% coverage before this file).
+ * Account & settings screen (113 lines, 0% coverage before this file).
  *
  * What is pinned here is what the screen is for: the profile form is prefilled
  * from `GET /auth/me` before the first paint of the fields, and a save sends only
  * what the API accepts (trimmed, empty optionals omitted) — the failure modes
  * being a blank form on a slow read and a payload that would clear a field the
- * user never touched. The SEC-04 suites pin the two later gates: account
+ * user never touched. The suites pin the two later gates: account
  * deletion carries a fresh step-up `otp`, and the administrator TOTP panel
  * enrols, activates, reads a 409 re-enrol as "already enabled", and surfaces a
  * wrong authenticator code with the dedicated bilingual copy.

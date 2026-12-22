@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer, getAdmin } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
-import { refNo } from "../src/lib/money.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
+import { refNo } from "../src/shared/utils/money.js";
 
 /**
  * C-06/C-22 residual: every money list is returned as a capped slice with no

@@ -151,6 +151,6 @@ describe("disease upload routes strip PNG/WebP metadata before storing", () => {
 
 /** The cases table above shares one farmer; counting after all attempts. */
 async function prisma0(f: Awaited<ReturnType<typeof registerFarmer>>): Promise<number> {
-  const { prisma } = await import("../src/lib/prisma.js");
+  const { prisma } = await import("../src/infrastructure/database/prisma.js");
   return prisma.diseaseCase.count({ where: { userId: f.user.id } });
 }

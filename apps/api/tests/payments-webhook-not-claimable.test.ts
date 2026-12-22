@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app, getAdmin, registerFarmer } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { sslcommerzSignature } from "../src/modules/payments/settlement.js";
 import { env } from "../src/config/env.js";
-import { logger } from "../src/lib/logger.js";
-import { registry } from "../src/lib/metrics.js";
+import { logger } from "../src/shared/logging/logger.js";
+import { registry } from "../src/infrastructure/metrics.js";
 
 /**
  * F-24: a captured gateway payment the webhook cannot apply used to be answered

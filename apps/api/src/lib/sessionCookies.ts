@@ -3,31 +3,40 @@ import type { CookieOptions, Request, Response } from "express";
 import { env, isProd } from "../config/env.js";
 
 /**
- * SEC-02 session cookies: the refresh token rides an HttpOnly cookie so a
- * successful XSS cannot read it out of localStorage, while the request body
- * transport stays accepted for the migration window (the Android APK and any
- * client that cannot carry cross-site cookies). Two cookies, both scoped to
- * the auth surface:
+ * Session cookies: the refresh token rides an HttpOnly cookie so a
+ * successful XSS cannot read it out of browser storage. Two cookies:
  *
  *   ab_rt   — the opaque refresh token; HttpOnly, unreadable by scripts.
  *   ab_csrf — a random token the client echoes in X-CSRF-Token; readable, so
- *             the double-submit check can run. Requests that authenticate with
- *             a body refresh token skip CSRF: possession of the secret itself
- *             is the proof, and the Android migration window plus the e2e
- *             request fixture both send that form.
+ *             the double-submit check can run.
  *
- * In production, SameSite=None + Partitioned + Secure: the production web
- * and API sit on different Vercel domains, so the cookie is third-party from
- * the page's perspective — a SameSite=Lax cookie would never ride a
- * credentials-included XHR, and Chrome stores third-party cookies only when
- * they carry Partitioned (CHIPS), which also scopes them to the site that
- * created them. Outside production the cookie is plain SameSite=Lax without
- * Secure (see cookieOptions), because the vite proxy serves web and API from
- * one origin over http. Where a
- * browser still refuses the cookie, the body transport keeps working and the
- * web client mirrors its refresh token in per-tab sessionStorage as the
- * documented fallback (never localStorage).
+ * Transport is chosen by the browser-set Origin header (page scripts cannot
+ * forge it): web origins and origin-less requests are cookie-only — no
+ * refresh token in response bodies, body-carried tokens rejected. Native
+ * app origins (NATIVE_APP_ORIGINS, e.g. Capacitor) keep the body transport
+ * because the WebView cannot rely on cross-site cookies. SESSION_TRANSPORT=
+ * legacy restores dual transport for one release as the rollback switch.
+ *
+ * Production profile: Secure + SameSite=Strict, first-party once the web
+ * reaches the API same-origin. Outside production: SameSite=Lax without
+ * Secure (plain http on loopback, where browsers refuse Secure cookies on
+ * 127.0.0.1). Never Partitioned: the cookie is first-party by design.
  */
+
+export type SessionTransport = "cookie" | "cookie+body";
+
+/** Transport for this request, from its browser-set Origin (see header). */
+export function sessionTransportFor(req: Request): SessionTransport {
+  if (env.SESSION_TRANSPORT === "legacy") return "cookie+body";
+  const origin = req.headers.origin;
+  if (typeof origin !== "string" || origin.length === 0) return "cookie";
+  const nativeOrigins = (env.NATIVE_APP_ORIGINS ?? "")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  return nativeOrigins.includes(origin.replace(/\/+$/, "")) ? "cookie+body" : "cookie";
+}
+
 export const REFRESH_COOKIE = "ab_rt";
 export const CSRF_COOKIE = "ab_csrf";
 const COOKIE_PATH = "/api/v1/auth";
@@ -37,20 +46,10 @@ export function newCsrfToken(): string {
 }
 
 function cookieOptions(): CookieOptions {
-  // Production serves the web and the API from different domains, so the
-  // cookie is third-party there: SameSite=None + Partitioned (CHIPS) + Secure
-  // is the only combination that is storable AND scoped to the site that
-  // created it. Locally (the vite proxy makes web and API same-origin over
-  // plain http) those flags are actively hostile — Chromium refuses
-  // SameSite=None without a secure context — so the dev/test profile uses
-  // plain Lax, which is strictly safer and rides the same-origin proxy fine.
-  // The body transport (Android migration window, e2e request fixture) is
-  // unaffected either way.
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "none" : "lax",
-    partitioned: isProd,
+    sameSite: isProd ? "strict" : "lax",
     path: COOKIE_PATH,
     maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
   };
@@ -69,9 +68,9 @@ export function setSessionCookies(res: Response, refreshToken: string, csrfToken
 }
 
 export function clearSessionCookies(res: Response): void {
-  // Same attributes (a browser matches on name+path+partition) minus maxAge:
-  // Express 4 recomputes Expires from maxAge, which would turn "clear" into an
-  // empty cookie that lives for the whole refresh TTL. Express 5 ignores it.
+  // Same attributes (a browser matches on name+path) minus maxAge: Express 4
+  // recomputes Expires from maxAge, which would turn "clear" into an empty
+  // cookie that lives for the whole refresh TTL. Express 5 ignores it.
   const { maxAge: _ttl, ...clearing } = cookieOptions();
   res.clearCookie(REFRESH_COOKIE, clearing);
   res.clearCookie(CSRF_COOKIE, { ...clearing, httpOnly: false, path: "/" });

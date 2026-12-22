@@ -2,7 +2,7 @@
 
 **Green Soil. Smart Farm. Secure Future.**
 
-Farmer-centric, AI-powered digital agriculture platform connecting farmers with inputs,
+Farmer-centric digital agriculture platform connecting farmers with inputs,
 machinery services, procurement, payments and market access.
 
 ---
@@ -26,11 +26,15 @@ machinery services, procurement, payments and market access.
 - **Offline-tolerant sync** — farm events accept a `clientUuid` so replayed offline writes are idempotent.
 - **Weather intelligence** — provider-abstracted weather converted to agricultural risk advisories
   (spray warning, rain warning, heat stress, irrigation advice, fungal disease risk). Bengali + English.
-- **AI Agro Agent** — grounded retrieval over a curated Bangladesh-crop knowledge base; confidence
-  scoring; explicit expert-verification note when confidence is low; prompt-injection sanitization;
-  usage telemetry; pluggable OpenAI-compatible adapter; graceful fallback to the offline engine.
-- **Disease detection intake** — validated image upload queued for agronomist review
-  (`PENDING_REVIEW`). The system **never fabricates an AI diagnosis** without a trained model configured.
+  Until a real weather provider is configured the fixture provider's values are served as **sample
+  data**: the response says `simulated: true`, no advisory is derived from them, and the app labels them.
+- **AI Agro Agent** — a pilot knowledge base under agronomist review: deterministic retrieval over a
+  small in-repo knowledge base, none of it agronomist-reviewed yet. Sentences that name or dose a
+  fertiliser or pesticide are withheld by default (`AI_UNSOURCED_TREATMENT_MODE`); confidence is
+  reported and a low-confidence answer carries an expert-verification note. Prompt-injection
+  sanitization; usage telemetry; an optional OpenAI-compatible adapter behind the same guards.
+- **Disease photo intake** — a validated image upload is sent for expert review (`PENDING_REVIEW`).
+  There is no classifier, so the system **never produces an AI diagnosis**.
 - **Marketplace & orders** — catalog with stock, cart, transactional checkout (atomic stock decrement),
   membership-tier discounts, sandbox payment flow clearly labelled as sandbox.
 - **Service marketplace** — drone/tractor/harvester/agronomist bookings with provider assignment,
@@ -123,7 +127,7 @@ See `docs/`: [architecture](docs/architecture.md) · [api](docs/api.md) · [data
 · [runbooks](docs/runbooks/) · [Play release runbook](docs/play/release-runbook.md)
 · [code-quality review 2026-10-17](docs/archive/2026-10-19/CODE_QUALITY_REVIEW_2026-10-17.md)
 · [dependency backlog](docs/DEPENDENCY_BACKLOG.md) · [ADRs](docs/adr/)
-· [code of conduct](docs/CODE_OF_CONDUCT.md)
+· [code of conduct](CODE_OF_CONDUCT.md)
 
 ## License
 

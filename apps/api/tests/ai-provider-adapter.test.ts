@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// This file pins the serve-with-warning behaviour of unsourced entries
+// (AI_UNSOURCED_TREATMENT_MODE=warn). The production default, withhold, is
+// pinned in ai-unsourced-treatment-mode.test.ts.
+vi.hoisted(() => {
+  process.env.AI_UNSOURCED_TREATMENT_MODE = "warn";
+});
 import { OpenAiCompatibleProvider, buildChatMessages } from "../src/providers/ai/openai-compat.js";
 import { CONFIDENCE_PARAMS } from "../src/providers/ai/scoring.js";
 import { AiProviderError } from "../src/providers/ai/types.js";
 import { KNOWLEDGE_BASE, kbVersionOf, type KbEntry } from "../src/providers/ai/knowledge.js";
 import { FENCE_END, FENCE_START } from "../src/providers/ai/prompt.js";
 import { OfflineAgroEngine } from "../src/providers/ai/offline-engine.js";
+import { env } from "../src/config/env.js";
 
 /**
  * Adapter-level tests for the OpenAI-compatible provider (AUD-107 / A4-03).
@@ -412,5 +420,42 @@ describe("outbound privacy and provider metadata", () => {
     const hostile = await provider.ask("When should I apply urea to my rice field?", { lang: "en" });
     expect(hostile.responseModel).toBe("evilmodel"); // newline stripped, characters kept
     expect(hostile.systemFingerprint).toBeUndefined(); // non-string values are ignored
+  });
+});
+
+describe("OpenAiCompatibleProvider — unsourced treatment under AI_UNSOURCED_TREATMENT_MODE=withhold", () => {
+  afterEach(() => {
+    env.AI_UNSOURCED_TREATMENT_MODE = "warn";
+  });
+
+  it("keeps treatment out of the reference the model sees and out of an answer that repeats it", async () => {
+    env.AI_UNSOURCED_TREATMENT_MODE = "withhold";
+    let sentSystem = "";
+    fetchMock.mockImplementation(async (_url: unknown, init?: { body: string }) => {
+      const body = JSON.parse(init?.body ?? "{}") as { messages: { content: string }[] };
+      sentSystem = body.messages[0].content;
+      return jsonResponse(completion("Apply urea in 3 splits — 50% at tillering. Keep standing water in the field."));
+    });
+    const res = await provider.ask("When should I apply urea to my rice field?", { lang: "en" });
+    // The reference block names the entry but carries none of its treatment sentences.
+    expect(sentSystem).toContain("[KB:rice-urea]");
+    expect(sentSystem).not.toMatch(/apply urea/i);
+    expect(sentSystem).not.toContain("50%");
+    // The generated dose sentence is removed; the rest is served with the referral, in the low-confidence band.
+    expect(res.answer).not.toMatch(/apply urea/i);
+    expect(res.answer).not.toContain("50%");
+    expect(res.answer).toContain("Keep standing water in the field.");
+    expect(res.answer).toMatch(/DAE agronomist/);
+    expect(res.lowConfidenceFlag).toBe(true);
+  });
+
+  it("answers with the abstention when the generated answer was all treatment", async () => {
+    env.AI_UNSOURCED_TREATMENT_MODE = "withhold";
+    fetchMock.mockResolvedValue(jsonResponse(completion("Apply urea in 3 splits — 50% at tillering.")));
+    const res = await provider.ask("When should I apply urea to my rice field?", { lang: "en" });
+    expect(res.answer).not.toMatch(/urea|50%/i);
+    expect(res.answer).toMatch(/DAE agronomist/);
+    expect(res.groundedRefs).toEqual([]);
+    expect(res.lowConfidenceFlag).toBe(true);
   });
 });

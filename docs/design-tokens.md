@@ -72,3 +72,11 @@ Rules:
 ## Theming
 
 Dark: `[data-theme="dark"]` swaps stone 50/100/900. `prefers-color-scheme: dark` mirrors.
+
+## Icons
+
+App icons live in `apps/web/public/icons/` (192/512 + maskable). The maskable
+variant keeps its artwork inside an 80% safe circle (inner artwork ≈409px of
+512px; the outer ring matches the `#fafaf9` background) so Android's maskable
+cropping never clips essential glyphs. If the icons are ever regenerated,
+preserve the 80% rule.

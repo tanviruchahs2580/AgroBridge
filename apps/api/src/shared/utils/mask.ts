@@ -1,5 +1,5 @@
 /**
- * PII masking for stored metadata and logs (SEC-10).
+ * PII masking for stored metadata and logs.
  *
  * Audit rows are retained for 180 days and readable by operators, so identity
  * fields land in a stable masked form — enough to correlate events, never the

@@ -10,7 +10,7 @@ import { forbidden } from "../shared/errors/index.js";
  *
  * Every permission here is either enforced by at least one route's
  * `requirePermission(...)` or named in `INTENTIONALLY_UNUSED` below with the
- * reason it is held but not yet reachable (F-08).
+ * reason it is held but not yet reachable.
  * `tests/permission-reachability.test.ts` fails when a permission appears in
  * neither place, so the inventory can no longer under-report the model, and
  * `contracts/roles.json` + `docs/route-role-matrix.md` are rendered from this
@@ -39,7 +39,7 @@ export const PERMISSIONS: Record<string, string[]> = {
     // check there). Declared here so the named permission is the mechanism the
     // route gate reads, instead of a role list the gate could contradict —
     // without these three the ADMIN tier would LOSE org reads and creation,
-    // which is the regression tests/permission-migration-equivalence pins (F-08).
+    // which is the regression tests/permission-migration-equivalence pins.
     "org:read", "org:manage", "farm:read:org",
   ],
   // `orders:read:any` is territory-scoped at the route: a REGIONAL_MANAGER sees
@@ -70,7 +70,7 @@ export const PERMISSIONS: Record<string, string[]> = {
 /**
  * Permissions that no route requires today, with the reason and the owner
  * decision that keeps them. A permission absent from both the code and this
- * table fails the reachability guard (F-08), so "no route gates on it yet" is
+ * table fails the reachability guard, so "no route gates on it yet" is
  * a recorded decision rather than an accident.
  *
  * Note the distinction the guard draws: a permission *used* in a handler

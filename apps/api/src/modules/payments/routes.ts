@@ -2,20 +2,20 @@ import { Router } from "express";
 import type { Payment, Prisma } from "@prisma/client";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission, hasPermission } from "../../middleware/rbac.js";
 import { validate } from "../../middleware/validate.js";
 import { notFound, unprocessable, forbidden, phoneNotVerified, conflict, paymentGatewayUnconfigured, paymentGatewayUnavailable, otpExpired, nothingToPay } from "../../shared/errors/index.js";
 import { ok, idempotencyKeyOf } from "../../middleware/context.js";
 import { acceptIdempotencyKeyHeader } from "../../middleware/idempotency.js";
-import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../lib/money.js";
-import { getActiveMembership } from "../membership/service.js";
+import { refNo, MAX_SINGLE_AMOUNT_PAISA, MAX_SINGLE_AMOUNT_MESSAGE } from "../../shared/utils/money.js";
+import { getActiveMembership } from "../membership/index.js";
 import { notify } from "../../providers/notification/service.js";
 import { audit } from "../../middleware/audit.js";
-import { paymentIntentsTotal } from "../../lib/metrics.js";
+import { paymentIntentsTotal } from "../../infrastructure/metrics.js";
 import { env, isProd } from "../../config/env.js";
-import { createRedisStore } from "../../lib/rateLimitRedis.js";
+import { createRedisStore } from "../../infrastructure/rateLimitRedis.js";
 import { rateLimitHandler } from "../../middleware/rateLimitResponse.js";
 import { getPaymentProvider } from "../../providers/payment/index.js";
 import { assertMayActOnProcurementOffer, assertNotSelfDealing } from "../../lib/separationOfDuties.js";
@@ -28,7 +28,7 @@ import { getAuth } from "../../shared/auth-context.js";
 
 export const paymentsRouter = Router();
 
-/** Params contract for the /:id routes (AUD-V3 L-3: raw params were unvalidated). */
+/** Params contract for the /:id routes (raw params were unvalidated). */
 const idParams = z.object({ id: z.string().min(1).max(64) });
 export const walletRouter = Router();
 export const membershipRouter = Router();
@@ -54,7 +54,7 @@ const financialLimiter = rateLimit({
 
 /** Mask a payout destination for storage/display (never store full account). */
 function maskDestination(phone: string): string {
-  // Delegates to the one shared masking definition (SEC-10 consolidation).
+  // Delegates to the one shared masking definition (consolidation).
   return maskPhone(phone);
 }
 
@@ -76,7 +76,7 @@ type PaymentFinder = Pick<typeof prisma, "payment">;
  * Keyed replay lookup: one `Idempotency-Key` = one payment for its lifetime
  * (the payments analogue of checkout's one key = one order).
  *
- * Primary lookup is the indexed `intentKey` column (F-03): since 2026-11-10
+ * Primary lookup is the indexed `intentKey` column: since 2026-11-10
  * every intent stores its key there, so the exact-match confirmation is a
  * single equality. Legacy rows created before that date carry the key only
  * inside `metaStr`; the migration lifts the keys it can parse, and for the rest
@@ -736,7 +736,6 @@ walletRouter.get("/", async (req, res, next) => {
     // X-Total-Count: the ledger body is a capped slice (50); the
     // header is the same user scope's true count so the UI can say "showing
     // 50 of N" without a second query shape.
-    //
     // A read must not write (AUD-V3): the old upsert created a wallet row on
     // every first GET. Registration creates the wallet; a missing row here
     // means zero ever moved, so the balance is derived instead of inserted.

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, registerFarmer } from "./helpers.js";
 import { EXIF_SECRET_MARKER, jpegWithExif } from "./upload-helper.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 
 /**
  * WP-23b / SEC-06: the photo intake reads multipart/form-data per RFC 7578 and

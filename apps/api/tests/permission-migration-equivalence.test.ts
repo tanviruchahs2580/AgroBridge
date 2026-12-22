@@ -3,9 +3,9 @@ import request from "supertest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { app, registerFarmer, createUserWithRole, getAdmin, createFarmWithCrop } from "./helpers.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/database/prisma.js";
 import { PERMISSIONS, hasPermission } from "../src/middleware/rbac.js";
-import { refNo } from "../src/lib/money.js";
+import { refNo } from "../src/shared/utils/money.js";
 
 /**
  * F-08 migration evidence: the inline role lists the audit found (19 sites,
