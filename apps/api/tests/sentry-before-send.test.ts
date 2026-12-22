@@ -31,7 +31,7 @@ function sampleEvent() {
 
 describe("error-report redaction", () => {
   it("strips every sensitive field at any depth and keeps the rest", () => {
-    const redacted = redactSensitive(sampleEvent()) as Record<string, any>;
+    const redacted = redactSensitive(sampleEvent()) as unknown as ReturnType<typeof sampleEvent>;
     const serialized = JSON.stringify(redacted);
     for (const secret of SECRETS) expect(serialized).not.toContain(secret);
 

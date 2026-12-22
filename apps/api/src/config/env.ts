@@ -524,22 +524,36 @@ export const primaryWebOrigin = primaryOriginOf(env.WEB_ORIGIN);
  * that is the Capacitor WebView origin the Android build uses. The docker
  * development stack opts back in via ALLOW_DEV_ORIGINS=1.
  */
-export function corsOrigins(webOrigin: string, opts: { prod: boolean; allowDevOrigins?: boolean }): string[] {
+export function corsOrigins(
+  webOrigin: string,
+  opts: { prod: boolean; allowDevOrigins?: boolean; nativeOrigins?: string },
+): string[] {
   const list = webOrigin.split(",").map((s) => s.trim()).filter(Boolean);
-  if (!opts.prod || opts.allowDevOrigins) return list;
-  return list.filter((origin) => {
-    let url: URL;
-    try {
-      url = new URL(origin);
-    } catch {
-      return false; // unparseable entries cannot be matched safely — drop them
-    }
-    const localHostname = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
-    return !(url.protocol === "http:" && localHostname);
-  });
+  const kept =
+    !opts.prod || opts.allowDevOrigins
+      ? list
+      : list.filter((origin) => {
+          let url: URL;
+          try {
+            url = new URL(origin);
+          } catch {
+            return false; // unparseable entries cannot be matched safely — drop them
+          }
+          const localHostname = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+          return !(url.protocol === "http:" && localHostname);
+        });
+  // Native app origins are deliberate operator configuration (the Capacitor
+  // WebView origin): always admitted, so setting NATIVE_APP_ORIGINS covers
+  // both the body session transport and CORS in one place.
+  const native = (opts.nativeOrigins ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  return [...new Set([...kept, ...native])];
 }
 
 export const corsAllowedOrigins = corsOrigins(env.WEB_ORIGIN, {
   prod: isProd,
   allowDevOrigins: env.ALLOW_DEV_ORIGINS === "1",
+  nativeOrigins: env.NATIVE_APP_ORIGINS,
 });

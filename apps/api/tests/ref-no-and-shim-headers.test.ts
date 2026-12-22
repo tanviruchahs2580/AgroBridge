@@ -21,19 +21,20 @@ describe("refNo date (PAY-27)", () => {
   });
 });
 
-// PLT-14: every lib/* re-export shim's header names the module it re-exports.
-describe("re-export shim headers (PLT-14)", () => {
+// The lib/* re-export shims were removed when imports moved to their
+// canonical paths; this pins that no shim (or laundering re-export) creeps
+// back — the boundary is now also enforced by dependency-cruiser in CI.
+describe("no lib re-export shims remain", () => {
   const dir = path.resolve(__dirname, "../src/lib");
   const shims = readdirSync(dir)
     .filter((f) => f.endsWith(".ts"))
     .map((f) => ({ f, src: readFileSync(path.join(dir, f), "utf8") }))
     .filter(({ src }) => src.startsWith("// Re-export shim"));
 
-  it("finds the shims", () => expect(shims.length).toBeGreaterThan(0));
+  it("finds no shims under src/lib", () => expect(shims).toEqual([]));
 
-  it.each(shims.map((s) => [s.f, s.src]))("%s cites its real target", (_f, src) => {
-    const cited = /canonical path:\s*(\S+)/.exec(src)?.[1];
-    const target = /from "([^"]+)"/.exec(src)?.[1];
-    expect(cited).toBe(target);
+  it("the canonical money module lives under shared/utils", () => {
+    const canonical = path.resolve(__dirname, "../src/shared/utils/money.ts");
+    expect(readFileSync(canonical, "utf8")).toContain("export function refNo");
   });
 });
